@@ -654,9 +654,9 @@ export async function restoreIdealyMissionCheckpoint({
 
 export function classifyIntentLocally(prompt: string): IdealyIntentCategory {
   const lower = prompt.toLowerCase().trim();
-  const buildPattern = /\b(app|application|web app|mobile app|website|site web|site|page|dashboard|composant|interface|ui|ux|code|projet|react|next|vue|frontend|front-end|fullstack|full-stack|software|logiciel)\b/i;
-  const execPattern = /\b(crée|creer|créer|génère|generer|générer|construis|construire|implémente|implémenter|code|lance|lancer|build|make|create|generate|develop|developpe|développe|implement|write|scaffold)\b/i;
-  const ideationPattern = /\b(idée|idee|propose|proposer|brainstorm|concept|suggestion|roadmap)\b/i;
+  const buildPattern = /\b(app|apps|application|applications|web app|webapp|mobile app|website|site web|site|sites|page|pages|landing|dashboard|tableau de bord|saas|crm|erp|plateforme|platform|portail|portal|boutique|shop|store|e-?commerce|portfolio|composant|composants|component|interface|ui|ux|code|projet|project|react|next(?:\.?js)?|vue|nuxt|svelte|astro|tailwind|shadcn|typescript|python|fastapi|django|flask|node|express|frontend|front-end|fullstack|full-stack|software|logiciel|outil|tool|api)\b/i;
+  const execPattern = /\b(crée|creer|créer|génère|generer|générer|construis|construire|implémente|implémenter|ajoute|ajouter|modifie|modifier|code|lance|lancer|fais|faire|développe|developpe|développer|réalise|realise|réaliser|bâtis|batis|bâtir|conçois|concevoir|mets en place|build|make|create|generate|develop|implement|write|scaffold|fix|update|design)\b/i;
+  const ideationPattern = /\b(idée|idee|idées|propose|proposer|brainstorm|concept|suggestion|roadmap)\b/i;
 
   if (execPattern.test(lower) && buildPattern.test(lower)) {
     return "EXECUTION";

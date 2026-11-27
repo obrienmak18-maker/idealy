@@ -7,9 +7,9 @@ export interface IntentRoute {
 }
 
 const CONVERSATION_PATTERN = /^(ok|okay|oui|non|merci|salut|bonjour|bonsoir|hello|hey|d'accord|je comprends|continue|pourquoi|comment ça va|tu es là|qui es-tu|explique(?:-moi)?\s+(?:ce|cela|ça|ton|le))/i;
-const EXECUTION_PATTERN = /\b(crée|creer|créer|génère|generer|générer|construis|construire|implémente|implementer|implémenter|ajoute|ajouter|modifie|modifier|refactorise|refactoriser|corrige|corriger|code|code-moi|déploie|déployer|connecte|connecter|écris|ecris|écrire|lance|lancer|supprime|supprimer|remplace|remplacer|ouvre|ouvrir)\b/i;
+const EXECUTION_PATTERN = /\b(crée|creer|créer|génère|generer|générer|construis|construire|implémente|implementer|implémenter|ajoute|ajouter|modifie|modifier|refactorise|refactoriser|corrige|corriger|code|code-moi|déploie|déployer|connecte|connecter|écris|ecris|écrire|lance|lancer|supprime|supprimer|remplace|remplacer|ouvre|ouvrir|fais|faire|développe|developpe|développer|developper|réalise|realise|réaliser|realiser|bâtis|batis|bâtir|batir|conçois|concois|concevoir|mets en place|create|build|make|generate|develop|implement|scaffold|write|fix|update|design)\b/i;
 const IDEATION_PATTERN = /\b(idée|idee|idées|idees|imagine|imaginer|propose|proposer|brainstorm|concept|concepts|fonctionnalité à inventer|roadmap|stratégie|strategie|compare|comparer|qu'est-ce qu'on pourrait|que pourrait-on|suggestion|suggestions)\b/i;
-const BUILD_TARGET_PATTERN = /\b(app|application|site|page|dashboard|composant|composants|interface|ui|ux|code|fichier|route|api|base de données|database|canvas|projet|mission|terminal|webcontainer)\b/i;
+const BUILD_TARGET_PATTERN = /\b(app|apps|application|applications|webapp|site|sites|site web|page|pages|landing|dashboard|tableau de bord|saas|crm|erp|plateforme|platform|portail|portal|boutique|shop|store|e-?commerce|portfolio|composant|composants|component|components|interface|ui|ux|code|fichier|fichiers|route|routes|api|base de données|database|canvas|projet|project|mission|terminal|webcontainer|react|next(?:\.?js)?|vue|nuxt|svelte|astro|tailwind|shadcn|typescript|python|fastapi|django|flask|node|express|outil|tool|jeu|game)\b/i;
 
 export function classifyIntent(prompt: string): IntentRoute {
   const normalized = prompt.trim().replace(/\s+/g, ' ');

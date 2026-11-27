@@ -290,12 +290,14 @@ export async function streamTextDeltaWithFailover({
   instructions,
   prompt,
   experimentalTransform,
+  maxOutputTokens,
   onDelta,
 }: {
   primaryModelId: string;
   instructions: string;
   prompt: string;
   experimentalTransform?: Parameters<typeof streamText>[0]["experimental_transform"];
+  maxOutputTokens?: number;
   onDelta: (textDelta: string) => void;
 }): Promise<string> {
   const candidateIds = getFailoverModelIds(primaryModelId);
@@ -309,6 +311,9 @@ export async function streamTextDeltaWithFailover({
       const { stream } = streamText({
         ...(experimentalTransform
           ? { experimental_transform: experimentalTransform }
+          : {}),
+        ...(typeof maxOutputTokens === "number" && maxOutputTokens > 0
+          ? { maxOutputTokens }
           : {}),
         instructions,
         model: getLanguageModel(activeModelId),

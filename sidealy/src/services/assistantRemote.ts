@@ -83,6 +83,14 @@ export function parseMissionFileActivity(value: unknown): MissionFileActivity | 
           file: {
             ...(typeof file.path === "string" ? { path: file.path } : {}),
             ...(typeof file.status === "string" ? { status: file.status } : {}),
+            ...(typeof file.content === "string" ? { content: file.content } : {}),
+            ...(typeof file.language === "string" ? { language: file.language } : {}),
+            ...(typeof file.version === "number" && Number.isFinite(file.version)
+              ? { version: file.version }
+              : {}),
+            ...(typeof file.checksum === "string" || file.checksum === null
+              ? { checksum: file.checksum }
+              : {}),
           },
         }
       : {}),
@@ -398,6 +406,7 @@ export const AssistantRemoteService = {
     let kind = "code";
     let title = options.conversationTitle || "Production Idealy";
     let missionId = "";
+    let receivedMissionFiles = false;
     let frameError: Error | null = null;
 
     const handleFrame = (frame: string) => {
@@ -494,7 +503,16 @@ export const AssistantRemoteService = {
         typeof event.data === "object"
       ) {
         const fileEvent = parseMissionFileActivity(event.data);
-        if (fileEvent) callbacks.onMissionFileEvent?.(fileEvent);
+        if (fileEvent) {
+          if (
+            (fileEvent.eventType === "file_saved" ||
+              fileEvent.eventType === "file_content") &&
+            typeof fileEvent.file?.content === "string"
+          ) {
+            receivedMissionFiles = true;
+          }
+          callbacks.onMissionFileEvent?.(fileEvent);
+        }
       } else if (
         event.type === "data-idealy-subagent" &&
         event.data &&
@@ -569,7 +587,11 @@ export const AssistantRemoteService = {
         throw frameError;
       }
 
-      if (!signal?.aborted && code.trim()) {
+      if (
+        !signal?.aborted &&
+        code.trim() &&
+        (!receivedMissionFiles || artifactType(kind) !== "code")
+      ) {
         callbacks.onArtifact?.({
           content: code,
           conversationId: "",

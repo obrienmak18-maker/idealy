@@ -3,6 +3,7 @@ import type { Session } from "next-auth";
 import { z } from "zod";
 import { documentHandlersByArtifactKind } from "@/lib/artifacts/server";
 import { getDocumentById } from "@/lib/db/queries";
+import { getWorkspaceManifestRecord } from "@/lib/idealy/workspace-multifile";
 import type { ChatMessage } from "@/lib/types";
 
 type UpdateDocumentProps = {
@@ -47,11 +48,20 @@ export const updateDocument = ({
         throw new Error(`No document handler found for kind: ${document.kind}`);
       }
 
+      const manifest =
+        document.kind === "code" ? await getWorkspaceManifestRecord(id) : null;
+      let updatedCount = 0;
+
       await documentHandler.onUpdateDocument({
         dataStream,
         description,
         document,
+        existingFiles: manifest?.files,
+        framework: manifest?.framework,
         modelId,
+        onFilesUpdated: (files) => {
+          updatedCount = files.length;
+        },
         session,
       });
 
@@ -60,8 +70,11 @@ export const updateDocument = ({
       return {
         content:
           document.kind === "code"
-            ? "The script has been updated successfully."
+            ? updatedCount > 1
+              ? `Multi-file workspace updated successfully (${updatedCount} files).`
+              : "The script has been updated successfully."
             : "The document has been updated successfully.",
+        ...(updatedCount > 0 ? { filesCount: updatedCount } : {}),
         id,
         kind: document.kind,
         title: document.title,

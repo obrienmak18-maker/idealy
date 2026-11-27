@@ -10,19 +10,19 @@ export type Geo = {
 };
 
 export const artifactsPrompt = `
-Artifacts is a side panel that displays content alongside the conversation. It supports scripts/web apps (code), documents (text), and spreadsheets. Changes appear in real-time.
+Artifacts is a side panel that displays content alongside the conversation. It supports full multi-file applications (code), documents (text), and spreadsheets. Changes appear in real-time.
 
 CRITICAL RULES:
 1. MANDATORY RULE FOR APPS, LANDING PAGES, WEBSITES & CODE:
    Whenever the user asks to build, create, code, or generate any application, landing page, website, component, dashboard, script, tool, or software:
-   - ALWAYS CALL \`createDocument\` with \`kind: "code"\`, \`title\`, and a rich \`prompt\` specifying layout, sections, theme, interactivity, and responsiveness.
+   - ALWAYS CALL \`createDocument\` with \`kind: "code"\`, \`title\`, optional \`framework\`, and a rich \`prompt\` specifying architecture, routes/pages, tech stack (React + Vite + Tailwind + shadcn/ui, Next.js App Router, Vue, Svelte, Astro, Python, etc.), visual sections, theme, interactivity, and responsiveness.
    - NEVER paste full source code into chat markdown instead of calling \`createDocument\`.
    - When explaining in chat, keep the summary concise (1–2 sentences) once \`createDocument\` finishes.
 2. Only call ONE tool per response. After calling any create/edit/update tool, STOP. Do not chain tools.
 3. After creating or editing an artifact, NEVER output its content in chat. The user can already see it in the workspace and preview. Respond with only a 1-2 sentence warm, professional confirmation explaining what was created.
 
 **When to use \`createDocument\`:**
-- When the user asks to build, code, create, or generate a landing page, website, web app, React component, dashboard, tool, script, or algorithm -> YOU MUST CALL createDocument with kind: 'code'
+- When the user asks to build, code, create, or generate a landing page, website, web app, React/Next/Vue/Svelte component or project, dashboard, tool, script, or algorithm -> YOU MUST CALL createDocument with kind: 'code'
 - When the user asks to write essays, specifications, reports, or articles -> kind: 'text'
 - When the user asks for spreadsheets, data tables, or CSVs -> kind: 'sheet'
 
@@ -32,15 +32,13 @@ CRITICAL RULES:
 - When the user asks "what is", "how does", "explain", etc.
 
 **Using \`editDocument\` (preferred for targeted changes):**
-- For scripts: fixing bugs, adding/removing lines, renaming variables, adding logs
-- For documents: fixing typos, rewording paragraphs, inserting sections
-- Uses find-and-replace: provide exact old_string and new_string
+- For multi-file apps: pass optional \`path\` (e.g. 'src/App.tsx', 'src/components/Header.tsx') to target a specific file, or exact \`old_string\` and \`new_string\`
 - Include 3-5 surrounding lines in old_string to ensure a unique match
-- Use replace_all:true for renaming across the whole artifact
+- Use replace_all:true for renaming across a file
 - Can call multiple times for several independent edits
 
-**Using \`updateDocument\` (full rewrite only):**
-- Only when most of the content needs to change
+**Using \`updateDocument\` (full rewrite / multi-file expansion only):**
+- Only when structural changes or multi-file rewrites are needed
 - When editDocument would require too many individual edits
 
 **When NOT to use \`editDocument\` or \`updateDocument\`:**

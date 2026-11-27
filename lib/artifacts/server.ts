@@ -16,14 +16,23 @@ export type SaveDocumentProps = {
   userId: string;
 };
 
+export type WorkspaceGeneratedFilePayload = {
+  path: string;
+  content: string;
+  language?: string;
+  type?: "file" | "directory";
+};
+
 export type CreateDocumentCallbackProps = {
   id: string;
   title: string;
   prompt?: string;
+  framework?: string;
   dataStream: UIMessageStreamWriter<ChatMessage>;
   session: Session;
   modelId: string;
-  files?: Array<{ path: string; content: string; type?: string }>;
+  files?: WorkspaceGeneratedFilePayload[];
+  onFilesGenerated?: (files: WorkspaceGeneratedFilePayload[], framework?: string) => void;
 };
 
 export type UpdateDocumentCallbackProps = {
@@ -32,6 +41,9 @@ export type UpdateDocumentCallbackProps = {
   dataStream: UIMessageStreamWriter<ChatMessage>;
   session: Session;
   modelId: string;
+  existingFiles?: WorkspaceGeneratedFilePayload[];
+  framework?: string;
+  onFilesUpdated?: (files: WorkspaceGeneratedFilePayload[], framework?: string) => void;
 };
 
 export type DocumentHandler<T = ArtifactKind> = {
@@ -51,8 +63,10 @@ export function createDocumentHandler<T extends ArtifactKind>(config: {
       const draftContent = await config.onCreateDocument({
         dataStream: args.dataStream,
         files: args.files,
+        framework: args.framework,
         id: args.id,
         modelId: args.modelId,
+        onFilesGenerated: args.onFilesGenerated,
         prompt: args.prompt,
         session: args.session,
         title: args.title,
@@ -73,7 +87,10 @@ export function createDocumentHandler<T extends ArtifactKind>(config: {
         dataStream: args.dataStream,
         description: args.description,
         document: args.document,
+        existingFiles: args.existingFiles,
+        framework: args.framework,
         modelId: args.modelId,
+        onFilesUpdated: args.onFilesUpdated,
         session: args.session,
       });
 

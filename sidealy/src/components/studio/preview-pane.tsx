@@ -21,6 +21,7 @@ import {
   Tablet,
   Type,
   Undo2,
+  Wrench,
   X,
 } from "lucide-react";
 import type React from "react";
@@ -61,16 +62,19 @@ interface InspectedElement {
 
 interface PreviewPaneProps {
   activeRoute?: string;
+  autoFixing?: boolean;
   compilationStatus?: PreviewCompilationStatus;
   compiledHtml?: string;
   device?: DeviceViewport;
   hasProjectManifest?: boolean;
   isDesktopView?: boolean;
+  onAutoFixError?: () => void;
   onDeviceChange?: (d: DeviceViewport) => void;
   onOpenExternal?: () => void;
   onOpenCode?: () => void;
   onRefresh?: () => void;
   onRouteChange?: (path: string) => void;
+  onRuntimePreviewError?: (message: string) => void;
   onStartPreview?: () => void;
   onStopPreview?: () => void;
   previewUrl: string;
@@ -92,6 +96,9 @@ export const PreviewPane: React.FC<PreviewPaneProps> = ({
   onRefresh,
   onOpenExternal,
   onOpenCode,
+  onAutoFixError,
+  onRuntimePreviewError,
+  autoFixing = false,
   hasProjectManifest = false,
   runtimeOutput = "",
   runtimeError = "",
@@ -107,6 +114,8 @@ export const PreviewPane: React.FC<PreviewPaneProps> = ({
   const appContext = useContext(AppContext);
   const setDraft = appContext?.setDraft;
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const onRuntimePreviewErrorRef = useRef(onRuntimePreviewError);
+  onRuntimePreviewErrorRef.current = onRuntimePreviewError;
   const [iframeKey, setIframeKey] = useState(0);
   const runtimeBusy = ["booting", "installing", "starting"].includes(
     runtimeState
@@ -229,6 +238,14 @@ export const PreviewPane: React.FC<PreviewPaneProps> = ({
       } else if (type === "IDEALY_DESIGN_COMMENT_ADDED") {
         setDesignFeedback("Commentaire ajouté");
         setCanUndo(true);
+      } else if (type === "idealy:preview-error") {
+        if (
+          data.level === "error" &&
+          typeof data.message === "string" &&
+          data.message.trim()
+        ) {
+          onRuntimePreviewErrorRef.current?.(data.message.trim());
+        }
       }
     };
 
@@ -459,14 +476,27 @@ export const PreviewPane: React.FC<PreviewPaneProps> = ({
             <span>{t("studio.openProjectCode")}</span>
           </button>
         ) : hasProjectManifest && (
-          <button
-            className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-[var(--idealy-teal-petrol)] px-4 py-2 text-xs font-medium text-white hover:opacity-90 active:scale-95 transition-all"
-            onClick={onStartPreview}
-            type="button"
-          >
-            <Play className="h-3.5 w-3.5 fill-current" />
-            <span>{t("studio.retryPreview")}</span>
-          </button>
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+            <button
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--idealy-teal-petrol)] px-4 py-2 text-xs font-medium text-white hover:opacity-90 active:scale-95 transition-all"
+              onClick={onStartPreview}
+              type="button"
+            >
+              <Play className="h-3.5 w-3.5 fill-current" />
+              <span>{t("studio.retryPreview")}</span>
+            </button>
+            {onAutoFixError && (
+              <button
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--dsw-alias-border-l1)] bg-[var(--dsw-alias-bg-layer-2)] px-4 py-2 text-xs font-medium text-[var(--dsw-alias-label-primary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] disabled:opacity-50 transition-all"
+                disabled={autoFixing}
+                onClick={onAutoFixError}
+                type="button"
+              >
+                <Wrench className="h-3.5 w-3.5" />
+                <span>{t("studio.autoFixPreview")}</span>
+              </button>
+            )}
+          </div>
         )}
       </div>
     );

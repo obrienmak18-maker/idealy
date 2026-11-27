@@ -1,0 +1,101 @@
+[
+  {
+    "label": "desktop-1280x800",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "documentWidth": 1280,
+    "horizontalOverflow": false,
+    "studioWidth": 428,
+    "innerWidth": 1280
+  },
+  {
+    "label": "desktop-1440x900",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "documentWidth": 1440,
+    "horizontalOverflow": false,
+    "studioWidth": 496,
+    "innerWidth": 1440
+  },
+  {
+    "label": "desktop-1920x1080",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "documentWidth": 1920,
+    "horizontalOverflow": false,
+    "studioWidth": 697,
+    "innerWidth": 1920
+  },
+  {
+    "label": "tablet-768x1024",
+    "viewport": {
+      "width": 768,
+      "height": 1024
+    },
+    "documentWidth": 768,
+    "horizontalOverflow": false,
+    "studioWidth": null,
+    "innerWidth": 768
+  },
+  {
+    "label": "tablet-820x1180",
+    "viewport": {
+      "width": 820,
+      "height": 1180
+    },
+    "documentWidth": 820,
+    "horizontalOverflow": false,
+    "studioWidth": null,
+    "innerWidth": 820
+  },
+  {
+    "label": "tablet-1024x768",
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "documentWidth": 1024,
+    "horizontalOverflow": false,
+    "studioWidth": null,
+    "innerWidth": 1024
+  },
+  {
+    "label": "phone-360x800",
+    "viewport": {
+      "width": 360,
+      "height": 800
+    },
+    "documentWidth": 360,
+    "horizontalOverflow": false,
+    "studioWidth": null,
+    "innerWidth": 360
+  },
+  {
+    "label": "phone-390x844",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "documentWidth": 390,
+    "horizontalOverflow": false,
+    "studioWidth": null,
+    "innerWidth": 390
+  },
+  {
+    "label": "phone-430x932",
+    "viewport": {
+      "width": 430,
+      "height": 932
+    },
+    "documentWidth": 430,
+    "horizontalOverflow": false,
+    "studioWidth": null,
+    "innerWidth": 430
+  }
+]

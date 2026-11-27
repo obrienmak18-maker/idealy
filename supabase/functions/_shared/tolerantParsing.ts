@@ -146,3 +146,54 @@ export class WorkspaceFrameParser {
     }
   }
 }
+
+export type ExtractedWorkspaceFile = {
+  path: string;
+  content: string;
+  language?: string;
+};
+
+/**
+ * Fallback parser for models that emit `<idealyAction type="file" path="...">`
+ * XML blocks or `<file path="...">` / `<fichier chemin="...">` tags instead of NDJSON.
+ */
+export function extractIdealyActionFiles(text: string): ExtractedWorkspaceFile[] {
+  if (typeof text !== 'string' || !text.trim()) return [];
+  const files: ExtractedWorkspaceFile[] = [];
+  const seen = new Set<string>();
+
+  const pushFile = (rawPath: string, rawContent: string, language?: string) => {
+    const path = rawPath.trim().replaceAll('\\', '/').replace(/^\.\//, '');
+    if (!path || path.startsWith('/') || path.includes('..')) return;
+    const cleaned = rawContent.replace(/^\r?\n/, '').replace(/\r?\n$/, '');
+    if (!cleaned.trim()) return;
+    const existingIndex = files.findIndex((item) => item.path === path);
+    const entry: ExtractedWorkspaceFile = { path, content: cleaned, ...(language ? { language } : {}) };
+    if (seen.has(path) && existingIndex >= 0) {
+      files[existingIndex] = entry;
+    } else {
+      seen.add(path);
+      files.push(entry);
+    }
+  };
+
+  const actionRegex = /<idealyAction\b([^>]*)>([\s\S]*?)<\/idealyAction>/gi;
+  for (const match of text.matchAll(actionRegex)) {
+    const attrs = match[1] ?? '';
+    const typeMatch = attrs.match(/\btype\s*=\s*["']([^"']+)["']/i);
+    const pathMatch = attrs.match(/\bpath\s*=\s*["']([^"']+)["']/i);
+    if ((typeMatch?.[1]?.toLowerCase() ?? 'file') === 'file' && pathMatch?.[1]) {
+      pushFile(pathMatch[1], match[2] ?? '', pathMatch[1].split('.').pop()?.toLowerCase());
+    }
+  }
+  if (files.length > 0) return files;
+
+  const fileTagRegex = /<(?:fichier|file)\b[^>]*(?:chemin|path)\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/(?:fichier|file)>/gi;
+  for (const match of text.matchAll(fileTagRegex)) {
+    if (match[1]) {
+      pushFile(match[1], match[2] ?? '', match[1].split('.').pop()?.toLowerCase());
+    }
+  }
+
+  return files;
+}

@@ -367,7 +367,7 @@ async function streamIdealyEdgeResponse({
       idempotencyKey,
       intentCategory,
       ...(missionId ? { missionId, workspaceStream: true } : {}),
-      maxTokens: 8000,
+      maxTokens: missionId ? 32000 : 8000,
       mode: "auto",
       ...(provider ? { provider } : {}),
       ...(model ? { model } : {}),

@@ -17,6 +17,7 @@ import {
   createReactViteScaffold,
   decideProjectScaffold,
   scaffoldBuilderInstructions,
+  type ProjectScaffoldFramework,
 } from "../_shared/projectScaffold.ts";
 import type { MissionArchitecture } from "../_shared/missionPlan.ts";
 
@@ -181,25 +182,49 @@ function parseReviewerDecision(value: unknown): {
 
 function validateWorkspaceStructure(
   files: Array<{ checksum: string | null; content: string | null; path: string; status: string }>,
-  reactViteScaffoldRequired = true,
+  expectedFramework: ProjectScaffoldFramework | null = "react-vite-typescript",
 ) {
-  const expectedPaths = reactViteScaffoldRequired ? [
-    "package.json",
-    "index.html",
-    "vite.config.ts",
-    "tsconfig.json",
-    "src/main.tsx",
-    "src/App.tsx",
-    "src/App.css",
+  const idealyPaths = [
     ".idealy/project.json",
     ".idealy/rules.md",
     ".idealy/architecture.md",
     ".idealy/decisions.md",
     ".idealy/design-system.md",
     ".idealy/progress.md",
-  ] : [];
+  ];
+  const expectedPaths = expectedFramework === "react-vite-typescript"
+    ? [
+        "package.json",
+        "index.html",
+        "vite.config.ts",
+        "tsconfig.json",
+        "tailwind.config.ts",
+        "src/main.tsx",
+        "src/App.tsx",
+        "src/styles.css",
+        ...idealyPaths,
+      ]
+    : expectedFramework === "nextjs-react-typescript"
+      ? [
+          "package.json",
+          "tsconfig.json",
+          "next.config.ts",
+          "tailwind.config.ts",
+          ...idealyPaths,
+        ]
+      : idealyPaths;
   const savedPaths = new Set(files.map((file) => file.path));
   const missing = expectedPaths.filter((path) => !savedPaths.has(path));
+
+  if (expectedFramework === "nextjs-react-typescript") {
+    const hasLayout = savedPaths.has("app/layout.tsx") || savedPaths.has("src/app/layout.tsx");
+    const hasPage = savedPaths.has("app/page.tsx") || savedPaths.has("src/app/page.tsx");
+    const hasGlobals = savedPaths.has("app/globals.css") || savedPaths.has("src/app/globals.css");
+    if (!hasLayout) missing.push("app/layout.tsx");
+    if (!hasPage) missing.push("app/page.tsx");
+    if (!hasGlobals) missing.push("app/globals.css");
+  }
+
   const invalid = files
     .filter((file) => !file.checksum || file.status !== "saved" || !file.content?.trim() || file.path.startsWith("/") || file.path.includes(".."))
     .map((file) => file.path);
@@ -222,6 +247,35 @@ function validateWorkspaceStructure(
         severity: "critical",
         suggestedCorrection: "Réécrire package.json comme un objet JSON brut valide; ne pas sérialiser le fichier une seconde fois.",
       });
+    }
+  }
+
+  const appSourceFiles = files.filter((file) => !file.path.startsWith(".idealy/"));
+  if (appSourceFiles.length < 2) {
+    errors.push({
+      evidence: `Nombre de fichiers applicatifs hors .idealy : ${appSourceFiles.length}`,
+      expectedBehavior: "Le workspace doit contenir une véritable architecture multifichiers exécutable, et jamais un seul HTML isolé.",
+      file: appSourceFiles[0]?.path ?? "",
+      location: "workspace",
+      problem: "Génération insuffisante : l’application ne contient pas assez de fichiers source modulaires.",
+      severity: "critical",
+      suggestedCorrection: "Générer le manifeste, les routes, les composants et les styles natifs de la stack choisie.",
+    });
+  }
+
+  for (const file of appSourceFiles) {
+    if (/\.(?:tsx?|jsx?|vue|svelte|astro|py)$/i.test(file.path) && file.content) {
+      if (/(?:\/\/|#)\s*(?:TODO:\s*implement|add logic here|rest of code remains the same|le reste du code)/i.test(file.content)) {
+        errors.push({
+          evidence: `Placeholder détecté dans ${file.path}`,
+          expectedBehavior: "Chaque fichier source doit être complet, sans commentaire placeholder ou troncature.",
+          file: file.path,
+          location: "body",
+          problem: `Contenu incomplet (placeholder) détecté dans ${file.path}.`,
+          severity: "critical",
+          suggestedCorrection: `Réécrire ${file.path} avec son implémentation complète et fonctionnelle.`,
+        });
+      }
     }
   }
 
@@ -252,7 +306,7 @@ function validateWorkspaceStructure(
   const isPassing = missing.length === 0 && invalid.length === 0 && files.length > 0 && errors.length === 0;
 
   return {
-    checks: { expectedPaths, savedFileCount: files.length },
+    checks: { expectedFramework, expectedPaths, savedFileCount: files.length },
     errors,
     files: files.map((file) => ({ path: file.path, status: file.status })),
     invalid,
@@ -785,7 +839,7 @@ Deno.serve(async (request) => {
 
       currentValidation = validateWorkspaceStructure(
         files ?? [],
-        scaffoldDecision.applicable,
+        scaffoldDecision.applicable ? scaffoldDecision.framework : null,
       );
       const enrichedValidation = {
         ...currentValidation,

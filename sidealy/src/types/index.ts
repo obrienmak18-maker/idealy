@@ -143,8 +143,12 @@ export interface AssistantToolActivity {
 export interface MissionFileActivity {
   eventType: string;
   file?: {
+    checksum?: string | null;
+    content?: string;
+    language?: string;
     path?: string;
     status?: string;
+    version?: number;
   };
   missionId: string;
   path?: string;

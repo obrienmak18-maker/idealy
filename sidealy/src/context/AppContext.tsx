@@ -1237,6 +1237,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
 
     let accumulatedContent = "";
     let accumulatedReasoning = "";
+    const streamFileArtifactIds = new Map<string, string>();
+    for (const existingArtifact of artifacts) {
+      if (existingArtifact.conversationId === currentConvId) {
+        streamFileArtifactIds.set(
+          existingArtifact.title.replaceAll("\\", "/").replace(/^\/+/, ""),
+          existingArtifact.id
+        );
+      }
+    }
 
     try {
       setGenerationStatus("receiving");
@@ -1323,24 +1332,128 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
             });
           },
           onMissionFileEvent: (event: MissionFileActivity) => {
+            const rawPath = event.file?.path ?? event.path ?? "";
+            const normalizedPath = rawPath.replaceAll("\\", "/").replace(/^\/+/, "");
+            const hasSavedContent =
+              (event.eventType === "file_saved" ||
+                event.eventType === "file_content") &&
+              Boolean(normalizedPath) &&
+              typeof event.file?.content === "string";
+
+            let linkedArtifactId: string | null = null;
+            if (hasSavedContent) {
+              const fileContent = event.file?.content ?? "";
+              const fileLanguage =
+                event.file?.language || normalizedPath.split(".").pop() || "text";
+              linkedArtifactId =
+                streamFileArtifactIds.get(normalizedPath) ??
+                `file:${currentConvId}:${normalizedPath}`;
+              streamFileArtifactIds.set(normalizedPath, linkedArtifactId);
+
+              const targetArtifactId = linkedArtifactId;
+              setArtifacts((prev) => {
+                const now = Date.now();
+                const existing = prev.find(
+                  (artifact) =>
+                    artifact.id === targetArtifactId ||
+                    (artifact.conversationId === currentConvId &&
+                      artifact.title.replaceAll("\\", "/").replace(/^\/+/, "") ===
+                        normalizedPath)
+                );
+                const resolvedArtifact: Artifact = existing
+                  ? {
+                      ...existing,
+                      content: fileContent,
+                      createdAt: now,
+                      language: fileLanguage,
+                      title: normalizedPath,
+                      type: "code",
+                    }
+                  : {
+                      content: fileContent,
+                      conversationId: currentConvId,
+                      createdAt: now,
+                      id: targetArtifactId,
+                      language: fileLanguage,
+                      title: normalizedPath,
+                      type: "code",
+                    };
+                const updated = existing
+                  ? prev.map((artifact) =>
+                      artifact.id === existing.id ? resolvedArtifact : artifact
+                    )
+                  : [resolvedArtifact, ...prev];
+                StorageService.saveArtifacts(updated);
+                return updated;
+              });
+            }
+
             setMessages((prev) => {
               const updated = prev.map((message) => {
                 if (message.id !== assistantMessageId) {
                   return message;
                 }
                 const fileEvents = message.fileEvents ?? [];
+                const alreadyRecorded = fileEvents.some(
+                  (item) =>
+                    item.missionId === event.missionId &&
+                    item.sequence === event.sequence
+                );
+                const nextFileEvents = alreadyRecorded
+                  ? fileEvents
+                  : [...fileEvents, event].slice(-24);
+
+                let nextArtifactIds = message.artifactIds;
                 if (
-                  fileEvents.some(
-                    (item) =>
-                      item.missionId === event.missionId &&
-                      item.sequence === event.sequence
-                  )
+                  linkedArtifactId &&
+                  !(message.artifactIds ?? []).includes(linkedArtifactId)
                 ) {
-                  return message;
+                  nextArtifactIds = [
+                    ...(message.artifactIds ?? []),
+                    linkedArtifactId,
+                  ];
                 }
+
+                let nextMission = message.mission;
+                if (hasSavedContent && message.mission) {
+                  const fileRecord: MissionWorkspaceFile = {
+                    checksum: event.file?.checksum ?? null,
+                    content: event.file?.content ?? "",
+                    language:
+                      event.file?.language ||
+                      normalizedPath.split(".").pop() ||
+                      "text",
+                    path: normalizedPath,
+                    status: "saved",
+                    version: event.file?.version ?? 1,
+                  };
+                  const existingFiles = message.mission.files ?? [];
+                  const fileIndex = existingFiles.findIndex(
+                    (f) =>
+                      f.path.replaceAll("\\", "/").replace(/^\/+/, "") ===
+                      normalizedPath
+                  );
+                  const nextFiles =
+                    fileIndex >= 0
+                      ? existingFiles.map((f, idx) =>
+                          idx === fileIndex ? fileRecord : f
+                        )
+                      : [...existingFiles, fileRecord];
+                  nextMission = {
+                    ...message.mission,
+                    files: nextFiles,
+                  };
+                }
+
                 return {
                   ...message,
-                  fileEvents: [...fileEvents, event].slice(-24),
+                  ...(nextArtifactIds !== message.artifactIds
+                    ? { artifactIds: nextArtifactIds }
+                    : {}),
+                  fileEvents: nextFileEvents,
+                  ...(nextMission !== message.mission
+                    ? { mission: nextMission }
+                    : {}),
                 };
               });
               StorageService.saveMessages(updated);

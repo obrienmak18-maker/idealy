@@ -17,6 +17,11 @@ import { persistMissionFileEdit } from "../../services/missionFilePersistence";
 import { compileWorkspacePreview } from "../../services/previewCompiler";
 import { preparePreviewRuntimeFiles } from "../../services/previewRuntimeFiles";
 import type { ProjectRuntimeState } from "../../services/projectRuntime";
+import {
+  buildAutoRepairPrompt,
+  buildRuntimeFailureSignal,
+  type RuntimeFailureSignal,
+} from "../../services/runtimeDiagnostics";
 import type { MissionWorkspaceFile } from "../../types";
 import { Composer } from "../chat/Composer";
 import { MessageList } from "../chat/MessageList";
@@ -44,6 +49,28 @@ const ArtifactViewer = lazy(() =>
 
 type DeviceViewport = "desktop" | "tablet" | "mobile";
 
+const MAX_AUTO_REPAIR_ATTEMPTS = 2;
+
+function normalizeWorkspacePath(path: string): string {
+  return path.replaceAll("\\", "/").replace(/^\/+/, "");
+}
+
+function buildWorkspaceSnapshot(files: readonly MissionWorkspaceFile[]): {
+  filesMap: Map<string, string>;
+  packageJson: string;
+} {
+  const filesMap = new Map<string, string>();
+  let packageJson = "";
+  for (const file of files) {
+    const normalized = normalizeWorkspacePath(file.path);
+    filesMap.set(normalized, file.content);
+    if (normalized === "package.json") {
+      packageJson = file.content;
+    }
+  }
+  return { filesMap, packageJson };
+}
+
 export const StudioWorkspace: React.FC = () => {
   const {
     activeMessages,
@@ -52,6 +79,7 @@ export const StudioWorkspace: React.FC = () => {
     activeArtifact,
     closeArtifact,
     generationStatus,
+    sendMessage,
     updateMissionFile,
     updateArtifactContent,
   } = useApp();
@@ -70,10 +98,26 @@ export const StudioWorkspace: React.FC = () => {
   const [runtimeUrl, setRuntimeUrl] = useState("");
   const [runtimeError, setRuntimeError] = useState("");
   const [runtimeOutput, setRuntimeOutput] = useState("");
+  const [autoRepairInFlight, setAutoRepairInFlight] = useState(false);
+  const [verificationNonce, setVerificationNonce] = useState(0);
   const runtimeModuleRef = useRef<
     typeof import("../../services/projectRuntime") | null
   >(null);
   const previewGenerationRef = useRef(0);
+  const sendMessageRef = useRef(sendMessage);
+  sendMessageRef.current = sendMessage;
+
+  const syncedFilesRef = useRef<Map<string, string>>(new Map());
+  const syncedPackageJsonRef = useRef("");
+  const wasGeneratingRef = useRef(false);
+  const pendingAutoRepairRef = useRef(false);
+  const autoRepairAttemptsRef = useRef(0);
+  const lastRepairedDigestRef = useRef("");
+  const needsTypecheckRef = useRef(false);
+  const typecheckInFlightRef = useRef(false);
+  const previewErrorTimerRef = useRef<number | null>(null);
+  const pendingRuntimeErrorsRef = useRef<string[]>([]);
+  const lastFailedSignalRef = useRef<RuntimeFailureSignal | null>(null);
 
   // Full conversation workspace files from both mission snapshots and artifacts
   const workspaceFiles = useMemo<MissionWorkspaceFile[]>(() => {
@@ -160,6 +204,13 @@ export const StudioWorkspace: React.FC = () => {
   const hasProjectManifest = workspaceFiles.some(
     (f) => f.path.replace(/\\/g, "/").replace(/^\/+/, "") === "package.json"
   );
+  const hasTsConfig = workspaceFiles.some(
+    (f) => f.path.replace(/\\/g, "/").replace(/^\/+/, "") === "tsconfig.json"
+  );
+  const isGenerating =
+    generationStatus === "sending" ||
+    generationStatus === "receiving" ||
+    isProjectGenerationStreaming;
 
   // Listen for custom event to switch workspace tab
   useEffect(() => {
@@ -196,6 +247,10 @@ export const StudioWorkspace: React.FC = () => {
         return;
       }
       // Inject preview bridge for element inspection
+      const snapshot = buildWorkspaceSnapshot(workspaceFiles);
+      syncedFilesRef.current = snapshot.filesMap;
+      syncedPackageJsonRef.current = snapshot.packageJson;
+      needsTypecheckRef.current = true;
       const preparedFiles = preparePreviewRuntimeFiles(workspaceFiles).files;
       const url = await runtime.startProjectPreview(preparedFiles, {
         onOutput: (text) => setRuntimeOutput((c) => (c + text).slice(-18_000)),
@@ -213,17 +268,252 @@ export const StudioWorkspace: React.FC = () => {
     }
   }, [hasProjectManifest, workspaceFiles]);
 
-  // Auto-start preview when project manifest arrives
+  // Reset per-conversation verification state on conversation switch
+  useEffect(() => {
+    autoRepairAttemptsRef.current = 0;
+    lastRepairedDigestRef.current = "";
+    needsTypecheckRef.current = false;
+    typecheckInFlightRef.current = false;
+    pendingAutoRepairRef.current = false;
+    lastFailedSignalRef.current = null;
+    pendingRuntimeErrorsRef.current = [];
+    syncedFilesRef.current = new Map();
+    syncedPackageJsonRef.current = "";
+    setAutoRepairInFlight(false);
+    if (previewErrorTimerRef.current !== null) {
+      window.clearTimeout(previewErrorTimerRef.current);
+      previewErrorTimerRef.current = null;
+    }
+  }, [conversationId]);
+
+  const attemptAutoRepair = useCallback(
+    (signal: RuntimeFailureSignal | null, forceManual = false): boolean => {
+      if (!signal || isGenerating || pendingAutoRepairRef.current) {
+        return false;
+      }
+      if (
+        !forceManual &&
+        (autoRepairAttemptsRef.current >= MAX_AUTO_REPAIR_ATTEMPTS ||
+          lastRepairedDigestRef.current === signal.digest)
+      ) {
+        return false;
+      }
+
+      lastFailedSignalRef.current = signal;
+      lastRepairedDigestRef.current = signal.digest;
+      autoRepairAttemptsRef.current += 1;
+      pendingAutoRepairRef.current = true;
+      setAutoRepairInFlight(true);
+      void sendMessageRef.current(
+        buildAutoRepairPrompt(
+          signal,
+          autoRepairAttemptsRef.current,
+          MAX_AUTO_REPAIR_ATTEMPTS
+        )
+      );
+      return true;
+    },
+    [isGenerating]
+  );
+
+  // Track user-initiated generation completion vs auto-repair turns
+  useEffect(() => {
+    if (isGenerating) {
+      wasGeneratingRef.current = true;
+      return;
+    }
+    if (!wasGeneratingRef.current) {
+      return;
+    }
+    wasGeneratingRef.current = false;
+    if (!pendingAutoRepairRef.current) {
+      autoRepairAttemptsRef.current = 0;
+      lastRepairedDigestRef.current = "";
+      lastFailedSignalRef.current = null;
+    }
+    pendingAutoRepairRef.current = false;
+    setAutoRepairInFlight(false);
+    needsTypecheckRef.current = true;
+    setVerificationNonce((n) => n + 1);
+  }, [isGenerating]);
+
+  // Sync finished workspace changes into WebContainer (auto-start, hot-update, or restart after repair)
+  useEffect(() => {
+    if (isGenerating || !hasProjectManifest || workspaceFiles.length === 0) {
+      return;
+    }
+
+    const { filesMap, packageJson } = buildWorkspaceSnapshot(workspaceFiles);
+
+    if (runtimeState === "stopped" && !runtimeUrl) {
+      void startPreview();
+      return;
+    }
+
+    const changedPaths: string[] = [];
+    for (const [path, content] of filesMap.entries()) {
+      if (syncedFilesRef.current.get(path) !== content) {
+        changedPaths.push(path);
+      }
+    }
+
+    if (changedPaths.length === 0) {
+      return;
+    }
+
+    if (
+      runtimeState === "error" ||
+      packageJson !== syncedPackageJsonRef.current
+    ) {
+      void startPreview();
+      return;
+    }
+
+    if (runtimeState !== "ready") {
+      return;
+    }
+
+    syncedFilesRef.current = filesMap;
+    syncedPackageJsonRef.current = packageJson;
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        const runtime = await import("../../services/projectRuntime");
+        for (const path of changedPaths) {
+          if (cancelled) return;
+          const nextContent = filesMap.get(path);
+          if (typeof nextContent === "string") {
+            await runtime.updateProjectPreviewFile(path, nextContent);
+          }
+        }
+        if (!cancelled) {
+          needsTypecheckRef.current = true;
+          setVerificationNonce((n) => n + 1);
+        }
+      } catch {
+        // Hot-update failure is caught by next preview refresh or verification
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isGenerating,
+    hasProjectManifest,
+    workspaceFiles,
+    runtimeState,
+    runtimeUrl,
+    startPreview,
+  ]);
+
+  // Bounded final execution check: run TypeScript typecheck once WebContainer dev server is ready
   useEffect(() => {
     if (
-      hasProjectManifest &&
-      runtimeState === "stopped" &&
-      !runtimeUrl &&
-      workspaceFiles.length > 0
+      isGenerating ||
+      runtimeState !== "ready" ||
+      !hasProjectManifest ||
+      !needsTypecheckRef.current ||
+      typecheckInFlightRef.current
     ) {
-      startPreview();
+      return;
     }
-  }, [hasProjectManifest, runtimeState, runtimeUrl, workspaceFiles.length, startPreview]);
+
+    needsTypecheckRef.current = false;
+    if (!hasTsConfig) {
+      return;
+    }
+
+    typecheckInFlightRef.current = true;
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        const runtime = await import("../../services/projectRuntime");
+        const result = await runtime.executeProjectCommand({
+          kind: "tsc-noemit",
+        });
+        if (cancelled) return;
+        if (result.output.trim()) {
+          setRuntimeOutput((prev) =>
+            `${prev}\n$ npx tsc --noEmit\n${result.output}`.slice(-18_000)
+          );
+        }
+        if (result.exitCode !== 0) {
+          const signal = buildRuntimeFailureSignal("typecheck", [
+            result.output,
+          ]);
+          attemptAutoRepair(signal);
+        }
+      } catch {
+        // Ignore transient WebContainer shutdown during verification
+      } finally {
+        typecheckInFlightRef.current = false;
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isGenerating,
+    runtimeState,
+    hasProjectManifest,
+    hasTsConfig,
+    verificationNonce,
+    attemptAutoRepair,
+  ]);
+
+  // Bounded self-repair when WebContainer install or dev server exits with error
+  useEffect(() => {
+    if (
+      isGenerating ||
+      runtimeState !== "error" ||
+      !hasProjectManifest ||
+      (!runtimeError && !runtimeOutput)
+    ) {
+      return;
+    }
+    const signal = buildRuntimeFailureSignal("startup", [
+      runtimeError,
+      runtimeOutput,
+    ]);
+    attemptAutoRepair(signal);
+  }, [
+    isGenerating,
+    runtimeState,
+    hasProjectManifest,
+    runtimeError,
+    runtimeOutput,
+    attemptAutoRepair,
+  ]);
+
+  const handleRuntimePreviewError = useCallback(
+    (message: string) => {
+      if (isGenerating || runtimeState !== "ready") {
+        return;
+      }
+      pendingRuntimeErrorsRef.current.push(message);
+      if (previewErrorTimerRef.current !== null) {
+        window.clearTimeout(previewErrorTimerRef.current);
+      }
+      previewErrorTimerRef.current = window.setTimeout(() => {
+        previewErrorTimerRef.current = null;
+        const collected = pendingRuntimeErrorsRef.current.splice(0);
+        const signal = buildRuntimeFailureSignal("runtime", collected);
+        attemptAutoRepair(signal);
+      }, 1400);
+    },
+    [isGenerating, runtimeState, attemptAutoRepair]
+  );
+
+  const handleManualAutoFix = useCallback(() => {
+    const signal =
+      lastFailedSignalRef.current ??
+      buildRuntimeFailureSignal("startup", [runtimeError, runtimeOutput]);
+    attemptAutoRepair(signal, true);
+  }, [runtimeError, runtimeOutput, attemptAutoRepair]);
 
   const stopPreview = useCallback(() => {
     previewGenerationRef.current += 1;
@@ -339,15 +629,18 @@ export const StudioWorkspace: React.FC = () => {
           return (
             <PreviewPane
               activeRoute={activeRoute}
+              autoFixing={autoRepairInFlight}
               compilationStatus={compiledResult.status}
               compiledHtml={compiledResult.html}
               device={device}
               hasProjectManifest={hasProjectManifest}
+              onAutoFixError={handleManualAutoFix}
               onDeviceChange={setDevice}
               onOpenCode={() => setActiveTab("code")}
               onOpenExternal={openExternal}
               onRefresh={refreshPreview}
               onRouteChange={setActiveRoute}
+              onRuntimePreviewError={handleRuntimePreviewError}
               onStartPreview={startPreview}
               onStopPreview={stopPreview}
               previewUrl={runtimeUrl}
