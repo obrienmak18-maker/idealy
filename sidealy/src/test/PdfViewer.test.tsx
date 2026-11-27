@@ -9,7 +9,7 @@ vi.mock("pdfjs-dist", () => {
     getDocument: vi.fn().mockReturnValue({
       promise: Promise.resolve({
         numPages: 3,
-        getPage: vi.fn().mockImplementation((num: number) =>
+        getPage: vi.fn().mockImplementation(() =>
           Promise.resolve({
             getViewport: () => ({ width: 600, height: 800 }),
             render: () => ({
