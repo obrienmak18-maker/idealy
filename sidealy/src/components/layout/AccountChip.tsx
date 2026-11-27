@@ -106,8 +106,14 @@ export const AccountChip: React.FC<{
   collapsed?: boolean;
   onOpenSettings: () => void;
 }> = ({ collapsed = false, onOpenSettings }) => {
-  const { setActivePage, theme, setTheme, setIsCommandPaletteOpen, language } =
-    useApp();
+  const {
+    openConfirmModal,
+    setActivePage,
+    theme,
+    setTheme,
+    setIsCommandPaletteOpen,
+    language,
+  } = useApp();
   const [result, setResult] = useState<AccountResult>({
     profile: null,
     requiresSignIn: false,
@@ -339,16 +345,41 @@ export const AccountChip: React.FC<{
 
             <button
               className="flex w-full items-center gap-2.5 px-3 py-2 rounded-xl text-rose-500 hover:bg-rose-500/10 transition-colors text-left"
-              onClick={async () => {
+              onClick={() => {
                 setIsMenuOpen(false);
-                resetAccountProfileCache();
-                try {
-                  await signOutFirebase();
-                } catch (error) {
-                  console.error("[Idealy sign-out]", error);
-                } finally {
-                  window.location.href = "/welcome";
-                }
+                openConfirmModal({
+                  confirmLabel:
+                    language === "fr"
+                      ? "Se déconnecter"
+                      : language === "es"
+                        ? "Cerrar sesión"
+                        : "Sign out",
+                  isDestructive: true,
+                  message:
+                    language === "fr"
+                      ? "Votre session sera fermée sur cet appareil. Vous pourrez ensuite choisir un autre compte."
+                      : language === "es"
+                        ? "Se cerrará la sesión en este dispositivo. Después podrás elegir otra cuenta."
+                        : "You’ll be signed out on this device and can choose another account.",
+                  onConfirm: () => {
+                    void (async () => {
+                      resetAccountProfileCache();
+                      try {
+                        await signOutFirebase();
+                      } catch (error) {
+                        console.error("[Idealy sign-out]", error);
+                      } finally {
+                        window.location.assign("/welcome");
+                      }
+                    })();
+                  },
+                  title:
+                    language === "fr"
+                      ? "Confirmer la déconnexion"
+                      : language === "es"
+                        ? "Confirmar cierre de sesión"
+                        : "Confirm sign out",
+                });
               }}
               type="button"
             >

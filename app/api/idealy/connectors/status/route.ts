@@ -6,6 +6,14 @@ function noStore() {
   return { "Cache-Control": "no-store" };
 }
 
+const CONNECTOR_PROVIDERS = [
+  "github", "canva", "figma", "google-drive", "notion", "slack", "vercel", "stripe", "supabase",
+] as const;
+
+function canonicalProvider(provider: string) {
+  return provider === "google" ? "google-drive" : provider;
+}
+
 function getSupabaseAdmin() {
   const url =
     process.env.SUPABASE_URL?.trim() ||
@@ -21,6 +29,49 @@ function getSupabaseAdmin() {
     return null;
   }
   return createClient(url, serviceKey);
+}
+
+function hasEnvironmentValue(...names: string[]) {
+  return names.some((name) => Boolean(process.env[name]?.trim()));
+}
+
+function isEncryptionKeyReady() {
+  const encoded = process.env.INTEGRATION_ENCRYPTION_KEY?.trim() ?? "";
+  if (!encoded) return false;
+  try {
+    const normalized = encoded.replace(/-/g, "+").replace(/_/g, "/");
+    return Buffer.from(normalized, "base64").byteLength === 32;
+  } catch {
+    return false;
+  }
+}
+
+function isProviderServerReady(provider: string) {
+  const canonical = canonicalProvider(provider);
+  if (canonical === "stripe") return hasEnvironmentValue("STRIPE_SECRET_KEY");
+  if (canonical === "supabase") {
+    return Boolean(
+      process.env.SUPABASE_URL?.trim() &&
+        process.env.SUPABASE_SERVICE_ROLE_KEY?.trim(),
+    );
+  }
+
+  const storageReady = Boolean(
+    process.env.SUPABASE_URL?.trim() &&
+      process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() &&
+      isEncryptionKeyReady(),
+  );
+  if (!storageReady) return false;
+  switch (canonical) {
+    case "github": return hasEnvironmentValue("GITHUB_OAUTH_CLIENT_ID", "GITHUB_CLIENT_ID") && hasEnvironmentValue("GITHUB_OAUTH_CLIENT_SECRET", "GITHUB_CLIENT_SECRET");
+    case "canva": return hasEnvironmentValue("CANVA_CLIENT_ID") && hasEnvironmentValue("CANVA_CLIENT_SECRET");
+    case "figma": return hasEnvironmentValue("FIGMA_CLIENT_ID") && hasEnvironmentValue("FIGMA_CLIENT_SECRET");
+    case "google-drive": return hasEnvironmentValue("GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_CLIENT_ID", "GOOGLE_CLOUD_CLIENT_ID") && hasEnvironmentValue("GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_CLIENT_SECRET", "GOOGLE_CLOUD_CLIENT_SECRET");
+    case "notion": return hasEnvironmentValue("NOTION_CLIENT_ID") && hasEnvironmentValue("NOTION_CLIENT_SECRET");
+    case "slack": return hasEnvironmentValue("SLACK_CLIENT_ID") && hasEnvironmentValue("SLACK_CLIENT_SECRET");
+    case "vercel": return hasEnvironmentValue("VERCEL_APP_CLIENT_ID", "NEXT_PUBLIC_VERCEL_APP_CLIENT_ID") && hasEnvironmentValue("VERCEL_APP_CLIENT_SECRET");
+    default: return false;
+  }
 }
 
 export async function GET(request: Request) {
@@ -75,23 +126,51 @@ export async function GET(request: Request) {
         const { data, error } = await admin
           .from("user_integrations")
           .select(
-            "provider, display_name, status, last_verified_at, expires_at, updated_at, metadata",
+            "provider, connection_type, display_name, status, last_verified_at, expires_at, updated_at, metadata",
           )
           .eq("user_id", userId)
           .order("updated_at", { ascending: false });
 
         if (!error && data) {
+          // The query is newest-first. Keep the newest record for each
+          // provider so stale duplicate rows cannot overwrite a live link.
+          const byProvider = new Map<string, (typeof data)[number]>();
+          for (const item of data) {
+            const provider = canonicalProvider(item.provider);
+            if (!byProvider.has(provider)) byProvider.set(provider, item);
+          }
+
           return Response.json(
             {
-              integrations: data.map((item) => ({
-                displayName: item.display_name,
-                expiresAt: item.expires_at,
-                lastVerifiedAt: item.last_verified_at,
-                metadata: item.metadata,
-                provider: item.provider,
-                status: item.status,
-                updatedAt: item.updated_at,
-              })),
+              integrations: CONNECTOR_PROVIDERS.map((provider) => {
+                const item = byProvider.get(provider);
+                if (!item) {
+                  return {
+                    connectedAt: null,
+                    connectionType: "oauth",
+                    displayName: provider === "google-drive" ? "Google Drive" : provider,
+                    expiresAt: null,
+                    metadata: {},
+                    provider,
+                    serverReady: isProviderServerReady(provider),
+                    status: "disconnected",
+                  };
+                }
+
+                const expiresAt = item.expires_at ?? null;
+                const expiryTime = expiresAt ? Date.parse(expiresAt) : Number.NaN;
+                const expired = Number.isFinite(expiryTime) && expiryTime <= Date.now();
+                return {
+                  connectedAt: item.last_verified_at ?? item.updated_at ?? null,
+                  connectionType: item.connection_type ?? "unknown",
+                  displayName: item.display_name ?? provider,
+                  expiresAt,
+                  metadata: item.metadata ?? {},
+                  provider,
+                  serverReady: isProviderServerReady(provider),
+                  status: expired ? "expired" : item.status ?? "unknown",
+                };
+              }),
             },
             { headers: noStore(), status: 200 },
           );

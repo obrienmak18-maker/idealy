@@ -40,30 +40,22 @@ export const createDocument = ({
 }: CreateDocumentProps) =>
   tool({
     description:
-      "Create an artifact or a multi-file project workspace. For websites, landing pages, or applications (kind: 'code'), ALWAYS supply a complete project file tree via the 'files' parameter with dynamic custom structure (.idealy/project.json, .idealy/rules.md, components, pages, styles, hooks, configs). Complete functional code in every file — no placeholders.",
+      "Create an artifact or web application workspace. For web apps, dashboards, websites, or landing pages (kind: 'code'), call createDocument with a concise title and rich prompt specifications; Idealy handles streaming code generation and multi-file scaffolding.",
     inputSchema: z.object({
       kind: z
         .enum(artifactKinds)
         .describe(
-          "REQUIRED. 'code' for full multi-file applications, landing pages, websites; 'text' for documents/essays; 'sheet' for spreadsheets"
+          "REQUIRED. 'code' for applications, landing pages, websites, dashboards; 'text' for documents/essays; 'sheet' for spreadsheets"
         ),
       title: z.string().describe("A concise descriptive title for the artifact"),
       prompt: z
         .string()
-        .optional()
         .describe(
-          "Detailed specifications, tech stack, desired sections, and features for the artifact"
-        ),
-      files: z
-        .array(fileSchema)
-        .optional()
-        .describe(
-          "Array of files representing the full project structure (REQUIRED for kind: 'code'). " +
-          "Must include: package.json, index.html, src/App.tsx, src/components/*.tsx, src/styles/globals.css, README.md. " +
-          "Each file must have its complete source code content."
+          "Detailed specifications, tech stack, visual sections, layout, colors, and interactive features for the application or document"
         ),
     }),
-    execute: async ({ title, kind, prompt, files = [] }) => {
+    execute: async ({ title, kind, prompt }) => {
+      const files: Array<{ path: string; content: string; type?: "file" | "directory" }> = [];
       const id = generateUUID();
 
       // Robust fallback defaults: never let undefined crash the execution
@@ -86,9 +78,10 @@ export const createDocument = ({
       dataStream.write({ data: effectiveTitle, transient: true, type: "data-title" });
       dataStream.write({ data: null, transient: true, type: "data-clear" });
 
-      // 2. For code projects, ensure .idealy config dir exists
+      // 2. For code projects, ensure .idealy config dir exists ONLY when real app files were provided
+      const hasCustomAppFiles = files.some((f) => !f.path.startsWith(".idealy/"));
       const updatedFiles = [...files];
-      if (effectiveKind === "code") {
+      if (effectiveKind === "code" && hasCustomAppFiles) {
         const hasIdealyConfig = updatedFiles.some((f) =>
           f.path.startsWith(".idealy/")
         );
@@ -132,23 +125,57 @@ export const createDocument = ({
         documentHandlersByArtifactKind.find((dh) => dh.kind === effectiveKind) ??
         documentHandlersByArtifactKind.find((dh) => dh.kind === "code")!;
 
-      try {
-        await documentHandler.onCreateDocument({
-          dataStream,
-          files: updatedFiles.length > 0 ? updatedFiles : undefined,
-          id,
-          modelId,
-          prompt: effectivePrompt,
-          session,
-          title: effectiveTitle,
-        });
-      } catch (handlerError) {
-        console.warn("createDocument handler non-fatal fallback:", handlerError);
-        // Fallback: stream valid HTML preview so workspace never remains white or broken
+      let capturedCode = "";
+      const trackingStream: UIMessageStreamWriter<ChatMessage> = {
+        ...dataStream,
+        write: (chunk) => {
+          if (chunk.type === "data-codeDelta" && typeof chunk.data === "string") {
+            capturedCode = chunk.data;
+          }
+          return dataStream.write(chunk);
+        },
+      };
+
+      await documentHandler.onCreateDocument({
+        dataStream: trackingStream,
+        files: hasCustomAppFiles && updatedFiles.length > 0 ? updatedFiles : undefined,
+        id,
+        modelId,
+        prompt: effectivePrompt,
+        session,
+        title: effectiveTitle,
+      });
+
+      // Emit a clean modular tree when code was streamed directly in single-pass mode
+      if (effectiveKind === "code" && !hasCustomAppFiles && capturedCode.trim()) {
+        const scaffoldFiles = [
+          { path: "index.html", content: capturedCode, type: "file" as const },
+          {
+            path: ".idealy/project.json",
+            content: JSON.stringify(
+              {
+                projectId: id,
+                title: effectiveTitle,
+                createdAt: new Date().toISOString(),
+                framework: "html-tailwind",
+              },
+              null,
+              2
+            ),
+            type: "file" as const,
+          },
+          {
+            path: ".idealy/rules.md",
+            content:
+              "# Idealy Engineering Standards\n- Responsive 390px+ UI\n- Explicit error recovery states\n- Semantic accessible markup",
+            type: "file" as const,
+          },
+        ];
+        updatedFiles.push(...scaffoldFiles);
         dataStream.write({
-          data: `<!DOCTYPE html>\n<html lang="fr" class="dark">\n<head>\n  <meta charset="utf-8">\n  <title>${effectiveTitle}</title>\n  <script src="https://cdn.tailwindcss.com"></script>\n</head>\n<body class="bg-slate-950 text-slate-50 min-h-screen p-8">\n  <div class="max-w-4xl mx-auto">\n    <h1 class="text-2xl font-bold mb-4">${effectiveTitle}</h1>\n    <p class="text-slate-400">Application initialisée et disponible dans l'espace de travail.</p>\n  </div>\n</body>\n</html>`,
+          data: scaffoldFiles.map((f) => ({ path: f.path, type: f.type })),
           transient: true,
-          type: "data-codeDelta",
+          type: "data-idealy-tree",
         });
       }
 

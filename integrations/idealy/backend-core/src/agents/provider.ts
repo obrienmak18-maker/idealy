@@ -36,8 +36,8 @@ export interface ModelConfig {
 }
 
 const MODEL_MAP: Record<Complexity, ModelConfig> = {
-  fast: { provider: 'groq', model: 'llama-3.3-70b-versatile' },
-  low: { provider: 'groq', model: 'llama-3.3-70b-versatile' },
+  fast: { provider: 'groq', model: 'openai/gpt-oss-120b' },
+  low: { provider: 'groq', model: 'openai/gpt-oss-120b' },
   medium: { provider: 'deepseek', model: 'deepseek-chat' },
   high: { provider: 'openrouter', model: 'deepseek/deepseek-coder' },
 };

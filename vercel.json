@@ -2,6 +2,50 @@
   "framework": "nextjs",
   "rewrites": [
     {
+      "source": "/auth/action",
+      "destination": "/sidealy/index.html"
+    },
+    {
+      "source": "/library",
+      "destination": "/sidealy/index.html"
+    },
+    {
+      "source": "/agents",
+      "destination": "/sidealy/index.html"
+    },
+    {
+      "source": "/about",
+      "destination": "/sidealy/index.html"
+    },
+    {
+      "source": "/pricing",
+      "destination": "/sidealy/index.html"
+    },
+    {
+      "source": "/docs",
+      "destination": "/sidealy/index.html"
+    },
+    {
+      "source": "/docs/:path*",
+      "destination": "/sidealy/index.html"
+    },
+    {
+      "source": "/support",
+      "destination": "/sidealy/index.html"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/sidealy/index.html"
+    },
+    {
+      "source": "/terms",
+      "destination": "/sidealy/index.html"
+    },
+    {
+      "source": "/eula",
+      "destination": "/sidealy/index.html"
+    },
+    {
       "source": "/studio",
       "destination": "/sidealy/index.html"
     },
@@ -31,18 +75,6 @@
     },
     {
       "source": "/settings/:path*",
-      "destination": "/sidealy/index.html"
-    },
-    {
-      "source": "/login",
-      "destination": "/sidealy/index.html"
-    },
-    {
-      "source": "/register",
-      "destination": "/sidealy/index.html"
-    },
-    {
-      "source": "/onboarding",
       "destination": "/sidealy/index.html"
     }
   ]

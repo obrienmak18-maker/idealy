@@ -7,8 +7,10 @@ import {
   CompassIcon,
   Globe2Icon,
   LoaderCircleIcon,
+  MicIcon,
   RefreshCwIcon,
   UserRoundIcon,
+  Volume2Icon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "@/lib/i18n/provider";
@@ -171,7 +173,7 @@ async function updatePreferences(updates: {
 
 export default function SettingsIndex() {
   const { language, setLanguage } = useTranslation();
-  const lang = language === "en" || language === "es" ? language : "fr";
+  const lang = language === "fr" || language === "es" ? language : "en";
   const text = copy[lang];
   const { currentWay, setWay } = useGamificationStore();
 
@@ -185,6 +187,55 @@ export default function SettingsIndex() {
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileUnavailable, setProfileUnavailable] = useState(false);
+  const [liveVoice, setLiveVoice] = useState<string>("auto");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const saved = window.localStorage.getItem("idealy_live_voice_v1")?.trim();
+    if (saved) setLiveVoice(saved);
+  }, []);
+
+  const liveVoiceOptions = [
+    { id: "auto", way: "Auto", pitch: 440, label: lang === "fr" ? "Auto (Voie active)" : lang === "es" ? "Auto (Vía activa)" : "Auto (Active Way)" },
+    { id: "Puck", way: "Ninja", pitch: 523.25, label: "Puck — Ninja" },
+    { id: "Kore", way: "Mage", pitch: 440, label: "Kore — Mage" },
+    { id: "Fenrir", way: "Hunter", pitch: 293.66, label: "Fenrir — Hunter" },
+    { id: "Charon", way: "Pro", pitch: 329.63, label: "Charon — Pro" },
+    { id: "Aoede", way: "Studio", pitch: 493.88, label: "Aoede — Studio" },
+    { id: "Zephyr", way: "Studio", pitch: 587.33, label: "Zephyr — Studio" },
+    { id: "Leda", way: "Studio", pitch: 392.0, label: "Leda — Studio" },
+    { id: "Orus", way: "Studio", pitch: 261.63, label: "Orus — Studio" },
+  ];
+
+  function selectVoicePreference(nextVoice: string, pitchHz: number) {
+    setLiveVoice(nextVoice);
+    window.localStorage.setItem("idealy_live_voice_v1", nextVoice);
+    document.cookie = `idealy_live_voice=${encodeURIComponent(nextVoice)}; Path=/; Max-Age=31536000; SameSite=Lax`;
+    if ("AudioContext" in window) {
+      try {
+        const ctx = new AudioContext();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(pitchHz, ctx.currentTime);
+        gain.gain.setValueAtTime(0.06, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.22);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.23);
+      } catch {
+        // Ignore headless audio restrictions
+      }
+    }
+    toast.success(
+      lang === "fr"
+        ? `Voix Live définie sur ${nextVoice}.`
+        : lang === "es"
+          ? `Voz Live configurada en ${nextVoice}.`
+          : `Live voice set to ${nextVoice}.`
+    );
+  }
 
   useEffect(() => {
     let active = true;
@@ -428,6 +479,55 @@ export default function SettingsIndex() {
                   ) : null}
                 </button>
               ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="border-t border-border/60 pt-6">
+        <div className="flex items-start gap-3">
+          <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+            <MicIcon className="size-4.5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h3 className="text-sm font-semibold">
+              {lang === "fr"
+                ? "Voix & Gemini Live"
+                : lang === "es"
+                  ? "Voz y Gemini Live"
+                  : "Voice & Gemini Live"}
+            </h3>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">
+              {lang === "fr"
+                ? "Choisissez la voix temps réel de Gemini Live ou synchronisez-la automatiquement avec votre Voie."
+                : lang === "es"
+                  ? "Elige la voz en tiempo real de Gemini Live o sincronízala con tu Vía."
+                  : "Choose your Gemini Live real-time studio voice or sync it automatically with your active Way."}
+            </p>
+            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {liveVoiceOptions.map((item) => {
+                const isSelected = liveVoice === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => selectVoicePreference(item.id, item.pitch)}
+                    className={`flex items-center justify-between rounded-xl border px-3 py-2.5 text-left text-xs font-medium transition-colors ${
+                      isSelected
+                        ? "border-primary/60 bg-primary/10 text-foreground"
+                        : "border-outline-variant/70 bg-surface-container-low text-muted-foreground hover:bg-surface-container-high hover:text-foreground"
+                    }`}
+                  >
+                    <span className="truncate">{item.label}</span>
+                    {isSelected ? (
+                      <CheckIcon className="size-3.5 shrink-0 text-primary" />
+                    ) : (
+                      <Volume2Icon className="size-3.5 shrink-0 opacity-50" />
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>

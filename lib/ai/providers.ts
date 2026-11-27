@@ -2,6 +2,7 @@ import { customProvider } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { isTestEnvironment } from "../constants";
+import { createGoogleInteractionsModel } from "./google-interactions";
 
 export const myProvider = isTestEnvironment
   ? (() => {
@@ -92,19 +93,52 @@ export function getConfiguredDirectProviderNames(): string[] {
   ].filter((provider): provider is string => provider !== null);
 }
 
-function resolveGeminiModelName(modelId: string): string {
-  const clean = modelId.replace(/^google\//, '').replace(/^gemini\//, '').toLowerCase();
-  if (clean.includes('pro')) return 'gemini-1.5-pro';
-  if (clean.includes('3.8') || clean.includes('argon')) return clean;
-  return 'gemini-2.0-flash';
+export function resolveGeminiModelName(modelId: string): string {
+  const clean = modelId
+    .replace(/^google\//, "")
+    .replace(/^gemini\//, "")
+    .toLowerCase();
+
+  if (clean.startsWith("gemini-4-")) {
+    throw new Error(
+      `${clean} requires Google's Interactions API and cannot use the GenerateContent adapter.`,
+    );
+  }
+  if (clean === "gemini-3.8-flash") {
+    return clean;
+  }
+  throw new Error(`Unsupported Gemini model for the GenerateContent adapter: ${clean}`);
+}
+
+export function isDirectProviderConfigured(modelId: string): boolean {
+  const lower = modelId.toLowerCase();
+  if (lower.includes("groq") || lower.includes("gpt-oss") || lower.includes("llama")) {
+    return Boolean(groq || openrouter);
+  }
+  if (lower.includes("openrouter")) {
+    return Boolean(openrouter);
+  }
+  if (lower.startsWith("google/") || lower.includes("gemini")) {
+    return Boolean(google);
+  }
+  if (lower.includes("deepseek")) {
+    return Boolean(deepseek);
+  }
+  if (lower.includes("mistral")) {
+    return Boolean(mistral);
+  }
+  if (lower.includes("openai") || lower.includes("gpt")) {
+    return Boolean(openai || groq);
+  }
+  return Boolean(groq || openrouter || google || openai || deepseek || mistral);
 }
 
 function getAnyAvailableDirectModel() {
-  if (openrouter) return openrouter.chat("meta-llama/llama-3.3-70b-instruct");
   if (groq) return groq.chat("openai/gpt-oss-120b");
-  if (google) return google("gemini-3.7-flash");
-  if (openai) return openai.chat("gpt-4o-mini");
+  if (openrouter) return openrouter.chat("openrouter/free");
+  if (google) return google("gemini-3.8-flash");
   if (deepseek) return deepseek.chat("deepseek-chat");
+  if (openai) return openai.chat("gpt-4o-mini");
   if (mistral) return mistral.chat("mistral-large-latest");
   return null;
 }
@@ -114,19 +148,22 @@ export function getLanguageModel(modelId: string) {
     return myProvider.languageModel(modelId);
   }
 
-  // Groq (ultra-rapide, quota actif vérifié)
+  // OpenRouter explicit route
+  if (openrouter && modelId.includes("openrouter")) {
+    const cleanId = modelId.replace(/^openrouter\//, "");
+    return openrouter.chat(cleanId === "auto" ? "openrouter/free" : cleanId);
+  }
+
+  // Groq (ultra-fast direct inference)
   if (groq && (modelId.includes("groq") || modelId.includes("gpt-oss") || modelId.includes("llama"))) {
     return groq.chat("openai/gpt-oss-120b");
   }
 
-  // OpenRouter (quota actif vérifié)
-  if (openrouter && modelId.includes("openrouter")) {
-    const cleanId = modelId.replace(/^openrouter\//, "");
-    return openrouter.chat(cleanId === "auto" ? "meta-llama/llama-3.3-70b-instruct" : cleanId);
-  }
-
   // Google / Gemini
   if (google && (modelId.startsWith("google/") || modelId.includes("gemini"))) {
+    if (modelId.toLowerCase().includes("gemini-4-hydrogen")) {
+      return createGoogleInteractionsModel({ apiKey: googleApiKey });
+    }
     return google(resolveGeminiModelName(modelId));
   }
 
@@ -161,8 +198,8 @@ export function getTitleModel() {
 
   // Modèle ultra-rapide pour les titres
   if (groq) return groq.chat("openai/gpt-oss-120b");
-  if (openrouter) return openrouter.chat("meta-llama/llama-3.3-70b-instruct");
-  if (google) return google("gemini-3.7-flash");
+  if (openrouter) return openrouter.chat("openrouter/free");
+  if (google) return google("gemini-3.8-flash");
   if (deepseek) return deepseek.chat("deepseek-chat");
   if (openai) return openai.chat("gpt-4o-mini");
 

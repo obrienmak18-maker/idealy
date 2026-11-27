@@ -55,6 +55,18 @@ type SpeechRecognitionWindow = Window & {
   webkitSpeechRecognition?: new () => SpeechRecognitionLike;
 };
 
+const MAX_DICTATION_BYTES = 10 * 1024 * 1024;
+const TRANSCRIPTION_TIMEOUT_MS = 30_000;
+
+function extensionForAudioType(type: string) {
+  const baseType = type.split(";")[0]?.trim().toLowerCase();
+  if (baseType === "audio/mp4" || baseType === "audio/m4a") return "m4a";
+  if (baseType === "audio/ogg") return "ogg";
+  if (baseType === "audio/wav" || baseType === "audio/x-wav") return "wav";
+  if (baseType === "audio/mpeg") return "mp3";
+  return "webm";
+}
+
 type ComposerProps = { placement?: "conversation" | "home" };
 
 export const Composer: React.FC<ComposerProps> = ({
@@ -77,22 +89,7 @@ export const Composer: React.FC<ComposerProps> = ({
   const [mentionIndex, setMentionIndex] = useState(0);
   const [slashQuery, setSlashQuery] = useState<string | null>(null);
   const [slashIndex, setSlashIndex] = useState(0);
-  const [attachedConnectors, setAttachedConnectors] = useState<string[]>(() => {
-    const list: string[] = [];
-    if (typeof window !== "undefined") {
-      if (
-        localStorage.getItem("idealy_connector_status_github") === "connected"
-      ) {
-        list.push("github");
-      }
-      if (
-        localStorage.getItem("idealy_connector_status_supabase") === "connected"
-      ) {
-        list.push("supabase");
-      }
-    }
-    return list;
-  });
+  const [attachedConnectors, setAttachedConnectors] = useState<string[]>([]);
   type ComposerAgentTag = {
     avatar: string;
     id: string;
@@ -254,7 +251,7 @@ export const Composer: React.FC<ComposerProps> = ({
     );
   }, [userWay, mentionQuery]);
 
-    const [verifiedConnectorIds, setVerifiedConnectorIds] = useState<Set<string>>(new Set());
+  const [verifiedConnectorIds, setVerifiedConnectorIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     let active = true;
@@ -265,8 +262,14 @@ export const Composer: React.FC<ComposerProps> = ({
         if (data?.integrations && Array.isArray(data.integrations) && active) {
           const connected = new Set<string>();
           for (const item of data.integrations) {
-            if (item.status === "connected" || item.serverReady) {
+            const connectionType = item.connectionType ?? item.connection_type;
+            if (
+              item.serverReady &&
+              connectionType === "oauth" &&
+              ["active", "connected"].includes(item.status)
+            ) {
               connected.add(item.provider);
+              if (item.provider === "google-drive") connected.add("google");
             }
           }
           setVerifiedConnectorIds(connected);
@@ -277,7 +280,9 @@ export const Composer: React.FC<ComposerProps> = ({
   }, []);
 
   const availableConnectors = useMemo(() => {
-    const catalog = DEFAULT_CONNECTORS_CATALOG;
+    const catalog = DEFAULT_CONNECTORS_CATALOG.filter((connector) =>
+      verifiedConnectorIds.has(connector.id)
+    );
     if (!slashQuery) {
       return catalog;
     }
@@ -287,7 +292,7 @@ export const Composer: React.FC<ComposerProps> = ({
         c.id.toLowerCase().includes(slashQuery) ||
         c.categoryLabel.toLowerCase().includes(slashQuery)
     );
-  }, [slashQuery]);
+  }, [slashQuery, verifiedConnectorIds]);
 
   const insertAgentMention = (agentName: string) => {
     const agent = availableAgents.find(
@@ -298,6 +303,7 @@ export const Composer: React.FC<ComposerProps> = ({
         if (prev.some((a) => a.id === agent.id)) {
           return prev;
         }
+        if (prev.length >= 3) return prev;
         return [
           ...prev,
           {
@@ -366,8 +372,9 @@ export const Composer: React.FC<ComposerProps> = ({
 
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [dictationActive, setDictationActive] = useState(false);
+  const [dictationCancelable, setDictationCancelable] = useState(false);
   const [dictationLevel, setDictationLevel] = useState(0);
-  const [, setDictationStatus] = useState("");
+  const [dictationStatus, setDictationStatus] = useState("");
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [connectorsSubmenuOpen, setConnectorsSubmenuOpen] = useState(false);
 
@@ -377,8 +384,11 @@ export const Composer: React.FC<ComposerProps> = ({
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
-  const whisperProbe = useRef<boolean | null>(null);
+  const transcriptionAbortRef = useRef<AbortController | null>(null);
   const dictationDraftRef = useRef(draft);
+  const dictationTextRef = useRef("");
+  const dictationCancelledRef = useRef(false);
+  const recognitionFailedRef = useRef(false);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -415,9 +425,7 @@ export const Composer: React.FC<ComposerProps> = ({
       };
       setAttachments((prev) => [...prev, newAttachment]);
       if (!draft.trim()) {
-        setDraft(
-          "Review the attached markdown document for instructions."
-        );
+        setDraft(t("composer.reviewAttachmentPrompt"));
       }
     }
   };
@@ -461,10 +469,41 @@ export const Composer: React.FC<ComposerProps> = ({
     setDictationLevel(0);
   };
 
+  const insertDictationText = (transcript: string) => {
+    const text = transcript.trim();
+    if (!text) return;
+    const current = dictationDraftRef.current;
+    const textarea = textareaRef.current;
+    const start = textarea?.selectionStart ?? current.length;
+    const end = textarea?.selectionEnd ?? start;
+    const before = current.slice(0, start);
+    const after = current.slice(end);
+    const leftSpace = before && !/\s$/.test(before) ? " " : "";
+    const rightSpace = after && !/^\s|^[,.;:!?)]/.test(after) ? " " : "";
+    const next = `${before}${leftSpace}${text}${rightSpace}${after}`;
+    const cursor = before.length + leftSpace.length + text.length + rightSpace.length;
+    dictationDraftRef.current = next;
+    setDraft(next);
+    window.requestAnimationFrame(() => {
+      const input = textareaRef.current;
+      if (!input) return;
+      input.setSelectionRange(cursor, cursor);
+    });
+  };
+
   useEffect(
     () => () => {
+      dictationCancelledRef.current = true;
       recognitionRef.current?.abort?.();
       recognitionRef.current = null;
+      transcriptionAbortRef.current?.abort();
+      transcriptionAbortRef.current = null;
+      const recorder = recorderRef.current;
+      recorderRef.current = null;
+      if (recorder?.state === "recording") {
+        recorder.onstop = null;
+        recorder.stop();
+      }
       if (animationFrameRef.current !== null) {
         cancelAnimationFrame(animationFrameRef.current);
       }
@@ -477,7 +516,7 @@ export const Composer: React.FC<ComposerProps> = ({
   );
 
   const handleSend = () => {
-    if (isEmpty || isGenerating) {
+    if (isEmpty || isGenerating || dictationCancelable) {
       return;
     }
     let promptToSend = draft.trim();
@@ -527,13 +566,20 @@ export const Composer: React.FC<ComposerProps> = ({
       return;
     }
 
-    const context = new AudioContextConstructor();
-    const analyser = context.createAnalyser();
-    analyser.fftSize = 512;
-    analyser.smoothingTimeConstant = 0.78;
-    context.createMediaStreamSource(stream).connect(analyser);
-    audioContextRef.current = context;
-    analyserRef.current = analyser;
+    let context: AudioContext | null = null;
+    let analyser: AnalyserNode;
+    try {
+      context = new AudioContextConstructor();
+      analyser = context.createAnalyser();
+      analyser.fftSize = 512;
+      analyser.smoothingTimeConstant = 0.78;
+      context.createMediaStreamSource(stream).connect(analyser);
+      audioContextRef.current = context;
+      analyserRef.current = analyser;
+    } catch {
+      context?.close().catch(() => undefined);
+      return;
+    }
 
     const samples = new Uint8Array(analyser.fftSize);
     let lastUpdate = 0;
@@ -559,43 +605,74 @@ export const Composer: React.FC<ComposerProps> = ({
     animationFrameRef.current = requestAnimationFrame(sample);
   };
 
-  const whisperAvailable = async (): Promise<boolean> => {
-    if (typeof MediaRecorder === "undefined") {
-      return false;
-    }
-    if (whisperProbe.current !== null) {
-      return whisperProbe.current;
+  const transcriptionAvailability = async (): Promise<{ available: boolean; status: number }> => {
+    if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      return { available: false, status: 0 };
     }
     try {
-      const res = await fetch("/api/idealy/transcribe", {
-        credentials: "include",
+      const response = await authenticatedFetch("/api/idealy/transcribe", {
+        cache: "no-store",
+        method: "GET",
       });
-      whisperProbe.current = res.ok;
+      return { available: response.ok, status: response.status };
     } catch {
-      whisperProbe.current = false;
+      return { available: false, status: 0 };
     }
-    return whisperProbe.current;
   };
 
   const startWhisperDictation = async () => {
-    dictationDraftRef.current = draft;
+    dictationTextRef.current = "";
     setDictationStatus(t("voice.requestingMic"));
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch {
-      setDictationStatus(
-        t("voice.micDenied")
-      );
+    } catch (error) {
+      if (dictationCancelledRef.current) return;
+      const name = error instanceof DOMException ? error.name : "";
+      const message = name === "NotFoundError"
+        ? t("voice.noMic")
+        : name === "NotAllowedError" || name === "SecurityError"
+          ? t("voice.micDenied")
+          : t("voice.permissionsUnavailable");
+      setDictationStatus(message);
+      setDictationCancelable(false);
+      return;
+    }
+    if (dictationCancelledRef.current) {
+      stream.getTracks().forEach((track) => track.stop());
+      setDictationCancelable(false);
       return;
     }
     mediaStreamRef.current = stream;
     startAudioMeter(stream);
     const chunks: Blob[] = [];
-    const recorder = new MediaRecorder(stream);
+    let recorder: MediaRecorder;
+    try {
+      recorder = new MediaRecorder(stream);
+    } catch {
+      releaseAudioCapture();
+      setDictationStatus(t("voice.transcriptionFailed"));
+      setDictationCancelable(false);
+      return;
+    }
+    let recordedBytes = 0;
     recorderRef.current = recorder;
+    recorder.onerror = () => {
+      dictationCancelledRef.current = true;
+      setDictationStatus(t("voice.transcriptionFailed"));
+      setDictationCancelable(false);
+      if (recorder.state !== "inactive") recorder.stop();
+    };
     recorder.ondataavailable = (event) => {
       if (event.data.size > 0) {
+        recordedBytes += event.data.size;
+        if (recordedBytes > MAX_DICTATION_BYTES) {
+          dictationCancelledRef.current = true;
+          setDictationStatus(t("voice.recordingTooLarge"));
+          setDictationCancelable(false);
+          if (recorder.state !== "inactive") recorder.stop();
+          return;
+        }
         chunks.push(event.data);
       }
     };
@@ -603,66 +680,93 @@ export const Composer: React.FC<ComposerProps> = ({
       recorderRef.current = null;
       releaseAudioCapture();
       setDictationActive(false);
+      if (dictationCancelledRef.current) {
+        dictationCancelledRef.current = false;
+        dictationTextRef.current = "";
+        setDictationCancelable(false);
+        return;
+      }
       const blob = new Blob(chunks, {
         type: recorder.mimeType || "audio/webm",
       });
       if (blob.size < 800) {
-        setDictationStatus(
-          t("voice.noVoice")
-        );
+        setDictationStatus(t("voice.noVoice"));
+        setDictationCancelable(false);
         return;
       }
-      setDictationStatus(t("voice.statusConnecting"));
+      setDictationStatus(t("voice.transcribing"));
+      const controller = new AbortController();
+      transcriptionAbortRef.current = controller;
+      const timeoutId = window.setTimeout(
+        () => controller.abort(new DOMException("Transcription timed out", "TimeoutError")),
+        TRANSCRIPTION_TIMEOUT_MS
+      );
       try {
         const body = new FormData();
         body.append(
           "audio",
           blob,
-          `dictation.${blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm"}`
+          `dictation.${extensionForAudioType(blob.type)}`
         );
-        body.append("language", language || "en");
-        const res = await fetch("/api/idealy/transcribe", {
+        const res = await authenticatedFetch("/api/idealy/transcribe", {
           body,
-          credentials: "include",
+          cache: "no-store",
           method: "POST",
+          signal: controller.signal,
         });
+        if (controller.signal.aborted) return;
         if (!res.ok) {
-          throw new Error("transcribe_failed");
+          const message = res.status === 401
+            ? t("voice.signInRequired")
+            : res.status === 413
+              ? t("voice.recordingTooLarge")
+              : res.status === 429
+                ? t("voice.rateLimited")
+                : res.status === 504
+                  ? t("voice.transcriptionTimedOut")
+                  : t("voice.transcriptionFailed");
+          setDictationStatus(message);
+          return;
         }
         const { text } = (await res.json()) as { text?: string };
         if (text) {
-          const current = dictationDraftRef.current;
-          const separator = current && !/\s$/.test(current) ? " " : "";
-          dictationDraftRef.current = current + separator + text;
-          setDraft(dictationDraftRef.current);
+          insertDictationText(text);
           setDictationStatus("");
         } else {
-          setDictationStatus(
-            t("voice.noVoice")
-          );
+          setDictationStatus(t("voice.noVoice"));
         }
       } catch {
-        whisperProbe.current = null;
-        setDictationStatus(t("voice.transcriptionFailed"));
+        if (controller.signal.reason instanceof DOMException && controller.signal.reason.name === "TimeoutError") {
+          setDictationStatus(t("voice.transcriptionTimedOut"));
+        } else if (!controller.signal.aborted) {
+          setDictationStatus(t("voice.transcriptionFailed"));
+        }
+      } finally {
+        window.clearTimeout(timeoutId);
+        if (transcriptionAbortRef.current === controller) {
+          transcriptionAbortRef.current = null;
+        }
+        setDictationCancelable(false);
       }
     };
-    recorder.start();
+    try {
+      recorder.start(1_000);
+    } catch {
+      recorderRef.current = null;
+      releaseAudioCapture();
+      setDictationStatus(t("voice.startFailed"));
+      setDictationCancelable(false);
+      return;
+    }
     setDictationActive(true);
     setDictationStatus(t("voice.statusListening"));
   };
 
   const toggleDictation = async () => {
+    if (dictationCancelable && !dictationActive) return;
     if (dictationActive && recorderRef.current) {
-      setDictationStatus(t("voice.statusConnecting"));
+      setDictationStatus(t("voice.transcribing"));
       recorderRef.current.stop();
-      return;
-    }
-    if (
-      !dictationActive &&
-      navigator.mediaDevices &&
-      (await whisperAvailable())
-    ) {
-      await startWhisperDictation();
       return;
     }
     if (dictationActive) {
@@ -670,48 +774,69 @@ export const Composer: React.FC<ComposerProps> = ({
       recognitionRef.current?.stop();
       releaseAudioCapture();
       setDictationActive(false);
+      setDictationCancelable(false);
       return;
     }
 
+    dictationCancelledRef.current = false;
+    recognitionFailedRef.current = false;
+    dictationDraftRef.current = draft;
+    setDictationCancelable(true);
+    setDictationStatus(t("voice.requestingMic"));
+    const availability = await transcriptionAvailability();
+    if (dictationCancelledRef.current) return;
+    if (availability.available) {
+      await startWhisperDictation();
+      return;
+    }
     if (!SpeechRecognition) {
       setDictationStatus(
-        t("voice.unsupported")
+        availability.status === 401
+          ? t("voice.signInRequired")
+          : availability.status === 503
+            ? t("voice.serverUnavailable")
+            : t("voice.unsupported")
       );
+      setDictationCancelable(false);
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia) {
-      setDictationStatus(
-        "Le navigateur ne donne pas accès au microphone sur cette page."
-      );
+      setDictationStatus(t("voice.permissionsUnavailable"));
+      setDictationCancelable(false);
       return;
     }
 
-    dictationDraftRef.current = draft;
+    dictationTextRef.current = "";
     setDictationStatus(t("voice.requestingMic"));
 
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (error) {
+      if (dictationCancelledRef.current) return;
       const name = error instanceof DOMException ? error.name : "";
-      const message =
-        name === "NotAllowedError" || name === "SecurityError"
-          ? "Accès au microphone refusé. Vérifiez l’autorisation du navigateur."
-          : name === "NotFoundError"
-            ? "Aucun microphone n’a été trouvé."
-            : "Impossible d’accéder au microphone. Vérifiez ses autorisations.";
+      const message = name === "NotFoundError"
+        ? t("voice.noMic")
+        : name === "NotAllowedError" || name === "SecurityError"
+          ? t("voice.micDenied")
+          : t("voice.permissionsUnavailable");
       setDictationStatus(message);
       setDictationActive(false);
+      setDictationCancelable(false);
       return;
     }
 
+    if (dictationCancelledRef.current) {
+      stream.getTracks().forEach((track) => track.stop());
+      setDictationCancelable(false);
+      return;
+    }
     if (!SpeechRecognition) {
       stream.getTracks().forEach((track) => {
         track.stop();
       });
-      setDictationStatus(
-        "La dictée vocale n’est pas prise en charge par ce navigateur."
-      );
+      setDictationStatus(t("voice.unsupported"));
+      setDictationCancelable(false);
       return;
     }
 
@@ -719,11 +844,11 @@ export const Composer: React.FC<ComposerProps> = ({
     startAudioMeter(stream);
 
     const recognition = new SpeechRecognition();
-    recognition.lang = "fr-FR";
+    recognition.lang = navigator.language || "en-US";
     recognition.continuous = true;
     recognition.interimResults = true;
     recognitionRef.current = recognition;
-    setDictationStatus("Écoute en cours…");
+    setDictationStatus(t("voice.statusListening"));
 
     recognition.onresult = (event) => {
       let finalText = "";
@@ -741,44 +866,55 @@ export const Composer: React.FC<ComposerProps> = ({
         }
       }
 
-      const confirmedText = finalText.trim();
-      if (confirmedText) {
-        const currentDraft = dictationDraftRef.current;
-        const separator = currentDraft && !/\s$/.test(currentDraft) ? " " : "";
-        dictationDraftRef.current = currentDraft + separator + confirmedText;
-        setDraft(dictationDraftRef.current);
+      if (finalText.trim()) {
+        dictationTextRef.current = `${dictationTextRef.current} ${finalText.trim()}`.trim();
       }
       setDictationStatus(
         interimText.trim()
-          ? `Dictée : ${interimText.trim()}`
-          : "Écoute en cours…"
+          ? `${t("voice.statusListening")} ${interimText.trim()}`
+          : t("voice.statusListening")
       );
     };
 
     recognition.onerror = (event) => {
+      if (dictationCancelledRef.current) {
+        setDictationActive(false);
+        recognitionRef.current = null;
+        releaseAudioCapture();
+        return;
+      }
       const messages: Record<string, string> = {
-        "audio-capture": "Aucun microphone utilisable n’a été trouvé.",
-        network: "Le service de reconnaissance vocale est indisponible.",
-        "no-speech": "Aucune voix détectée. Touchez le micro pour réessayer.",
-        "not-allowed":
-          "Accès au microphone refusé. Vérifiez l’autorisation du navigateur.",
-        "service-not-allowed": "Le navigateur a refusé le service de dictée.",
+        "audio-capture": t("voice.noMic"),
+        network: t("voice.transcriptionFailed"),
+        "no-speech": t("voice.noVoice"),
+        "not-allowed": t("voice.micDenied"),
+        "service-not-allowed": t("voice.unsupported"),
       };
-      setDictationStatus(
-        messages[event.error] ?? "La dictée a été interrompue."
-      );
+      recognitionFailedRef.current = true;
+      setDictationStatus(messages[event.error] ?? t("voice.transcriptionFailed"));
       setDictationActive(false);
       recognitionRef.current = null;
       releaseAudioCapture();
+      setDictationCancelable(false);
     };
 
     recognition.onend = () => {
       setDictationActive(false);
       recognitionRef.current = null;
       releaseAudioCapture();
-      setDictationStatus((current) =>
-        current === "Écoute en cours…" ? "Dictée terminée." : current
-      );
+      const wasCancelled = dictationCancelledRef.current;
+      const hadError = recognitionFailedRef.current;
+      const hasTranscript = Boolean(dictationTextRef.current.trim());
+      if (!wasCancelled && !hadError && hasTranscript) {
+        insertDictationText(dictationTextRef.current);
+      }
+      setDictationCancelable(false);
+      dictationCancelledRef.current = false;
+      recognitionFailedRef.current = false;
+      dictationTextRef.current = "";
+      if (!wasCancelled && !hadError) {
+        setDictationStatus(hasTranscript ? t("voice.dictationDone") : t("voice.noVoice"));
+      }
     };
 
     try {
@@ -786,11 +922,24 @@ export const Composer: React.FC<ComposerProps> = ({
       recognition.start();
       setDictationActive(true);
     } catch {
-      setDictationStatus("Impossible de démarrer la dictée. Réessayez.");
+      setDictationStatus(t("voice.transcriptionFailed"));
       setDictationActive(false);
       recognitionRef.current = null;
       releaseAudioCapture();
+      setDictationCancelable(false);
     }
+  };
+
+  const cancelDictation = () => {
+    dictationCancelledRef.current = true;
+    dictationTextRef.current = "";
+    transcriptionAbortRef.current?.abort();
+    if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+    recognitionRef.current?.abort?.();
+    if (!recorderRef.current && !recognitionRef.current) releaseAudioCapture();
+    setDictationActive(false);
+    setDictationCancelable(false);
+    setDictationStatus(t("voice.dictationCancelled"));
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -1026,7 +1175,8 @@ export const Composer: React.FC<ComposerProps> = ({
               role="listbox"
             >
               <div className="px-2 py-1 text-[10px] font-semibold text-text-muted uppercase tracking-wider">
-                {t("composer.mention")}
+                <span>{t("composer.mention")}</span>
+                <span className="ml-2 font-normal normal-case tracking-normal">{activeAgentTags.length}/3 · {t("composer.maxAgents")}</span>
               </div>
               {availableAgents.map((agent, i) => {
                 const isSelected = activeAgentTags.some((a) => a.id === agent.id);
@@ -1040,6 +1190,7 @@ export const Composer: React.FC<ComposerProps> = ({
                     }`}
                     key={agent.id}
                     onClick={() => insertAgentMention(agent.name)}
+                    disabled={!isSelected && activeAgentTags.length >= 3}
                     role="option"
                     type="button"
                   >
@@ -1074,19 +1225,19 @@ export const Composer: React.FC<ComposerProps> = ({
           {/* / Slash Command Connectors Autocomplete */}
           {slashQuery !== null && availableConnectors.length > 0 && (
             <div
-              aria-label="Attacher un connecteur ou skill"
+              aria-label={t("composer.connectorMenuTitle")}
               className="absolute bottom-full left-5 mb-2 z-50 w-80 max-h-64 overflow-y-auto rounded-xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)] p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.36)] backdrop-blur-md animate-scale-in"
               role="listbox"
             >
               <div className="px-2 py-1 text-[10px] font-semibold text-text-muted uppercase tracking-wider flex items-center justify-between">
-                <span>Connecteurs & Outils (/)</span>
+                <span>{t("composer.connectorMenuTitle")}</span>
                 <span className="text-[9px] lowercase font-normal opacity-70">
-                  Entrée pour attacher
+                  {t("composer.connectorMenuHint")}
                 </span>
               </div>
               {availableConnectors.map((connector, i) => {
                 const isAttached = attachedConnectors.includes(connector.id);
-                const isVerified = verifiedConnectorIds.has(connector.id) || isAttached;
+                const isVerified = verifiedConnectorIds.has(connector.id);
                 return (
                   <button
                     aria-selected={i === slashIndex}
@@ -1113,20 +1264,20 @@ export const Composer: React.FC<ComposerProps> = ({
                         </span>
                       </div>
                       <p className="text-[10.5px] text-text-muted truncate mt-0.5">
-                        {connector.description}
+                        {t(`connectors.description.${connector.id}`, connector.description)}
                       </p>
                     </div>
                     {isAttached ? (
                       <span className="text-[10px] font-semibold text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded">
-                        Attaché
+                        {t("composer.attached")}
                       </span>
                     ) : isVerified ? (
                       <span className="text-[10px] font-medium text-emerald-400/80 bg-emerald-500/5 px-1.5 py-0.5 rounded">
-                        Connecté
+                        {t("composer.connected")}
                       </span>
                     ) : (
                       <span className="text-[10px] text-zinc-500 bg-white/5 px-1.5 py-0.5 rounded">
-                        À connecter
+                        {t("composer.toConnect")}
                       </span>
                     )}
                   </button>
@@ -1136,8 +1287,8 @@ export const Composer: React.FC<ComposerProps> = ({
           )}
 
           <textarea
-            aria-label="Message à Idealy"
-            className={`w-full ${placement === "home" ? "min-h-[36px]" : "min-h-[44px]"} max-h-[360px] resize-none overflow-y-auto bg-transparent p-0 text-[15px] leading-6 text-[var(--dsw-alias-label-primary)] placeholder:text-[var(--dsw-alias-label-caption)] focus:outline-none focus:ring-0`}
+            aria-label={t("composer.inputLabel")}
+            className={`idealy-composer-input w-full ${placement === "home" ? "min-h-[36px]" : "min-h-[44px]"} max-h-[360px] resize-none overflow-y-auto bg-transparent p-0 text-[15px] leading-6 text-[var(--dsw-alias-label-primary)] placeholder:text-[var(--dsw-alias-label-caption)] focus:outline-none focus:ring-0`}
             data-composer-input
             enterKeyHint="enter"
             onChange={(event) => {
@@ -1153,14 +1304,10 @@ export const Composer: React.FC<ComposerProps> = ({
                   url: URL.createObjectURL(blob),
                 };
                 setAttachments((prev) => [...prev, newAttachment]);
-                setDraft(
-                  "Review the attached markdown document for instructions."
-                );
+                setDraft(t("composer.reviewAttachmentPrompt"));
                 return;
               }
-              if (dictationActive) {
-                dictationDraftRef.current = val;
-              }
+              dictationDraftRef.current = val;
               setDraft(val);
               if (!dictationActive) {
                 setDictationStatus("");
@@ -1196,6 +1343,27 @@ export const Composer: React.FC<ComposerProps> = ({
             value={draft}
           />
         </div>
+
+        {dictationStatus && (
+          <div
+            aria-live="polite"
+            aria-busy={dictationCancelable}
+            className="flex min-h-8 items-center justify-between gap-2 px-3 pb-1 text-xs text-[var(--dsw-alias-label-secondary)]"
+            role="status"
+          >
+            <span className="min-w-0 truncate">{dictationStatus}</span>
+            {dictationCancelable && (
+              <button
+                aria-label={t("voice.cancel")}
+                className="shrink-0 rounded-md px-2 py-1 text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--idealy-teal-petrol)]"
+                onClick={cancelDictation}
+                type="button"
+              >
+                {t("voice.cancel")}
+              </button>
+            )}
+          </div>
+        )}
 
         <div
           className={`flex ${placement === "home" ? "min-h-[44px]" : "min-h-[52px]"} items-center justify-between gap-3 px-3 pb-2 pt-1`}
@@ -1479,10 +1647,13 @@ export const Composer: React.FC<ComposerProps> = ({
                 <button
                   aria-label={
                     dictationActive
-                      ? "Stop voice dictation"
-                      : "Dictate with microphone"
+                      ? t("voice.stop")
+                      : dictationCancelable
+                        ? dictationStatus
+                        : t("voice.start")
                   }
                   aria-pressed={dictationActive}
+                  disabled={dictationCancelable && !dictationActive}
                   className={
                     dictationActive
                       ? "dictation-button dictation-button-active grid h-9 w-9 sm:h-10 sm:w-10 place-items-center rounded-full bg-[var(--idealy-indigo)] text-white shadow-md transition-all duration-200 active:scale-95 focus-ring"
@@ -1491,11 +1662,11 @@ export const Composer: React.FC<ComposerProps> = ({
                   data-recording={dictationActive || undefined}
                   onClick={toggleDictation}
                   title={
-                    SpeechRecognition
-                      ? dictationActive
-                        ? "Stop dictation"
-                        : "Dictate"
-                      : "Dictation unavailable in this browser"
+                    dictationActive
+                      ? t("voice.stop")
+                      : dictationCancelable
+                        ? dictationStatus
+                        : t("voice.start")
                   }
                   type="button"
                 >
@@ -1545,10 +1716,23 @@ export const Composer: React.FC<ComposerProps> = ({
               </button>
             ) : isEmpty ? null : (
               <button
-                aria-label="Send message"
+                aria-label={
+                  language === "fr"
+                    ? "Envoyer le message"
+                    : language === "es"
+                      ? "Enviar mensaje"
+                      : "Send message"
+                }
+                disabled={dictationCancelable}
                 className="grid h-8 w-8 sm:h-9 sm:w-9 place-items-center rounded-full bg-gradient-to-tr from-[var(--idealy-teal-petrol)] to-[var(--idealy-indigo)] text-white hover:opacity-95 active:scale-95 transition-all duration-200 shadow-md hover:shadow-lg focus-ring animate-scale-in"
                 onClick={handleSend}
-                title="Send message"
+                title={
+                  language === "fr"
+                    ? "Envoyer le message"
+                    : language === "es"
+                      ? "Enviar mensaje"
+                      : "Send message"
+                }
                 type="button"
               >
                 <ArrowUp aria-hidden="true" className="h-4 w-4 stroke-[2.2]" />

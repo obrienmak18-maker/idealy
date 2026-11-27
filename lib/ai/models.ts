@@ -2,16 +2,26 @@ function getDefaultModelId(): string {
   const getEnv = (name: string) =>
     process.env[name]?.trim() || process.env[`VITE_${name}`]?.trim() || "";
 
-  if (getEnv("OPENROUTER_API_KEY")) return "openrouter/meta-llama/llama-3.3-70b-instruct";
   if (getEnv("GROQ_API_KEY")) return "groq/openai/gpt-oss-120b";
+  if (getEnv("OPENROUTER_API_KEY")) return "openrouter/openrouter/free";
   if (getEnv("GOOGLE_GENERATIVE_AI_API_KEY") || getEnv("GEMINI_API_KEY"))
-    return "google/gemini-3.7-flash";
+    return "google/gemini-3.8-flash";
   if (getEnv("DEEPSEEK_API_KEY")) return "deepseek/deepseek-v3.2";
   if (getEnv("OPENAI_API_KEY")) return "openai/gpt-oss-120b";
   return "groq/openai/gpt-oss-120b";
 }
 
 export const DEFAULT_CHAT_MODEL = getDefaultModelId();
+
+export const DEFAULT_FALLBACK_MODEL_IDS = [
+  "groq/openai/gpt-oss-120b",
+  "google/gemini-3.8-flash",
+  "google/gemini-4-hydrogen",
+  "openrouter/openrouter/free",
+  "deepseek/deepseek-v3.2",
+  "openai/gpt-oss-120b",
+  "mistral/mistral-large-latest",
+] as const;
 
 export const titleModel = {
   description: "Fast model for title generation",
@@ -45,57 +55,53 @@ const gatewayChatModels: ChatModel[] = [
     description: "Ultra-fast 120B model inferred on Groq",
     id: "groq/openai/gpt-oss-120b",
     name: "Groq GPT OSS 120B",
+    edgeModel: "openai/gpt-oss-120b",
+    edgeProvider: "groq",
     provider: "groq",
+  },
+  {
+    capabilities: { reasoning: false, tools: true, vision: false },
+    description: "Automatic free router on OpenRouter",
+    id: "openrouter/openrouter/free",
+    name: "OpenRouter Free",
+    edgeModel: "openrouter/free",
+    edgeProvider: "openrouter",
+    provider: "openrouter",
   },
   {
     capabilities: { reasoning: false, tools: true, vision: false },
     description: "Versatile open-source model on OpenRouter",
     id: "openrouter/meta-llama/llama-3.3-70b-instruct",
     name: "Llama 3.3 70B (OpenRouter)",
+    edgeModel: "meta-llama/llama-3.3-70b-instruct",
+    edgeProvider: "openrouter",
     provider: "openrouter",
   },
   {
     capabilities: { reasoning: false, tools: true, vision: true },
-    description: "Fast multimodal Google Gemini 3.8 Flash model",
+    description: "Fast Google Gemini model for chat and tool execution",
     id: "google/gemini-3.8-flash",
     name: "Gemini 3.8 Flash",
-    provider: "google",
-  },
-  {
-    capabilities: { reasoning: true, tools: true, vision: true },
-    description: "Google Gemini 4 Argon — Elite architecture and 1M context window",
-    id: "google/gemini-4-argon",
-    name: "Gemini 4 Argon",
-    provider: "google",
-    reasoningEffort: "high",
-  },
-  {
-    capabilities: { reasoning: false, tools: true, vision: true },
-    description: "Fast multimodal Google Gemini 3.8 Flash model",
-    id: "google/gemini-3.7-flash",
-    name: "Gemini 3.7 Flash",
+    edgeModel: "gemini-3.8-flash",
+    edgeProvider: "gemini",
     provider: "google",
   },
   {
     capabilities: { reasoning: false, tools: true, vision: true },
-    description: "Fast multimodal Google Gemini 2.0 Flash model",
-    id: "google/gemini-2.0-flash",
-    name: "Gemini 2.0 Flash",
+    description: "Google Gemini Hydrogen for multimodal chat and agent work",
+    id: "google/gemini-4-hydrogen",
+    name: "Gemini 4 Hydrogen",
+    edgeModel: "gemini-4-hydrogen",
+    edgeProvider: "gemini",
     provider: "google",
-  },
-  {
-    capabilities: { reasoning: true, tools: true, vision: true },
-    description: "High-precision Google Gemini 1.5 Pro model",
-    id: "google/gemini-1.5-pro",
-    name: "Gemini 1.5 Pro",
-    provider: "google",
-    reasoningEffort: "medium",
   },
   {
     description: "Fast and capable model with tool use",
     gatewayOrder: ["bedrock", "deepinfra"],
     id: "deepseek/deepseek-v3.2",
     name: "DeepSeek V3.2",
+    edgeModel: "deepseek-chat",
+    edgeProvider: "deepseek",
     provider: "deepseek",
   },
   {
@@ -143,11 +149,11 @@ const directChatModels: ChatModel[] = [
   },
   {
     capabilities: { reasoning: true, tools: true, vision: true },
-    description: "Gemini multimodal pour les interfaces et les fichiers",
-    edgeModel: "gemini-3.7-flash",
+    description: "Gemini Hydrogen multimodal pour les interfaces et les fichiers",
+    edgeModel: "gemini-4-hydrogen",
     edgeProvider: "gemini",
-    id: "gemini/gemini-3.7-flash",
-    name: "Gemini 3.7 Flash",
+    id: "gemini/gemini-4-hydrogen",
+    name: "Gemini 4 Hydrogen",
     provider: "gemini",
   },
   {
@@ -168,15 +174,6 @@ const directChatModels: ChatModel[] = [
     id: "together/openai/gpt-oss-120b",
     name: "GPT OSS 120B · Together",
     provider: "together",
-  },
-  {
-    capabilities: { reasoning: false, tools: true, vision: false },
-    description: "Llama rapide pour les conversations à faible latence",
-    edgeModel: "llama-3.3-70b-versatile",
-    edgeProvider: "groq",
-    id: "groq/llama-3.3-70b-versatile",
-    name: "Llama 3.3 70B · Groq",
-    provider: "groq",
   },
   {
     capabilities: { reasoning: true, tools: true, vision: false },

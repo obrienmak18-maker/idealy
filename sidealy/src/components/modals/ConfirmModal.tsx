@@ -2,10 +2,12 @@ import { AlertTriangle } from "lucide-react";
 import type React from "react";
 import { useEffect, useRef } from "react";
 import { useApp } from "../../context/AppContext";
+import { useTranslation } from "../../services/i18n";
 import { Button } from "../common/Button";
 
 export const ConfirmModal: React.FC = () => {
   const { confirmModal, closeConfirmModal } = useApp();
+  const { t } = useTranslation();
   const cancelBtnRef = useRef<HTMLButtonElement>(null);
 
   // Focus on Annuler on open
@@ -60,14 +62,14 @@ export const ConfirmModal: React.FC = () => {
             size="md"
             variant="secondary"
           >
-            Annuler
+            {t("common.cancel")}
           </Button>
           <Button
             onClick={handleConfirm}
             size="md"
             variant={confirmModal.isDestructive ? "destructive" : "primary"}
           >
-            {confirmModal.confirmLabel || "Confirmer"}
+            {confirmModal.confirmLabel || t("common.confirm")}
           </Button>
         </div>
       </div>

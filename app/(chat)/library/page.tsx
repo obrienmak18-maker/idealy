@@ -79,7 +79,7 @@ const messages = {
 
 export default function LibraryPage() {
   const { language } = useTranslation();
-  const locale = language === "en" || language === "es" ? language : "fr";
+  const locale = language === "fr" || language === "es" ? language : "en";
   const copy = messages[locale];
   const [chats, setChats] = useState<ChatRecord[]>([]);
   const [query, setQuery] = useState("");

@@ -13,6 +13,7 @@ vi.mock("../services/firebase", () => ({
 
 vi.mock("../context/AppContext", () => ({
   useApp: () => ({
+    language: "fr",
     setIsMobileDrawerOpen: vi.fn(),
   }),
 }));
@@ -33,6 +34,7 @@ describe("ConnectorsPage Component & Security Suite", () => {
               integrations: [
                 {
                   expiresAt: null,
+                  connectionType: "oauth",
                   provider: "github",
                   serverReady: true,
                   status: "not_connected",
@@ -41,12 +43,6 @@ describe("ConnectorsPage Component & Security Suite", () => {
             }),
             { headers: { "Content-Type": "application/json" }, status: 200 }
           );
-        }
-        if (u.includes("/api/idealy/plugins")) {
-          return new Response(JSON.stringify({ plugins: [] }), {
-            headers: { "Content-Type": "application/json" },
-            status: 200,
-          });
         }
         return new Response(JSON.stringify({}), { status: 200 });
       }
@@ -61,86 +57,15 @@ describe("ConnectorsPage Component & Security Suite", () => {
     expect(screen.getByText("GitHub")).toBeInTheDocument();
   });
 
-  it("never reads or writes tokens in localStorage when testing or saving credentials", async () => {
+  it("offers provider sign-in without personal-token fields", async () => {
     render(<ConnectorsPage />);
 
     const githubCard = await screen.findByRole("button", { name: /GitHub/i });
     fireEvent.click(githubCard);
 
-    // Toggle advanced/PAT configuration
-    const togglePat = await screen.findByRole("button", {
-      name: /Paramètres avancés/i,
-    });
-    fireEvent.click(togglePat);
-
-    const tokenInput = screen.getByLabelText(/Jeton d'accès personnalisé/i);
-    fireEvent.change(tokenInput, {
-      target: { value: "mock_secret_token_12345" },
-    });
-
-    // Mock test endpoint
-    firebaseMocks.authenticatedFetch.mockImplementationOnce(
-      async (url: string, init?: RequestInit) => {
-        expect(String(url)).toBe("/api/idealy/connectors/test");
-        const body = JSON.parse(init?.body as string);
-        expect(body.provider).toBe("github");
-        expect(body.token).toBe("mock_secret_token_12345");
-        return new Response(
-          JSON.stringify({
-            account: { login: "alicedev", name: "Alice Developer" },
-            latencyMs: 142,
-            success: true,
-          }),
-          { headers: { "Content-Type": "application/json" }, status: 200 }
-        );
-      }
-    );
-
-    const testButton = screen.getByRole("button", { name: /Tester la clé/i });
-    fireEvent.click(testButton);
-
-    await waitFor(() => {
-      expect(
-        screen.getByText(
-          /Authentification réussie auprès de GitHub \(Alice Developer\) — latence : 142ms/i
-        )
-      ).toBeInTheDocument();
-    });
-
-    // Verify localStorage has NOT been touched
-    expect(localStorage.getItem("idealy_connector_key_github")).toBeNull();
-
-    // Mock save credentials endpoint
-    firebaseMocks.authenticatedFetch.mockImplementationOnce(
-      async (url: string, init?: RequestInit) => {
-        expect(String(url)).toBe("/api/idealy/connectors/credentials");
-        const body = JSON.parse(init?.body as string);
-        expect(body.provider).toBe("github");
-        expect(body.token).toBe("mock_secret_token_12345");
-        return new Response(
-          JSON.stringify({
-            displayName: "Alice Developer",
-            provider: "github",
-            status: "connected",
-            success: true,
-          }),
-          { headers: { "Content-Type": "application/json" }, status: 200 }
-        );
-      }
-    );
-
-    const saveButton = screen.getByRole("button", { name: /Enregistrer/i });
-    fireEvent.click(saveButton);
-
-    await waitFor(() => {
-      expect(
-        screen.getByText(
-          /Connecteur GitHub enregistré et activé sur le serveur/i
-        )
-      ).toBeInTheDocument();
-    });
-
-    // Verify ZERO token in localStorage after saving!
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/jeton|token|clé API|api key/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /paramètres avancés|tester|enregistrer/i })).not.toBeInTheDocument();
     expect(localStorage.getItem("idealy_connector_key_github")).toBeNull();
   });
 
@@ -153,6 +78,7 @@ describe("ConnectorsPage Component & Security Suite", () => {
             integrations: [
               {
                 expiresAt: null,
+                connectionType: "oauth",
                 provider: "github",
                 serverReady: true,
                 status: "connected",

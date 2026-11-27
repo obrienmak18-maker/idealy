@@ -1,6 +1,7 @@
 import type { MissionWorkspaceFile } from "../../types";
 
 export type RuntimeKind = "webcontainer" | "e2b" | "unsupported";
+export type SupportedPackageManager = "npm" | "pnpm" | "yarn";
 
 export type RuntimeState =
   | "idle"
@@ -46,6 +47,19 @@ export type AllowedCommand =
   | { kind: "npm-install"; packages?: string[]; flags?: string[] }
   | { kind: "npm-ci" }
   | { kind: "npm-run"; script: "dev" | "build" | "start" | "preview" }
+  | {
+      kind: "package-install";
+      manager: SupportedPackageManager;
+      locked: boolean;
+      yarnClassic?: boolean;
+    }
+  | {
+      kind: "package-run";
+      manager: SupportedPackageManager;
+      script: "dev" | "build" | "start" | "preview";
+      host?: "next" | "vite";
+      yarnClassic?: boolean;
+    }
   | { kind: "tsc-noemit" };
 
 export interface RuntimeEvent {

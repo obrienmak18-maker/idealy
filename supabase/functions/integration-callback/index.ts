@@ -19,12 +19,10 @@ const APP_ORIGIN = (
 );
 
 function redirect(query: string, origin = APP_ORIGIN) {
-  // Redirect to /studio so the Sidealy SPA handles the callback,
-  // not the legacy Next.js /connectors page.
-  const target = new URL("/studio", origin);
+  // Keep OAuth returns inside the Vite-authenticated studio. /connectors is a
+  // legacy Next.js page and would take the user out of the current workspace.
+  const target = new URL("/studio/connectors", origin);
   target.search = query;
-  // Also set the page hint so the SPA routes to the connectors view
-  target.searchParams.set("page", "connectors");
   return Response.redirect(target.toString());
 }
 
@@ -295,12 +293,7 @@ Deno.serve(async (request) => {
       .eq("state_hash", stateHash)
       .maybeSingle();
 
-    if (
-      stateError ||
-      !oauthState ||
-      oauthState.consumed_at ||
-      new Date(oauthState.expires_at).getTime() <= Date.now()
-    ) return redirectToApp("error=invalid_or_expired_state");
+    if (stateError || !oauthState) return redirectToApp("error=invalid_or_expired_state");
 
     const metadata =
       oauthState.metadata && typeof oauthState.metadata === "object"
@@ -309,6 +302,10 @@ Deno.serve(async (request) => {
     if (isTrustedReturnOrigin(metadata.return_origin)) {
       callbackOrigin = metadata.return_origin;
     }
+    if (
+      oauthState.consumed_at ||
+      new Date(oauthState.expires_at).getTime() <= Date.now()
+    ) return redirectToApp("error=invalid_or_expired_state");
 
     if (providerError) return redirectToApp("error=" + encodeURIComponent(providerError));
     if (!code) return redirectToApp("error=missing_code_or_state");

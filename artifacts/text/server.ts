@@ -1,6 +1,6 @@
-import { smoothStream, streamText } from "ai";
+import { smoothStream } from "ai";
+import { streamTextDeltaWithFailover } from "@/lib/ai/failover";
 import { updateDocumentPrompt } from "@/lib/ai/prompts";
-import { getLanguageModel } from "@/lib/ai/providers";
 import { createDocumentHandler } from "@/lib/artifacts/server";
 
 export const textDocumentHandler = createDocumentHandler<"text">({
@@ -11,47 +11,41 @@ export const textDocumentHandler = createDocumentHandler<"text">({
       ? `${title}\n\nSpecifications:\n${userPrompt}`
       : title;
 
-    const { stream } = streamText({
-      experimental_transform: smoothStream({ chunking: "word" }),
+    await streamTextDeltaWithFailover({
+      experimentalTransform: smoothStream({ chunking: "word" }),
       instructions:
         "Write about the given topic. Markdown is supported. Use headings wherever appropriate.",
-      model: getLanguageModel(modelId),
-      prompt: generationPrompt,
-    });
-
-    for await (const delta of stream) {
-      if (delta.type === "text-delta") {
-        draftContent += delta.text;
+      onDelta: (textDelta) => {
+        draftContent += textDelta;
         dataStream.write({
-          data: delta.text,
+          data: textDelta,
           transient: true,
           type: "data-textDelta",
         });
-      }
-    }
+      },
+      primaryModelId: modelId,
+      prompt: generationPrompt,
+    });
 
     return draftContent;
   },
   onUpdateDocument: async ({ document, description, dataStream, modelId }) => {
     let draftContent = "";
 
-    const { stream } = streamText({
-      experimental_transform: smoothStream({ chunking: "word" }),
+    await streamTextDeltaWithFailover({
+      experimentalTransform: smoothStream({ chunking: "word" }),
       instructions: updateDocumentPrompt(document.content, "text"),
-      model: getLanguageModel(modelId),
-      prompt: description,
-    });
-
-    for await (const delta of stream) {
-      if (delta.type === "text-delta") {
-        draftContent += delta.text;
+      onDelta: (textDelta) => {
+        draftContent += textDelta;
         dataStream.write({
-          data: delta.text,
+          data: textDelta,
           transient: true,
           type: "data-textDelta",
         });
-      }
-    }
+      },
+      primaryModelId: modelId,
+      prompt: description,
+    });
 
     return draftContent;
   },

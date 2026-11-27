@@ -79,7 +79,7 @@ const shortcutsCopy = {
 
 export default function ShortcutsPage() {
   const { language } = useTranslation();
-  const copy = shortcutsCopy[language] || shortcutsCopy.fr;
+  const copy = shortcutsCopy[language] || shortcutsCopy.en;
   const [pressedCombo, setPressedCombo] = useState<string>("");
   const [matchedAction, setMatchedAction] = useState<string | null>(null);
 

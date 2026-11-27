@@ -24,6 +24,7 @@ import type {
   MissionWorkspaceFile,
 } from "../../types";
 import type { ProjectRuntimeState } from "../../services/projectRuntime";
+import { useTranslation } from "../../services/i18n";
 
 type WorkspaceTab =
   | "files"
@@ -180,6 +181,7 @@ export const MissionWorkspace: React.FC<WorkspaceProps> = ({
   buildVerification,
   onClose,
 }) => {
+  const { t } = useTranslation();
   const [tab, setTab] = useState<WorkspaceTab>("files");
   const [files, setFiles] = useState<MissionWorkspaceFile[]>(initialFiles);
   const [selectedPath, setSelectedPath] = useState(initialFiles[0]?.path ?? "");
@@ -1642,13 +1644,15 @@ export const MissionWorkspace: React.FC<WorkspaceProps> = ({
                 </div>
                 {buildVerification && (
                   <span
-                    className={`ml-auto shrink-0 rounded-full px-2.5 py-1 text-[10px] font-medium ${buildVerification.status === "passed" ? "bg-emerald-500/10 text-emerald-500" : "bg-amber-500/10 text-amber-500"}`}
+                    className={`ml-auto shrink-0 rounded-full px-2.5 py-1 text-[10px] font-medium ${buildVerification.status === "passed" ? "bg-emerald-500/10 text-emerald-500" : buildVerification.status === "failed" ? "bg-rose-500/10 text-rose-400" : "bg-amber-500/10 text-amber-500"}`}
                   >
                     {buildVerification.status === "passed"
-                      ? "Réussi"
+                      ? t("studio.buildPassed")
                       : buildVerification.status === "failed"
-                        ? "À corriger"
-                        : "Non configuré"}
+                        ? t("studio.buildFailed")
+                        : buildVerification.status === "unsupported"
+                          ? t("studio.buildUnsupported")
+                          : t("studio.buildNotConfigured")}
                   </span>
                 )}
               </div>
@@ -1656,18 +1660,23 @@ export const MissionWorkspace: React.FC<WorkspaceProps> = ({
                 <>
                   <section className="rounded-xl border border-border-subtle bg-bg-surface p-4">
                     <dl className="grid gap-3 sm:grid-cols-2">
+                      {buildVerification.runtime && (
+                        <div>
+                          <dt className="text-[10px] text-text-muted">{t("studio.buildRuntime")}</dt>
+                          <dd className="mt-1 text-xs font-medium capitalize text-text-main">
+                            {buildVerification.runtime === "multi" ? t("studio.buildMultiRuntime") : buildVerification.runtime}
+                          </dd>
+                        </div>
+                      )}
                       <div>
-                        <dt className="text-[10px] text-text-muted">
-                          Commande
-                        </dt>
+                        <dt className="text-[10px] text-text-muted">{t("studio.buildCommand")}</dt>
                         <dd className="mt-1 font-mono text-xs text-text-main">
-                          {buildVerification.command ||
-                            "npm install · npm run build"}
+                          {buildVerification.command || t("studio.buildNotRun")}
                         </dd>
                       </div>
                       {typeof buildVerification.durationMs === "number" && (
                         <div>
-                          <dt className="text-[10px] text-text-muted">Durée</dt>
+                          <dt className="text-[10px] text-text-muted">{t("studio.buildDuration")}</dt>
                           <dd className="mt-1 text-xs text-text-main">
                             {(buildVerification.durationMs / 1000).toFixed(1)} s
                           </dd>
@@ -1683,7 +1692,7 @@ export const MissionWorkspace: React.FC<WorkspaceProps> = ({
                   {buildVerification.stdout && (
                     <section className="overflow-hidden rounded-xl border border-border-subtle bg-bg-base">
                       <h4 className="border-b border-border-subtle px-4 py-2 text-[10px] font-semibold uppercase tracking-wide text-text-muted">
-                        Sortie standard
+                        {t("studio.buildStdout")}
                       </h4>
                       <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words p-4 font-mono text-[11px] leading-5 text-text-main">
                         {buildVerification.stdout}
@@ -1693,7 +1702,7 @@ export const MissionWorkspace: React.FC<WorkspaceProps> = ({
                   {buildVerification.stderr && (
                     <section className="overflow-hidden rounded-xl border border-amber-500/20 bg-bg-base">
                       <h4 className="border-b border-amber-500/20 px-4 py-2 text-[10px] font-semibold uppercase tracking-wide text-amber-500">
-                        Erreurs et avertissements
+                        {t("studio.buildStderr")}
                       </h4>
                       <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words p-4 font-mono text-[11px] leading-5 text-text-main">
                         {buildVerification.stderr}

@@ -58,7 +58,7 @@ const dataCopy = {
 
 export default function DataPage() {
   const { language } = useTranslation();
-  const copy = dataCopy[language] || dataCopy.fr;
+  const copy = dataCopy[language] || dataCopy.en;
   const [storageKb, setStorageKb] = useState(128);
 
   useEffect(() => {

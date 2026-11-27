@@ -1,18 +1,31 @@
+import { createContext } from "react";
 import type React from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { useTranslation } from "../../services/i18n";
 
 const STORAGE_KEY = "idealy_split_ratio";
 const DEFAULT_RATIO = 0.42;
-const MIN_LEFT_PX = 320;
-const MIN_RIGHT_PX = 380;
+const MIN_LEFT_PX = 360;
+const MIN_RIGHT_PX = 460;
+const SINGLE_PANE_BREAKPOINT = 880;
 
 export type StudioTab = "preview" | "code" | "database" | "more";
+export const StudioViewportContext = createContext<"compact" | "desktop">("desktop");
+export const StudioMobileSurfaceContext = createContext<"chat" | "workspace" | "desktop">("desktop");
 
 interface StudioLayoutProps {
   leftPane: React.ReactNode;
   rightPane: React.ReactNode;
   /** If true, the right pane is completely hidden and the left pane takes full width */
   rightPaneHidden?: boolean;
+  /** Replaces compact app/workspace chrome with the active document viewer. */
+  focusWorkspace?: boolean;
   topBar: React.ReactNode;
 }
 
@@ -21,25 +34,57 @@ export const StudioLayout: React.FC<StudioLayoutProps> = ({
   rightPane,
   topBar,
   rightPaneHidden = false,
+  focusWorkspace = false,
 }) => {
+  const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const isDragging = useRef(false);
   const startXRef = useRef(0);
   const startRatioRef = useRef(DEFAULT_RATIO);
 
   const [mobileTab, setMobileTab] = useState<"chat" | "workspace">("chat");
-  const [isMobile, setIsMobile] = useState<boolean>(() =>
-    typeof window !== "undefined" ? window.innerWidth < 768 : false
+  const [containerWidth, setContainerWidth] = useState<number>(() =>
+    typeof window !== "undefined" ? window.innerWidth : 1280
   );
 
-  useEffect(() => {
-    const checkMobile = () => {
-      setIsMobile(window.innerWidth < 768);
+  // Resolve the real workspace width before paint. The app rail and surrounding
+  // chrome make viewport width an unreliable proxy for this split layout.
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      const width = el.getBoundingClientRect().width;
+      if (width > 0) {
+        setContainerWidth(width);
+      } else if (typeof window !== "undefined" && window.innerWidth > 0) {
+        // Keep a usable fallback for non-layout test DOMs (e.g. jsdom).
+        setContainerWidth(window.innerWidth);
+      }
     };
-    window.addEventListener("resize", checkMobile);
-    return () => window.removeEventListener("resize", checkMobile);
+
+    measure();
+
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", measure);
+      return () => window.removeEventListener("resize", measure);
+    }
+
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.contentRect.width > 0) {
+          setContainerWidth(entry.contentRect.width);
+        }
+      }
+    });
+
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
 
+  const isSinglePane = containerWidth < SINGLE_PANE_BREAKPOINT;
+
+  // Listen for open-workspace event (e.g. from ProjectSummaryCard or ArtifactCard)
   useEffect(() => {
     const handleOpenWorkspace = () => setMobileTab("workspace");
     window.addEventListener("idealy:open-workspace", handleOpenWorkspace);
@@ -52,7 +97,7 @@ export const StudioLayout: React.FC<StudioLayoutProps> = ({
       const stored = localStorage.getItem(STORAGE_KEY);
       if (stored) {
         const val = Number.parseFloat(stored);
-        if (Number.isFinite(val) && val >= 0.2 && val <= 0.8) {
+        if (Number.isFinite(val) && val >= 0.25 && val <= 0.75) {
           return val;
         }
       }
@@ -74,16 +119,27 @@ export const StudioLayout: React.FC<StudioLayoutProps> = ({
   const clampRatio = useCallback((raw: number): number => {
     const container = containerRef.current;
     if (!container) {
-      return Math.max(0.2, Math.min(0.8, raw));
+      return Math.max(0.25, Math.min(0.75, raw));
     }
-    const totalWidth = container.offsetWidth;
+    const totalWidth = containerWidth || container.offsetWidth;
     if (totalWidth <= 0) {
       return raw;
     }
     const minL = MIN_LEFT_PX / totalWidth;
     const maxL = 1 - MIN_RIGHT_PX / totalWidth;
+    if (minL >= maxL) {
+      return 0.5;
+    }
     return Math.max(minL, Math.min(maxL, raw));
-  }, []);
+  }, [containerWidth]);
+
+  // A saved split ratio may no longer fit after resizing the app or reopening
+  // it on a narrower display. Keep both panes inside their minimum widths.
+  useEffect(() => {
+    if (containerWidth >= SINGLE_PANE_BREAKPOINT) {
+      setRatio((current) => clampRatio(current));
+    }
+  }, [containerWidth, clampRatio]);
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent) => {
@@ -141,73 +197,109 @@ export const StudioLayout: React.FC<StudioLayoutProps> = ({
 
   if (rightPaneHidden) {
     return (
-      <div className="flex h-full w-full flex-col overflow-hidden">
-        {leftPane}
-      </div>
+      <StudioViewportContext.Provider value="compact">
+        <StudioMobileSurfaceContext.Provider value="workspace">
+          <div
+            className="flex h-full w-full flex-col overflow-hidden"
+            ref={containerRef}
+          >
+            {leftPane}
+          </div>
+        </StudioMobileSurfaceContext.Provider>
+      </StudioViewportContext.Provider>
     );
   }
 
-  // Mobile layout (< 768px): Single pane with top segmented toggle
-  if (isMobile) {
+  if (isSinglePane && focusWorkspace) {
     return (
-      <div
-        className="flex h-full w-full flex-col overflow-hidden"
-        ref={containerRef}
-      >
-        {topBar}
-        <div className="flex items-center justify-center p-2 bg-[var(--dsw-alias-bg-base)] border-b border-[var(--dsw-alias-border-l1)] shrink-0">
-          <div className="flex rounded-lg bg-[var(--dsw-alias-bg-layer-2)] p-0.5 border border-[var(--dsw-alias-border-l1)]">
+      <StudioViewportContext.Provider value="compact">
+        <StudioMobileSurfaceContext.Provider value="workspace">
+          <main className="h-full w-full overflow-hidden" id="main-content" ref={containerRef}>
+            {rightPane}
+          </main>
+        </StudioMobileSurfaceContext.Provider>
+      </StudioViewportContext.Provider>
+    );
+  }
+
+  // Single Pane Mode (Mobile < 768px and Tablet Portrait < 880px)
+  // Clean segmented toggle between Chat and Studio, NO fake phone frame, NO stacked desktop toolbars!
+  if (isSinglePane) {
+    return (
+      <StudioViewportContext.Provider value="compact">
+        <StudioMobileSurfaceContext.Provider value={mobileTab}>
+          <div
+            className="flex h-full w-full flex-col overflow-hidden"
+            ref={containerRef}
+          >
+            {topBar}
+          <div className="flex items-center justify-center py-2 px-3 bg-[var(--dsw-alias-bg-base)] border-b border-[var(--dsw-alias-border-l1)] shrink-0">
+          <div
+            aria-label={t("studio.mobileNavigation")}
+            className="flex rounded-xl bg-[var(--dsw-alias-bg-layer-2)] p-0.5 border border-[var(--dsw-alias-border-l1)] shadow-2xs"
+            role="group"
+          >
             <button
-              type="button"
-              onClick={() => setMobileTab("chat")}
-              className={`px-3.5 py-1 text-xs font-semibold rounded-md transition-all ${
+              aria-pressed={mobileTab === "chat"}
+              className={`min-h-11 min-w-20 px-4 py-2 text-sm font-semibold rounded-lg transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--idealy-teal-petrol)] ${
                 mobileTab === "chat"
                   ? "bg-[var(--idealy-teal-petrol)] text-white shadow-xs"
                   : "text-[var(--dsw-alias-label-secondary)] hover:text-[var(--dsw-alias-label-primary)]"
               }`}
+              onClick={() => setMobileTab("chat")}
+              type="button"
             >
-              Chat
+              {t("studio.chatView")}
             </button>
             <button
-              type="button"
-              onClick={() => setMobileTab("workspace")}
-              className={`px-3.5 py-1 text-xs font-semibold rounded-md transition-all ${
+              aria-pressed={mobileTab === "workspace"}
+              className={`min-h-11 min-w-20 px-4 py-2 text-sm font-semibold rounded-lg transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--idealy-teal-petrol)] ${
                 mobileTab === "workspace"
                   ? "bg-[var(--idealy-teal-petrol)] text-white shadow-xs"
                   : "text-[var(--dsw-alias-label-secondary)] hover:text-[var(--dsw-alias-label-primary)]"
               }`}
+              onClick={() => setMobileTab("workspace")}
+              type="button"
             >
-              Studio
+              {t("studio.studioView")}
             </button>
           </div>
-        </div>
-        <div className="flex-1 overflow-hidden">
-          {mobileTab === "chat" ? (
-            <div className="h-full w-full overflow-hidden">{leftPane}</div>
-          ) : (
-            <div className="h-full w-full overflow-hidden bg-[var(--dsw-alias-bg-layer-1)]">
-              {rightPane}
-            </div>
-          )}
-        </div>
-      </div>
+          </div>
+          <div className="flex-1 overflow-hidden">
+            {mobileTab === "chat" ? (
+              <div className="h-full w-full overflow-hidden">{leftPane}</div>
+            ) : (
+              <aside
+                aria-label="Espace de prévisualisation et de création"
+                className="h-full w-full overflow-hidden bg-[var(--dsw-alias-bg-layer-1)]"
+              >
+                {rightPane}
+              </aside>
+            )}
+          </div>
+          </div>
+        </StudioMobileSurfaceContext.Provider>
+      </StudioViewportContext.Provider>
     );
   }
 
+  // Desktop Proportional Split (>= 880px)
   const leftPercent = `${(ratio * 100).toFixed(2)}%`;
   const rightPercent = `${((1 - ratio) * 100).toFixed(2)}%`;
 
   return (
-    <div
-      className="flex h-full w-full flex-col overflow-hidden"
-      ref={containerRef}
-    >
-      {/* Top bar */}
-      {topBar}
+    <StudioViewportContext.Provider value="desktop">
+      <StudioMobileSurfaceContext.Provider value="desktop">
+        <div
+          className="flex h-full w-full flex-col overflow-hidden"
+          ref={containerRef}
+        >
+          {/* Studio Top Bar */}
+          {topBar}
 
-      {/* Two-pane body */}
+      {/* Two-pane Split Body */}
       <div className="flex flex-1 overflow-hidden">
-        {/* Left pane — Chat */}
+        {/* Left pane — AI Collaboration / Chat */}
         <div
           className="flex h-full flex-col overflow-hidden"
           style={{ minWidth: MIN_LEFT_PX, width: leftPercent }}
@@ -215,21 +307,21 @@ export const StudioLayout: React.FC<StudioLayoutProps> = ({
           {leftPane}
         </div>
 
-        {/* Resizable divider */}
+        {/* Resizable Divider with Discoverable Hover & Drag Zone */}
         <div
-          aria-label="Ajuster la taille des panneaux"
+          aria-label="Ajuster la taille des panneaux (Glisser ou Ctrl+Shift+Flèches)"
           aria-orientation="vertical"
           className="studio-divider group relative z-20 flex w-1 shrink-0 cursor-col-resize items-center justify-center touch-none select-none"
           onPointerDown={onPointerDown}
           role="separator"
           tabIndex={0}
         >
-          {/* Visible divider line */}
+          {/* Visible divider hairline */}
           <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-[var(--dsw-alias-border-l1)] transition-colors group-hover:bg-[var(--idealy-teal-petrol)] group-active:bg-[var(--idealy-teal-petrol)]" />
-          {/* Wider touch target */}
-          <div className="absolute inset-y-0 -left-1.5 -right-1.5" />
-          {/* Grip indicator */}
-          <div className="relative z-10 flex h-8 w-3.5 items-center justify-center rounded-full bg-[var(--dsw-alias-bg-layer-2)] border border-[var(--dsw-alias-border-l1)] opacity-0 group-hover:opacity-100 group-active:opacity-100 transition-opacity shadow-sm">
+          {/* Generous touch / grab target */}
+          <div className="absolute inset-y-0 -left-2 -right-2" />
+          {/* Subtle grip handle pill */}
+          <div className="relative z-10 flex h-7 w-3 items-center justify-center rounded-full bg-[var(--dsw-alias-bg-layer-2)] border border-[var(--dsw-alias-border-l2)] opacity-0 group-hover:opacity-100 group-active:opacity-100 transition-opacity shadow-xs">
             <div className="flex flex-col gap-0.5">
               <span className="block h-0.5 w-1 rounded-full bg-[var(--dsw-alias-label-tertiary)]" />
               <span className="block h-0.5 w-1 rounded-full bg-[var(--dsw-alias-label-tertiary)]" />
@@ -238,14 +330,21 @@ export const StudioLayout: React.FC<StudioLayoutProps> = ({
           </div>
         </div>
 
-        {/* Right pane — Workspace */}
+        {/* Right pane — Studio Workspace (Preview, Code, Database, More) */}
         <div
-          className="flex h-full flex-col overflow-hidden bg-[var(--dsw-alias-bg-layer-1)]"
+          className="flex h-full flex-col overflow-hidden p-1.5 pl-0.5"
           style={{ minWidth: MIN_RIGHT_PX, width: rightPercent }}
         >
-          {rightPane}
+          <aside
+            aria-label="Espace de prévisualisation et de création"
+            className="flex h-full w-full flex-col overflow-hidden rounded-xl border border-[var(--dsw-alias-border-l1)] bg-[var(--dsw-alias-bg-layer-1)] shadow-sm"
+          >
+            {rightPane}
+          </aside>
         </div>
       </div>
-    </div>
+        </div>
+      </StudioMobileSurfaceContext.Provider>
+    </StudioViewportContext.Provider>
   );
 };

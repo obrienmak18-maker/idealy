@@ -28,7 +28,7 @@ export function AuthForm({
     <Form action={action} className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
         <Label className="font-normal text-muted-foreground" htmlFor="email">
-          {t("auth.emailLabel", "Adresse e-mail")}
+          {t("auth.emailLabel", "Email address")}
         </Label>
         <Input
           autoComplete="email"
@@ -38,7 +38,7 @@ export function AuthForm({
           id="email"
           name="email"
           onChange={(event) => onEmailChange?.(event.target.value)}
-          placeholder={t("auth.emailPlaceholder", "vous@exemple.com")}
+          placeholder={t("auth.emailPlaceholder", "you@example.com")}
           required
           type="email"
         />
@@ -46,7 +46,7 @@ export function AuthForm({
 
       <div className="flex flex-col gap-2">
         <Label className="font-normal text-muted-foreground" htmlFor="password">
-          {t("auth.passwordLabel", "Mot de passe")}
+          {t("auth.passwordLabel", "Password")}
         </Label>
         <div className="relative">
           <Input
@@ -60,7 +60,7 @@ export function AuthForm({
             type={showPassword ? "text" : "password"}
           />
           <button
-            aria-label={showPassword ? t("auth.hidePassword", "Masquer le mot de passe") : t("auth.showPassword", "Afficher le mot de passe")}
+            aria-label={showPassword ? t("auth.hidePassword", "Hide password") : t("auth.showPassword", "Show password")}
             aria-pressed={showPassword}
             className="absolute inset-y-0 right-1 grid w-10 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => setShowPassword((visible) => !visible)}

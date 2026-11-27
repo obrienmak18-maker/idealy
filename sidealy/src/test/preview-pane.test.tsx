@@ -67,13 +67,22 @@ describe("PreviewPane & Floating Design Palette Secure Protocol", () => {
       });
     }
 
-    // Activate a tool to enable undo
+    // Activating a tool alone must not invent undo history.
     const textBtn = screen.getByTitle("Édition de texte directe");
     fireEvent.click(textBtn);
     expect(postMessageSpy).toHaveBeenLastCalledWith(
       { mode: "text", type: "IDEALY_SET_DESIGN_MODE" },
       "https://subdomain.idealy.run"
     );
+
+    expect(screen.getByTitle("Annuler (Ctrl+Z)").hasAttribute("disabled")).toBe(true);
+    act(() => {
+      window.dispatchEvent(new MessageEvent("message", {
+        data: { canRedo: true, canUndo: true, type: "IDEALY_DESIGN_HISTORY_CHANGE" },
+        origin: "https://subdomain.idealy.run",
+        source: iframe?.contentWindow ?? null,
+      }));
+    });
 
     // Click Undo
     const undoBtn = screen.getByTitle("Annuler (Ctrl+Z)");
@@ -163,5 +172,61 @@ describe("PreviewPane & Floating Design Palette Secure Protocol", () => {
 
     fireEvent.click(expandBtn);
     expect(screen.getByTitle("Réduire la palette")).toBeDefined();
+  });
+
+  it("shows the honest unsupported state without mounting a fake preview frame", () => {
+    const { container } = render(
+      <PreviewPane
+        compilationStatus="unsupported"
+        compiledHtml=""
+        hasProjectManifest={false}
+        previewUrl=""
+        runtimeState="stopped"
+      />
+    );
+
+    expect(screen.getByText("A project runtime is required")).toBeDefined();
+    expect(container.querySelector("iframe")).toBeNull();
+  });
+
+  it("shows generation progress only as a stream status, without a progress percentage", () => {
+    const { container } = render(
+      <PreviewPane compilationStatus="building" previewUrl="" runtimeState="stopped" />
+    );
+
+    expect(screen.getByText("Project generation in progress")).toBeDefined();
+    expect(container.textContent).not.toMatch(/\d+%/);
+    expect(container.querySelector("iframe")).toBeNull();
+  });
+
+  it("explains mobile preview limits in the active locale while preserving code access", () => {
+    render(
+      <PreviewPane
+        hasProjectManifest
+        onOpenCode={vi.fn()}
+        previewUrl=""
+        runtimeError="WebContainer preview is unavailable on mobile browsers."
+        runtimeState="error"
+      />,
+    );
+
+    expect(screen.getByText("Local preview is unavailable on this device")).toBeTruthy();
+    expect(screen.getByText(/You can still generate and edit project files/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open project code" })).toBeTruthy();
+  });
+
+  it("isolates standalone HTML and does not open generated scripts in the app origin", () => {
+    const { container } = render(
+      <PreviewPane
+        compilationStatus="ready"
+        compiledHtml="<!doctype html><html><body><script>document.body.dataset.loaded='yes'</script></body></html>"
+        onOpenExternal={vi.fn()}
+        previewUrl=""
+        runtimeState="stopped"
+      />
+    );
+
+    expect(container.querySelector("iframe")?.getAttribute("sandbox")).not.toContain("allow-same-origin");
+    expect(screen.getByRole("button", { name: "Ouvrir dans un nouvel onglet" }).hasAttribute("disabled")).toBe(true);
   });
 });

@@ -120,7 +120,7 @@ const nextConfig: NextConfig = {
               "img-src 'self' data: blob: https:",
               "media-src 'self' data: blob: https:",
               "connect-src 'self' https: wss:",
-              "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com blob:",
+              "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://stackblitz.com https://*.webcontainer-api.io https://*.staticblitz.com blob:",
               "worker-src 'self' blob:",
             ].join("; "),
           },
@@ -141,6 +141,14 @@ const nextConfig: NextConfig = {
         ],
       },
     ];
+  },
+  async rewrites() {
+    return {
+      beforeFiles: [
+        { source: "/studio", destination: "/sidealy/index.html" },
+        { source: "/studio/:path*", destination: "/sidealy/index.html" },
+      ],
+    };
   },
   reactCompiler: true,
 };

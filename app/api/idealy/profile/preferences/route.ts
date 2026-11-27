@@ -126,7 +126,7 @@ export async function GET(request: Request) {
       preferredLanguage:
         languageValue === "fr" || languageValue === "en" || languageValue === "es"
           ? languageValue
-          : "fr",
+          : "en",
       timezone: "UTC",
       displayName: null,
       accountEmail: null,
@@ -176,7 +176,7 @@ export async function GET(request: Request) {
         profile.preferred_language === "en" ||
         profile.preferred_language === "es"
           ? profile.preferred_language
-          : "fr",
+          : "en",
       timezone: typeof profile.timezone === "string" ? profile.timezone : "UTC",
       displayName:
         typeof profile.display_name === "string"

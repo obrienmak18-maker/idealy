@@ -5,7 +5,7 @@ export async function GET() {
     return Response.json({
       mode: "demo",
       service: "idealy-chat",
-      status: "ready",
+      status: "demo",
     });
   }
 

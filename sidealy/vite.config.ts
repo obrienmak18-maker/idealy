@@ -25,6 +25,9 @@ export default defineConfig(({ mode }) => {
     envDir: idealyRepoRoot,
     envPrefix: ["VITE_", "NEXT_PUBLIC_"],
     plugins: [react()],
+    resolve: {
+      alias: { "@": idealyRepoRoot },
+    },
     server: {
       // WebContainer uses SharedArrayBuffer and requires a cross-origin isolated page.
       headers: {
@@ -38,6 +41,7 @@ export default defineConfig(({ mode }) => {
       proxy: Object.fromEntries(
         [
           "/api",
+          "/welcome",
           "/login",
           "/register",
           "/verify-email",

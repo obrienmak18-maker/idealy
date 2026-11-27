@@ -1,8 +1,10 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { classifyIntent } from './intentRouter.ts';
-import { extractJsonObject, WorkspaceFrameParser, type RawWorkspaceFrame } from '../_shared/tolerantParsing.ts';
+import { WorkspaceFrameParser, type RawWorkspaceFrame } from '../_shared/tolerantParsing.ts';
+import { parseMissionPlan } from '../_shared/missionPlan.ts';
 import { streamUI, type AgentUIPhase } from './streamUI.ts';
 import { createToolEnabledChatResponse } from "./toolCalling.ts";
+import { fetchGeminiInteractions } from "./geminiInteractions.ts";
 import {
   consumeManagedCredit,
   isSupportedProvider,
@@ -49,7 +51,7 @@ type LLMRequest = {
 const DEFAULT_MODELS: Record<Provider, string> = {
   anthropic: 'claude-sonnet-4-6',
   deepseek: 'deepseek-chat',
-  gemini: 'gemini-3.7-flash',
+  gemini: 'gemini-4-hydrogen',
   groq: 'openai/gpt-oss-120b',
   moonshot: 'kimi-k3',
   openai: 'gpt-5',
@@ -60,7 +62,7 @@ const DEFAULT_MODELS: Record<Provider, string> = {
 const DEFAULT_ALLOWED_MODELS: Record<Provider, readonly string[]> = {
   anthropic: ['claude-sonnet-4-6', 'claude-haiku-4-5', 'claude-opus-4-7'],
   deepseek: ['deepseek-chat', 'deepseek-v4-flash', 'deepseek-v4-pro'],
-  gemini: ['gemini-3.7-flash', 'gemini-3.1-pro-preview', 'gemini-2.5-flash'],
+  gemini: ['gemini-4-hydrogen'],
   groq: ['openai/gpt-oss-120b', 'moonshotai/kimi-k2-instruct'],
   moonshot: ['kimi-k3', 'kimi-k2.7-code', 'kimi-k2.6', 'kimi-k2.5'],
   openai: ['gpt-5', 'gpt-5-mini', 'gpt-5-nano'],
@@ -133,7 +135,23 @@ const WORKSPACE_SYSTEM_PROMPT = `
 Tu es le Builder d’Idealy. Pour une mission EXECUTION, réponds uniquement avec des lignes NDJSON valides, sans markdown ni texte autour. Une ligne par événement, dans cet ordre pour chaque fichier :
 {"type":"file_started","path":"src/App.tsx","language":"tsx"}
 {"type":"file_content","path":"src/App.tsx","content":"contenu complet du fichier"}
-Tu peux émettre {"type":"build_log","message":"..."} entre les fichiers. N’émets jamais file_saved : le serveur calcule le checksum et confirme l’écriture. Le champ content doit contenir le texte source brut du fichier, jamais une chaîne source sérialisée une seconde fois. Pour package.json, le contenu du fichier doit commencer par {, contenir des guillemets JSON normaux, des retours à la ligne réels, et être directement accepté par JSON.parse. N’écris pas les caractères littéraux \\n en remplacement de retours à la ligne dans le manifeste. Pour chaque application web, construis un projet Vite + React réellement compilable : package.json doit définir un scripts.build non vide utilisant vite build, contenir les dépendances React/React DOM/Vite et le plugin React nécessaires, et inclure un script dev valide. index.html doit charger /src/main.tsx. Inclus au minimum package.json, index.html, src/main.tsx, src/App.tsx et src/App.css. Le serveur exécutera npm install, npm run build et vérifiera dist/index.html ; n’affirme pas que la compilation a réussi avant ce résultat réel. Chaque chemin doit être relatif, sûr et unique ; chaque contenu doit être complet ; aucun secret, fichier .env, chemin absolu ou segment .. n’est autorisé.`;
+Tu peux émettre {"type":"build_log","message":"..."} entre les fichiers. N’émets jamais file_saved : le serveur calcule le checksum et confirme l’écriture. Le champ content doit contenir le texte source brut du fichier, jamais une chaîne source sérialisée une seconde fois. Pour package.json, écris un manifeste JSON valide avec de vrais retours à la ligne.
+
+CHOIX DE STACK ET ARBORESCENCE :
+- Respecte le framework et les technologies explicitement demandés et retenus dans le plan. Le choix est libre selon le besoin : React avec Vite ou Next.js, Vue/Nuxt, Svelte/SvelteKit, Astro, Remix/React Router, TanStack Start, Angular ou HTML/CSS/JavaScript natif. Ne transforme pas automatiquement un choix en React/Vite.
+- Le plan sépare le frontend, le backend, la base de données, le gestionnaire de paquets et les langages d’appoint. Les combinaisons cohérentes sont permises (par exemple Vue/Nuxt avec Django, Next.js avec Laravel, ou React avec une API Rails). Ne présente pas un langage d’appoint comme l’architecture principale : Python peut servir à des scripts, et Rust à un composant de performance, sans remplacer le reste du projet.
+- Pour le backend, choisis selon les besoins entre Node.js, Python avec Django/FastAPI/Flask, PHP avec Laravel, Ruby on Rails, Go, Java ou une autre option justifiée. Crée la structure native complète et les manifestes adaptés à chaque partie du projet.
+- Si le plan ne précise pas de stack, choisis la combinaison la plus simple qui couvre les besoins, explique le choix, et n’ajoute pas des langages ou frameworks simplement pour les multiplier.
+- Crée un vrai projet exécutable et ses dossiers/fichiers d’entrée selon le framework : par exemple app/layout.tsx, app/page.tsx et next.config.ts pour Next.js ; ou index.html, src/main.tsx et les fichiers source pour Vite. Ne livre pas une page HTML isolée quand l’utilisateur demande une application.
+- Ajoute uniquement les manifestes correspondant au langage sélectionné (package.json, pyproject.toml/requirements.txt, Cargo.toml, go.mod, pom.xml ou fichiers Gradle). Pour un projet Node neuf destiné à l’aperçu navigateur, privilégie npm, pnpm ou Yarn Classic ; ne suppose pas que chaque langage peut s’exécuter dans WebContainers.
+- Avant de créer des interfaces, lis et applique les consignes de design system et de skills adaptées à la stack. Si le projet a un dossier .idealy, conserve ses règles ; définis les tokens primitifs, sémantiques et composants ainsi que les états, règles responsive, accessibilité et mouvement réduit dans .idealy/design-system.md.
+- Utilise des modules, routes et composants dans des dossiers cohérents. Ajoute les fichiers de configuration, styles, tests et documentation réellement requis par le projet. Ne crée pas de manifestes ou de lockfiles inventés.
+
+PROGRESSION ET SÉCURITÉ :
+- Émets des événements de fichiers complets et vérifiables. Les états de l’interface proviennent des événements réellement reçus ; ne simule pas des logs de terminal, une installation, une compilation ou une réussite qui n’a pas eu lieu.
+- Ce service enregistre le contenu du projet ; il ne lance pas à lui seul npm install, une compilation ou un déploiement. N’affirme pas que le projet a été exécuté ou validé avant que le runtime de prévisualisation ne le confirme.
+- L’aperçu navigateur WebContainer et la compilation isolée serveur sont deux capacités distinctes. Si la compilation du langage est disponible mais que son serveur interactif ne l’est pas, explique cette limite sans bloquer la création des fichiers ni inventer un aperçu.
+- Chaque chemin doit être relatif, sûr et unique ; chaque contenu doit être complet ; aucun secret, fichier .env, chemin absolu ou segment .. n’est autorisé.`;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function getCorsHeaders(req: Request): Record<string, string> {
@@ -212,50 +230,6 @@ function shouldUseChatTools(prompt: string): boolean {
   ];
   return researchTerms.some((term) => normalized.includes(term)) ||
     imageTerms.some((term) => normalized.includes(term));
-}
-
-type MissionPlanAgent = {
-  name: string;
-  responsibility: string;
-  result: string;
-};
-
-type MissionPlan = {
-  projectKind: string;
-  intention: string;
-  v1Scope: string;
-  agents: MissionPlanAgent[];
-  nextStep: string;
-};
-
-function parseMissionPlan(content: unknown): MissionPlan | null {
-  if (typeof content !== 'string') return null;
-  // Models often wrap the JSON in prose or fences; extract the object instead
-  // of requiring the whole answer to be JSON.
-  const extracted = extractJsonObject(content);
-  if (!extracted) return null;
-  {
-    const value = extracted as Partial<MissionPlan>;
-    if (!value || typeof value !== 'object' || !Array.isArray(value.agents)) return null;
-    const agents = value.agents
-      .filter((agent): agent is MissionPlanAgent => Boolean(agent && typeof agent === 'object'))
-      .map((agent) => ({
-        name: typeof agent.name === 'string' ? agent.name.trim() : '',
-        responsibility: typeof agent.responsibility === 'string' ? agent.responsibility.trim() : '',
-        result: typeof agent.result === 'string' ? agent.result.trim() : '',
-      }))
-      .filter((agent) => agent.name && agent.responsibility && agent.result)
-      .slice(0, 8);
-    if (!agents.length) return null;
-    const text = (input: unknown, fallback: string) => typeof input === 'string' && input.trim() ? input.trim() : fallback;
-    return {
-      projectKind: text(value.projectKind, 'application à préciser'),
-      intention: text(value.intention, 'clarifier le résultat attendu'),
-      v1Scope: text(value.v1Scope, 'premier parcours utilisable'),
-      agents,
-      nextStep: text(value.nextStep, 'valider le plan avant la construction'),
-    };
-  }
 }
 
 function normalizeWorkspacePath(path: string) {
@@ -704,7 +678,13 @@ async function fetchProviderWithFallback(input: {
     lastResolution = resolution;
     let response: Response;
     try {
-      response = await fetch(config.url, {
+      response = resolution.provider === "gemini"
+        ? await fetchGeminiInteractions({
+            apiKey: resolution.apiKey,
+            body,
+            signal: input.signal,
+          })
+        : await fetch(config.url, {
         method: "POST",
         headers: isAnthropic
           ? {
@@ -724,7 +704,7 @@ async function fetchProviderWithFallback(input: {
             },
         body: JSON.stringify(body),
         signal: input.signal,
-      });
+        });
     } catch (error) {
       if (input.signal.aborted) throw error;
       console.warn(`AI provider request failed before a response (provider=${resolution.provider}); checking configured fallback.`);

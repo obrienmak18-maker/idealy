@@ -61,11 +61,11 @@ export const idealyDirectProviderModels: IdealyProviderModel[] = [
   },
   {
     capabilities: { reasoning: true, tools: true, vision: true },
-    description: "Gemini rapide et multimodal",
-    edgeModel: "gemini-3.7-flash",
+    description: "Gemini Hydrogen multimodal pour la conversation et les agents",
+    edgeModel: "gemini-4-hydrogen",
     edgeProvider: "gemini",
-    id: "gemini/gemini-3.7-flash",
-    name: "Gemini 3.7 Flash",
+    id: "gemini/gemini-4-hydrogen",
+    name: "Gemini 4 Hydrogen",
   },
   {
     capabilities: { reasoning: true, tools: true, vision: true },
@@ -85,11 +85,11 @@ export const idealyDirectProviderModels: IdealyProviderModel[] = [
   },
   {
     capabilities: { reasoning: false, tools: true, vision: false },
-    description: "Inférence rapide pour les réponses conversationnelles",
-    edgeModel: "llama-3.3-70b-versatile",
+    description: "Inférence rapide 120B sur Groq",
+    edgeModel: "openai/gpt-oss-120b",
     edgeProvider: "groq",
-    id: "groq/llama-3.3-70b-versatile",
-    name: "Llama 3.3 70B · Groq",
+    id: "groq/openai/gpt-oss-120b",
+    name: "Groq GPT OSS 120B",
   },
   {
     capabilities: { reasoning: true, tools: true, vision: false },

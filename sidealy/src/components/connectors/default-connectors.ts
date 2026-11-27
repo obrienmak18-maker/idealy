@@ -9,6 +9,7 @@ export type ConnectorStatus =
   | "unavailable";
 
 export interface ConnectorDefinition {
+  accountLabel?: string;
   available: boolean;
   category: "dev" | "data" | "ai" | "productivity";
   categoryLabel: string;
@@ -28,203 +29,121 @@ export interface ConnectorDefinition {
   version: string;
 }
 
+/** Display metadata only; connection state always comes from the authenticated backend. */
 export const DEFAULT_CONNECTORS_CATALOG: ConnectorDefinition[] = [
   {
-    available: true,
+    available: false,
     category: "dev",
-    categoryLabel: "Développement",
-    configurationRequired: true,
-    description:
-      "Exportez vos missions, créez des dépôts, synchronisez les commits et gérez vos pull requests directement depuis Idealy.",
+    categoryLabel: "Development",
+    configurationRequired: false,
+    description: "Connect a GitHub account to work with repositories and pull requests.",
+    docUrl: "https://docs.github.com/apps/oauth-apps",
     id: "github",
     installed: false,
     name: "GitHub",
     tools: [
-      { id: "github.create_repo", label: "Créer un dépôt", risk: "medium" },
-      {
-        id: "github.push_branch",
-        label: "Pousser une branche",
-        risk: "medium",
-      },
-      { id: "github.create_pr", label: "Ouvrir une Pull Request", risk: "low" },
+      { id: "github-list-repositories", label: "List repositories", risk: "low" },
+      { id: "github-read-repository", label: "Read a selected repository", risk: "low" },
+      { id: "github-create-branch", label: "Create a branch", risk: "medium" },
+      { id: "github-open-pull-request", label: "Open a pull request", risk: "medium" },
     ],
-    version: "2.4.0",
+    version: "1.0.0",
   },
   {
-    available: true,
-    category: "data",
-    categoryLabel: "Base de données",
-    configurationRequired: true,
-    description:
-      "Accédez à vos bases PostgreSQL, exécutez des migrations, visualisez les tables et générez des types TypeScript stricts.",
-    id: "supabase",
-    installed: false,
-    name: "Supabase",
-    tools: [
-      { id: "supabase.list_tables", label: "Explorer les tables", risk: "low" },
-      {
-        id: "supabase.execute_sql",
-        label: "Exécuter des requêtes SQL",
-        risk: "high",
-      },
-      {
-        id: "supabase.apply_migration",
-        label: "Appliquer une migration",
-        risk: "high",
-      },
-    ],
-    version: "1.8.2",
-  },
-  {
-    available: true,
+    available: false,
     category: "dev",
-    categoryLabel: "Déploiement",
-    configurationRequired: true,
-    description:
-      "Déployez vos projets Next.js et React en un clic, surveillez les builds et inspectez les domaines de production.",
+    categoryLabel: "Development",
+    configurationRequired: false,
+    description: "Connect Vercel to inspect projects and manage confirmed deployments.",
+    docUrl: "https://vercel.com/docs/integrations",
     id: "vercel",
     installed: false,
     name: "Vercel",
     tools: [
-      {
-        id: "vercel.deploy_project",
-        label: "Déployer un projet",
-        risk: "medium",
-      },
-      {
-        id: "vercel.get_deployment",
-        label: "Statut du déploiement",
-        risk: "low",
-      },
+      { id: "vercel-list-projects", label: "List projects", risk: "low" },
+      { id: "vercel-get-deployment", label: "Check a deployment", risk: "low" },
+      { id: "vercel-deploy-production", label: "Deploy a project", risk: "high" },
     ],
-    version: "2.1.0",
+    version: "1.0.0",
   },
   {
     available: false,
-    category: "dev",
-    categoryLabel: "Déploiement",
-    configurationRequired: true,
-    description:
-      "Hébergement Jamstack, déploiements prévisualisés instantanés et fonctions Serverless.",
-    id: "netlify",
-    installed: false,
-    name: "Netlify",
-    tools: [
-      { id: "netlify.deploy_site", label: "Déployer un site", risk: "medium" },
-      { id: "netlify.list_sites", label: "Lister les sites", risk: "low" },
-    ],
-    version: "1.5.0",
-  },
-  {
-    available: true,
     category: "data",
-    categoryLabel: "Paiements & Billing",
+    categoryLabel: "Design",
     configurationRequired: false,
-    description:
-      "Connectez votre facturation, gérez les abonnements et simulez des flux de paiement sécurisés.",
-    id: "stripe",
+    description: "Connect Figma to read files and export approved design assets.",
+    docUrl: "https://www.figma.com/developers/api",
+    id: "figma",
     installed: false,
-    name: "Stripe",
+    name: "Figma",
     tools: [
-      { id: "stripe.get_customer", label: "Consulter un client", risk: "low" },
-      {
-        id: "stripe.create_checkout",
-        label: "Créer une session checkout",
-        risk: "medium",
-      },
+      { id: "figma-read-file", label: "Read an authorized file", risk: "low" },
+      { id: "figma-export-assets", label: "Export design assets", risk: "low" },
     ],
-    version: "3.0.1",
+    version: "1.0.0",
+  },
+  {
+    available: false,
+    category: "productivity",
+    categoryLabel: "Design",
+    configurationRequired: false,
+    description: "Connect Canva to find, create, and export designs with confirmation.",
+    docUrl: "https://www.canva.dev/docs/connect/",
+    id: "canva",
+    installed: false,
+    name: "Canva",
+    tools: [
+      { id: "canva-list-designs", label: "List designs", risk: "low" },
+      { id: "canva-get-design", label: "Read a design", risk: "low" },
+      { id: "canva-create-design", label: "Create a design", risk: "medium" },
+      { id: "canva-export-design", label: "Export a design", risk: "medium" },
+    ],
+    version: "1.0.0",
   },
   {
     available: false,
     category: "data",
-    categoryLabel: "Cloud & Analytics",
-    configurationRequired: true,
-    description:
-      "Requêtes analytiques BigQuery, stockage Cloud Storage et intégration avec les APIs Google.",
+    categoryLabel: "Files",
+    configurationRequired: false,
+    description: "Connect Google Drive to use the files you authorize.",
+    docUrl: "https://developers.google.com/identity/protocols/oauth2",
     id: "google",
     installed: false,
-    name: "Google Cloud & BigQuery",
-    tools: [
-      {
-        id: "bigquery.query",
-        label: "Exécuter des requêtes BigQuery",
-        risk: "medium",
-      },
-      { id: "gcs.upload_file", label: "Uploader sur GCS", risk: "low" },
-    ],
-    version: "2.0.0",
-  },
-  {
-    available: true,
-    category: "ai",
-    categoryLabel: "Intelligence Artificielle",
-    configurationRequired: false,
-    description:
-      "Apportez vos propres clés API (BYOK) pour GPT-4o, GPT-o1, o3-mini et les derniers modèles OpenAI.",
-    id: "openai",
-    installed: false,
-    name: "OpenAI Models",
-    tools: [
-      {
-        id: "openai.chat_completions",
-        label: "Génération de texte avancée",
-        risk: "low",
-      },
-    ],
-    version: "1.9.0",
-  },
-  {
-    available: true,
-    category: "ai",
-    categoryLabel: "Intelligence Artificielle",
-    configurationRequired: false,
-    description:
-      "Intégrez Claude 3.7 Sonnet, Claude 3.5 et les modèles de pointe Anthropic pour le code architectural de haute précision.",
-    id: "anthropic",
-    installed: false,
-    name: "Anthropic Claude",
-    tools: [
-      {
-        id: "anthropic.messages",
-        label: "Inférence Claude Sonnet",
-        risk: "low",
-      },
-    ],
-    version: "1.4.0",
+    name: "Google Drive",
+    tools: [{ id: "google-drive-list-drive-files", label: "List authorized files", risk: "low" }],
+    version: "1.0.0",
   },
   {
     available: false,
     category: "productivity",
-    categoryLabel: "Productivité",
-    configurationRequired: true,
-    description:
-      "Diffusez les résumés de mission et alertes de build directement dans vos canaux d'équipe.",
-    id: "slack",
-    installed: false,
-    name: "Slack Notifications",
-    tools: [
-      { id: "slack.post_message", label: "Poster un message", risk: "low" },
-    ],
-    version: "1.2.0",
-  },
-  {
-    available: false,
-    category: "productivity",
-    categoryLabel: "Productivité",
-    configurationRequired: true,
-    description:
-      "Synchronisez vos spécifications, plans de mission et documentation directement dans Notion.",
+    categoryLabel: "Productivity",
+    configurationRequired: false,
+    description: "Connect a Notion workspace to work with pages you authorize.",
+    docUrl: "https://developers.notion.com/docs/authorization",
     id: "notion",
     installed: false,
-    name: "Notion Workspace",
+    name: "Notion",
     tools: [
-      {
-        id: "notion.create_page",
-        label: "Créer une page de spec",
-        risk: "low",
-      },
+      { id: "notion-search-pages", label: "Search authorized pages", risk: "low" },
+      { id: "notion-read-page", label: "Read a page", risk: "low" },
+      { id: "notion-append-page", label: "Add content to a page", risk: "medium" },
     ],
-    version: "1.1.0",
+    version: "1.0.0",
+  },
+  {
+    available: false,
+    category: "productivity",
+    categoryLabel: "Productivity",
+    configurationRequired: false,
+    description: "Connect a Slack workspace to access approved workspace actions.",
+    docUrl: "https://api.slack.com/authentication/oauth-v2",
+    id: "slack",
+    installed: false,
+    name: "Slack",
+    tools: [
+      { id: "slack-list-channels", label: "List channels", risk: "low" },
+      { id: "slack-send-message", label: "Send a message", risk: "high" },
+    ],
+    version: "1.0.0",
   },
 ];

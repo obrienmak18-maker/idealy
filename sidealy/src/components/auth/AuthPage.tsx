@@ -138,9 +138,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialView }) => {
       onboardingCompleted?: boolean;
       way?: string;
     };
+    const onboardingCompleted = profile.onboardingCompleted === true;
     try {
       localStorage.setItem("idealy_session", "active");
-      localStorage.setItem("idealy_onboarding_completed", "true");
+      localStorage.setItem(
+        "idealy_onboarding_completed",
+        String(onboardingCompleted),
+      );
       if (profile.way) {
         localStorage.setItem("idealy_user_way", profile.way);
         document.cookie = `idealy_user_way=${profile.way}; path=/; max-age=31536000; SameSite=Lax`;
@@ -148,8 +152,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialView }) => {
     } catch {
       // UI cache only; Firebase remains the identity source.
     }
-    // Direct entry to Studio without forced repetitive onboarding
-    setActivePage("chat");
+    setActivePage(onboardingCompleted ? "chat" : "onboarding");
   };
 
   // Auto-redirect: if the user already has an active Firebase session, skip the login form.
@@ -472,7 +475,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialView }) => {
                     value={password}
                   />
                   <button
-                    aria-label={showPassword ? t("auth.passwordLabel") : t("auth.passwordLabel")}
+                    aria-label={showPassword ? t("auth.hidePassword") : t("auth.showPassword")}
                     className="absolute right-2 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-[#9ba6ba] transition hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
                     onClick={() => setShowPassword((visible) => !visible)}
                     type="button"

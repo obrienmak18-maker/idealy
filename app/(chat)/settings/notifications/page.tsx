@@ -73,7 +73,7 @@ const copy = {
 
 export default function NotificationsPage() {
   const { language } = useTranslation();
-  const locale = language === "en" || language === "es" ? language : "fr";
+  const locale = language === "fr" || language === "es" ? language : "en";
   const text = copy[locale];
   const [preferences, setPreferences] = useState(DEFAULT_NOTIFICATION_PREFERENCES);
   const [permission, setPermission] = useState<PermissionState>("default");

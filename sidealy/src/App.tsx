@@ -1,10 +1,9 @@
 import type React from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { AuthActionPage } from "./components/auth/AuthActionPage";
 import { AuthPage } from "./components/auth/AuthPage";
 import { OnboardingPage } from "./components/auth/OnboardingPage";
 import { IdealyLogo } from "./components/branding/IdealyLogo";
-import { ConnectorsPage } from "./components/ConnectorsPage";
 import { Composer } from "./components/chat/Composer";
 import { LiveVoiceDialog } from "./components/chat/LiveVoiceDialog";
 import { MessageList } from "./components/chat/MessageList";
@@ -13,29 +12,89 @@ import { CreditAlert } from "./components/credits/CreditAlert";
 import { Header } from "./components/layout/Header";
 import { MobileDrawer } from "./components/layout/MobileDrawer";
 import { Sidebar } from "./components/layout/Sidebar";
-import { SidecarPanel } from "./components/layout/SidecarPanel";
 import { CommandPalette } from "./components/modals/CommandPalette";
 import { ConfirmModal } from "./components/modals/ConfirmModal";
 import { SettingsModal } from "./components/modals/SettingsModal";
 import { SpaceModal } from "./components/modals/SpaceModal";
-import { AgentsPage } from "./components/pages/AgentsPage";
-import { LegalPage } from "./components/pages/LegalPage";
-import { LibraryPage } from "./components/pages/LibraryPage";
-import { PricingPage } from "./components/pages/PricingPage";
-import { ProductInfoPage } from "./components/pages/ProductInfoPage";
-import { SettingsPage } from "./components/pages/SettingsPage";
-import { WelcomePage } from "./components/pages/WelcomePage";
 import { ClarifyingQuestionsCard } from "./components/studio/clarifying-questions-card";
 import { NotificationBanner } from "./components/studio/notification-banner";
 import { AppProvider, useApp } from "./context/AppContext";
 import { useTranslation } from "./services/i18n";
 import { hasConversationWorkspace } from "./services/conversationWorkspace";
+import { isStudioPreviewAllowed } from "./services/studioPreview";
 import {
   createBackendSession,
   ensureFirebaseConfigured,
   getBearerToken,
   getFirebaseAuth,
 } from "./services/firebase";
+
+const ConnectorsPage = lazy(() =>
+  import("./components/ConnectorsPage").then((module) => ({
+    default: module.ConnectorsPage,
+  }))
+);
+const AgentsPage = lazy(() =>
+  import("./components/pages/AgentsPage").then((module) => ({
+    default: module.AgentsPage,
+  }))
+);
+const LibraryPage = lazy(() =>
+  import("./components/pages/LibraryPage").then((module) => ({
+    default: module.LibraryPage,
+  }))
+);
+const SettingsPage = lazy(() =>
+  import("./components/pages/SettingsPage").then((module) => ({
+    default: module.SettingsPage,
+  }))
+);
+const ProductInfoPage = lazy(() =>
+  import("./components/pages/ProductInfoPage").then((module) => ({
+    default: module.ProductInfoPage,
+  }))
+);
+const LegalPage = lazy(() =>
+  import("./components/pages/LegalPage").then((module) => ({
+    default: module.LegalPage,
+  }))
+);
+const PricingPage = lazy(() =>
+  import("./components/pages/PricingPage").then((module) => ({
+    default: module.PricingPage,
+  }))
+);
+const StudioWorkspace = lazy(() =>
+  import("./components/studio/studio-workspace").then((module) => ({
+    default: module.StudioWorkspace,
+  }))
+);
+const WelcomePage = lazy(() =>
+  import("./components/pages/WelcomePage").then((module) => ({
+    default: module.WelcomePage,
+  }))
+);
+
+const LazyScreen: React.FC<React.PropsWithChildren> = ({ children }) => {
+  const { t } = useTranslation();
+  return (
+    <Suspense
+      fallback={
+        <main
+          aria-busy="true"
+          aria-live="polite"
+          className="flex min-h-0 flex-1 items-center justify-center bg-[#0b0d14] text-white"
+          role="status"
+        >
+          <span className="sr-only">{t("common.loading")}</span>
+          <IdealyLogo animated size={28} />
+        </main>
+      }
+    >
+      {children}
+    </Suspense>
+  );
+};
 
 const PROTECTED_PAGES = new Set([
   "chat",
@@ -79,9 +138,6 @@ const StudioLayoutSkeleton: React.FC = () => (
         <div className="mt-4 h-1 w-32 overflow-hidden rounded-full bg-white/10">
           <div className="h-full w-1/2 animate-pulse rounded-full bg-[#858cf8]" />
         </div>
-        <p className="mt-3 text-xs text-[#7f899b]">
-          Restoring your workspace…
-        </p>
       </main>
       <footer className="mx-auto w-full max-w-3xl p-4">
         <div className="h-14 w-full rounded-2xl border border-white/5 bg-white/[0.02] animate-pulse" />
@@ -107,16 +163,22 @@ const AppContent: React.FC = () => {
     activePage,
     activeMessages,
     artifacts,
+    activeArtifact,
     setActivePage,
     userWay,
     language,
   } = useApp();
-  const hasActiveWorkspace = hasConversationWorkspace(
-    activeMessages,
-    artifacts,
-    activeConversation?.id
-  );
-  const requiresAuthentication = PROTECTED_PAGES.has(activePage);
+  const hasActiveWorkspace =
+    hasConversationWorkspace(
+      activeMessages,
+      artifacts,
+      activeConversation?.id
+    ) || Boolean(activeArtifact);
+  const isStudioPreview =
+    typeof window !== "undefined" &&
+    isStudioPreviewAllowed(window.location.search, import.meta.env.DEV);
+  const requiresAuthentication =
+    PROTECTED_PAGES.has(activePage) && !isStudioPreview;
   const [authGateState, setAuthGateState] = useState<
     "checking" | "ready" | "error"
   >("checking");
@@ -340,7 +402,9 @@ const AppContent: React.FC = () => {
     return (
       <div className="h-screen w-screen overflow-y-auto overflow-x-hidden bg-[#08070d]">
         <CookieNotice />
-        <WelcomePage />
+        <LazyScreen>
+          <WelcomePage />
+        </LazyScreen>
       </div>
     );
   }
@@ -348,7 +412,9 @@ const AppContent: React.FC = () => {
     return (
       <div className="h-screen w-screen overflow-y-auto overflow-x-hidden bg-[#08070d]">
         <CookieNotice />
-        <PricingPage />
+        <LazyScreen>
+          <PricingPage />
+        </LazyScreen>
       </div>
     );
   }
@@ -388,7 +454,9 @@ const AppContent: React.FC = () => {
     return (
       <div className="h-screen w-screen overflow-y-auto overflow-x-hidden bg-bg-base">
         <CookieNotice />
-        <LegalPage page={activePage} />
+        <LazyScreen>
+          <LegalPage page={activePage} />
+        </LazyScreen>
       </div>
     );
   }
@@ -407,38 +475,37 @@ const AppContent: React.FC = () => {
 
       {/* Main Conversation & Working Area */}
       <div className="flex-1 flex flex-col h-full min-w-0 relative">
-        {activePage === "connectors" || activePage === "plugins" ? (
-          <ConnectorsPage />
-        ) : activePage === "agents" ? (
-          <AgentsPage />
-        ) : activePage === "library" ? (
-          <LibraryPage />
-        ) : activePage === "settings" ? (
-          <SettingsPage />
-        ) : activePage === "about" ||
-          activePage === "docs" ||
-          activePage === "support" ? (
-          <ProductInfoPage page={activePage} />
-        ) : (
-          <>
-            <Header />
-            <main
-              className="flex-1 flex flex-col overflow-hidden relative"
-              id="main-content"
-            >
-              <MessageList />
-              <NotificationBanner />
-              <ClarifyingQuestionsCard />
-              {activeMessages.length > 0 && <Composer />}
-            </main>
-          </>
-        )}
+        <LazyScreen>
+          {activePage === "connectors" || activePage === "plugins" ? (
+            <ConnectorsPage />
+          ) : activePage === "agents" ? (
+            <AgentsPage />
+          ) : activePage === "library" ? (
+            <LibraryPage />
+          ) : activePage === "settings" ? (
+            <SettingsPage />
+          ) : activePage === "about" ||
+            activePage === "docs" ||
+            activePage === "support" ? (
+            <ProductInfoPage page={activePage} />
+          ) : hasActiveWorkspace ? (
+            <StudioWorkspace key={activeConversation?.id ?? "studio-workspace"} />
+          ) : (
+            <>
+              <Header />
+              <main
+                className="flex-1 flex flex-col overflow-hidden relative"
+                id="main-content"
+              >
+                <MessageList />
+                <NotificationBanner />
+                <ClarifyingQuestionsCard />
+                {activeMessages.length > 0 && <Composer />}
+              </main>
+            </>
+          )}
+        </LazyScreen>
       </div>
-
-      {/* Sidecar Panel for Artifacts / Deliverables */}
-      {activePage === "chat" && hasActiveWorkspace && (
-        <SidecarPanel key={activeConversation?.id ?? "workspace"} />
-      )}
 
       {/* Modals & Dialogues */}
       <CookieNotice />

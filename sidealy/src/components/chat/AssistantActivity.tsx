@@ -138,6 +138,32 @@ export const AssistantActivity: React.FC<{
     [],
   );
   const latestFileEvents = currentFileEvents.slice(-4).reverse();
+  const skillUsages = new Map<
+    string,
+    { name: string; version: string; agents: Set<string> }
+  >();
+  for (const event of fileEvents) {
+    if (event.eventType !== "agent_started" || !Array.isArray(event.payload?.skillUsage)) continue;
+    for (const value of event.payload.skillUsage) {
+      if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+      const usage = value as Record<string, unknown>;
+      if (
+        typeof usage.id !== "string" ||
+        typeof usage.name !== "string" ||
+        typeof usage.version !== "string" ||
+        typeof usage.agent !== "string" ||
+        typeof usage.stage !== "string"
+      ) continue;
+      const key = `${usage.id}@${usage.version}`;
+      const existing = skillUsages.get(key) ?? {
+        name: usage.name,
+        version: usage.version,
+        agents: new Set<string>(),
+      };
+      existing.agents.add(usage.agent);
+      skillUsages.set(key, existing);
+    }
+  }
   if (!latestActivities.length && !latestFileEvents.length && !subagents.length)
     return null;
 
@@ -146,6 +172,12 @@ export const AssistantActivity: React.FC<{
   type Step = { key: string; state: "running" | "done" | "failed"; label: string; detail?: string; icon: React.ReactNode };
   const defaultToolFallback = currentLang === "en" ? "Idealy Tool" : currentLang === "es" ? "Herramienta Idealy" : "Outil Idealy";
   const defaultEventFallback = currentLang === "en" ? "Project Activity" : currentLang === "es" ? "Actividad del proyecto" : "Activité du projet";
+  const skillsHeading = currentLang === "en" ? "Guides sent to agents" : currentLang === "es" ? "Guías enviadas a los agentes" : "Guides transmis aux agents";
+  const roleLabels: Record<string, string> = currentLang === "en"
+    ? { architect: "Architect", builder: "Builder", designer: "Designer", reviewer: "Reviewer", specialist: "Specialist" }
+    : currentLang === "es"
+      ? { architect: "Arquitecto", builder: "Constructor", designer: "Diseñador", reviewer: "Revisor", specialist: "Especialista" }
+      : { architect: "Architecte", builder: "Builder", designer: "Designer", reviewer: "Réviseur", specialist: "Spécialiste" };
 
   const steps: Step[] = [
     ...[...latestActivities].reverse().map<Step>((activity) => ({
@@ -174,6 +206,34 @@ export const AssistantActivity: React.FC<{
       className="my-2 space-y-4 text-[13px] text-[var(--dsw-alias-label-secondary)]"
       role={isStreaming ? "status" : undefined}
     >
+      {skillUsages.size > 0 && (
+        <section
+          aria-label={skillsHeading}
+          className="rounded-xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)]/50 px-3 py-2.5"
+        >
+          <h3 className="mb-2 text-[11px] font-medium uppercase tracking-wide text-[var(--dsw-alias-label-tertiary)]">
+            {skillsHeading}
+          </h3>
+          <ul className="flex flex-wrap gap-1.5">
+            {[...skillUsages.entries()].map(([key, skill]) => {
+              const agents = [...skill.agents]
+                .map((agent) => roleLabels[agent] ?? agent)
+                .join(", ");
+              return (
+                <li
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-base)] px-2 py-1 text-[11px]"
+                  key={key}
+                  title={`${skill.name} v${skill.version} · ${agents}`}
+                >
+                  <span className="truncate text-[var(--dsw-alias-label-primary)]">{skill.name}</span>
+                  <span className="text-[var(--dsw-alias-label-tertiary)]">· {agents}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
       {subagents.slice(-2).map((group) => {
         const total = group.agents.length || 1;
         const completed = group.agents.filter((agent) => agent.status === "completed").length;

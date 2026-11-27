@@ -36,7 +36,7 @@ async function AuthShell({ children }: { children: React.ReactNode }) {
   await connection();
   const locale = (await cookies()).get("NEXT_LOCALE")?.value;
   const copy =
-    authShellCopy[locale === "en" || locale === "es" ? locale : "fr"];
+    authShellCopy[locale === "fr" || locale === "es" ? locale : "en"];
 
   return (
     <AuthPageShell

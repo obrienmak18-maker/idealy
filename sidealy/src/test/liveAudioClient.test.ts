@@ -3,6 +3,10 @@ import {
   getVoiceForWay,
   WAY_VOICE_MAP,
 } from "../services/liveAudioClient";
+import {
+  GEMINI_LIVE_VOICES,
+  resolveEffectiveVoice,
+} from "../services/liveVoices";
 
 describe("liveAudioClient Voice Mapping Contract", () => {
   it("maps each Voie to its official Gemini voice actor", () => {
@@ -32,5 +36,12 @@ describe("liveAudioClient Voice Mapping Contract", () => {
     expect(getVoiceForWay(undefined)).toBe("Puck");
     expect(getVoiceForWay("")).toBe("Puck");
     expect(getVoiceForWay("unknown-way")).toBe("Puck");
+  });
+
+  it("resolveEffectiveVoice respects custom voice override and auto Way syncing", () => {
+    expect(resolveEffectiveVoice("mage", "auto")).toBe("Kore");
+    expect(resolveEffectiveVoice("hunter", "auto")).toBe("Fenrir");
+    expect(resolveEffectiveVoice("mage", "Aoede")).toBe("Aoede");
+    expect(GEMINI_LIVE_VOICES.length).toBeGreaterThanOrEqual(8);
   });
 });

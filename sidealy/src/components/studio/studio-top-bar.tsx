@@ -1,4 +1,5 @@
 import {
+  Check,
   ChevronDown,
   Code2,
   Database,
@@ -7,18 +8,25 @@ import {
   Globe,
   History,
   Laptop,
+  Menu,
   MoreHorizontal,
   Pencil,
   RefreshCw,
   Share2,
+  SquarePen,
   Smartphone,
   Tablet,
+  Upload,
 } from "lucide-react";
 import type React from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../../context/AppContext";
 import { useTranslation } from "../../services/i18n";
-import type { StudioTab } from "./studio-layout";
+import {
+  StudioMobileSurfaceContext,
+  StudioViewportContext,
+  type StudioTab,
+} from "./studio-layout";
 
 type DeviceViewport = "desktop" | "tablet" | "mobile";
 
@@ -27,12 +35,17 @@ interface StudioTopBarProps {
   activeTab: StudioTab;
   /** For preview: currently selected device viewport */
   device?: DeviceViewport;
+  /** Whether an artifact (non-code) is active — hides Studio tabs */
+  isArtifactActive?: boolean;
+  isDesktopView?: boolean;
   onDeviceChange?: (d: DeviceViewport) => void;
   /** For preview: open in new tab */
   onOpenExternal?: () => void;
+  onPublish?: () => void;
   /** For preview: refresh callback */
   onRefresh?: () => void;
   onRouteChange?: (path: string) => void;
+  onShare?: () => void;
   onTabChange: (tab: StudioTab) => void;
   /** Version history toggle */
   onToggleHistory?: () => void;
@@ -49,62 +62,119 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
   onDeviceChange,
   onRefresh,
   onOpenExternal,
+  onPublish,
+  onShare,
   routes = [],
   activeRoute = "/",
   onRouteChange,
   onToggleHistory,
   rightPaneWidth = 800,
+  isDesktopView = true,
+  isArtifactActive = false,
 }) => {
+  const viewportMode = useContext(StudioViewportContext);
+  const mobileSurface = useContext(StudioMobileSurfaceContext);
+  const showDeviceControls = isDesktopView && viewportMode === "desktop";
   const { t, ti } = useTranslation();
   const {
     activeConversation,
+    createConversation,
     renameConversation,
+    setIsMobileDrawerOpen,
     openConfirmModal,
     deleteConversation,
     exportConversation,
   } = useApp();
 
-  const tabs = useMemo<Array<{ id: StudioTab; label: string; icon: React.ReactNode }>>(() => [
-    { icon: <Globe className="h-3.5 w-3.5" />, id: "preview", label: t("studio.preview") },
-    { icon: <Code2 className="h-3.5 w-3.5" />, id: "code", label: t("studio.code") },
-    {
-      icon: <Database className="h-3.5 w-3.5" />,
-      id: "database",
-      label: t("studio.database"),
-    },
-    {
-      icon: <MoreHorizontal className="h-3.5 w-3.5" />,
-      id: "more",
-      label: t("studio.more"),
-    },
-  ], [t]);
+  const tabs = useMemo<
+    Array<{ id: StudioTab; label: string; icon: React.ReactNode }>
+  >(
+    () => [
+      {
+        icon: <Globe className="h-3.5 w-3.5" />,
+        id: "preview",
+        label: t("studio.preview"),
+      },
+      {
+        icon: <Code2 className="h-3.5 w-3.5" />,
+        id: "code",
+        label: t("studio.code"),
+      },
+      {
+        icon: <Database className="h-3.5 w-3.5" />,
+        id: "database",
+        label: t("studio.database"),
+      },
+      {
+        icon: <MoreHorizontal className="h-3.5 w-3.5" />,
+        id: "more",
+        label: t("studio.more"),
+      },
+    ],
+    [t]
+  );
 
-  const devices = useMemo<Array<{
-    id: DeviceViewport;
-    label: string;
-    icon: React.ReactNode;
-  }>>(() => [
-    {
-      icon: <Laptop className="h-3.5 w-3.5" />,
-      id: "desktop",
-      label: t("studio.responsiveDesktop"),
-    },
-    { icon: <Tablet className="h-3.5 w-3.5" />, id: "tablet", label: t("studio.responsiveTablet") },
-    {
-      icon: <Smartphone className="h-3.5 w-3.5" />,
-      id: "mobile",
-      label: t("studio.responsiveMobile"),
-    },
-  ], [t]);
+  const devices = useMemo<
+    Array<{
+      id: DeviceViewport;
+      label: string;
+      icon: React.ReactNode;
+    }>
+  >(
+    () => [
+      {
+        icon: <Laptop className="h-3.5 w-3.5" />,
+        id: "desktop",
+        label: t("studio.responsiveDesktop"),
+      },
+      {
+        icon: <Tablet className="h-3.5 w-3.5" />,
+        id: "tablet",
+        label: t("studio.responsiveTablet"),
+      },
+      {
+        icon: <Smartphone className="h-3.5 w-3.5" />,
+        id: "mobile",
+        label: t("studio.responsiveMobile"),
+      },
+    ],
+    [t]
+  );
+
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const [routeMenuOpen, setRouteMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState("");
+  const [copiedShare, setCopiedShare] = useState(false);
+
   const projectMenuRef = useRef<HTMLDivElement>(null);
   const routeMenuRef = useRef<HTMLDivElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const [headerWidth, setHeaderWidth] = useState(() =>
+    typeof window === "undefined"
+      ? rightPaneWidth
+      : Math.min(window.innerWidth, rightPaneWidth)
+  );
 
-  const compact = rightPaneWidth < 620;
+  const compact = viewportMode === "compact" || headerWidth < 680;
+  const ultraCompact = headerWidth < 520;
+  const isCompactChat = viewportMode === "compact" && mobileSurface === "chat";
+  const showWorkspaceChrome = mobileSurface !== "chat" && !isArtifactActive;
+
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+    const measure = () => setHeaderWidth(header.getBoundingClientRect().width);
+    measure();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", measure);
+      return () => window.removeEventListener("resize", measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
 
   // Close menus on outside click
   useEffect(() => {
@@ -145,13 +215,39 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
     setRenaming(false);
   };
 
+  const handleShareClick = async () => {
+    if (onShare) {
+      onShare();
+      return;
+    }
+    try {
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(window.location.href);
+        setCopiedShare(true);
+        setTimeout(() => setCopiedShare(false), 2000);
+      }
+    } catch {
+      // Fallback
+    }
+  };
+
   return (
-    <header className="studio-top-bar flex h-10 shrink-0 items-center justify-between border-b border-[var(--dsw-alias-border-l1)] bg-[var(--dsw-alias-bg-base)]/95 px-2 backdrop-blur-md">
-      {/* Left: Project title + dropdown */}
+    <header ref={headerRef} className="studio-top-bar flex h-11 shrink-0 items-center justify-between border-b border-[var(--dsw-alias-border-l1)] bg-[var(--dsw-alias-bg-base)]/95 px-2.5 sm:px-3 backdrop-blur-md">
+      {/* Left: Project title + Dropdown Menu */}
       <div
-        className="flex items-center gap-1.5 min-w-0 shrink-0"
+        className="flex items-center gap-1.5 min-w-0 shrink-0 relative"
         ref={projectMenuRef}
       >
+        {isCompactChat && (
+          <button
+            aria-label="Ouvrir le menu de navigation"
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[var(--dsw-alias-label-secondary)] transition-colors hover:bg-[var(--dsw-alias-interactive-bg-hover)] focus-ring"
+            onClick={() => setIsMobileDrawerOpen(true)}
+            type="button"
+          >
+            <Menu aria-hidden="true" className="h-4 w-4" />
+          </button>
+        )}
         {renaming ? (
           <input
             className="h-7 w-44 rounded-lg border border-[var(--idealy-teal-petrol)] bg-[var(--dsw-alias-bg-layer-2)] px-2 text-xs font-medium text-[var(--dsw-alias-label-primary)] outline-none"
@@ -170,28 +266,30 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
           />
         ) : (
           <button
-            className="group flex max-w-[180px] items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[var(--dsw-alias-label-primary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] transition-colors truncate"
+            className={`group flex min-w-0 items-center gap-1 rounded-lg px-1.5 py-1 text-xs font-semibold text-[var(--dsw-alias-label-primary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] transition-colors truncate ${ultraCompact && !isCompactChat ? "max-w-[24vw]" : "max-w-[min(210px,38vw)]"}`}
             onClick={() => setProjectMenuOpen((o) => !o)}
+            title={activeConversation?.title || "Projet Idealy"}
             type="button"
           >
             <span className="truncate">
               {activeConversation?.title || "Idealy Project"}
             </span>
-            <ChevronDown className="h-3 w-3 shrink-0 text-[var(--dsw-alias-label-tertiary)] group-hover:text-[var(--dsw-alias-label-primary)] transition-colors" />
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--dsw-alias-label-tertiary)] group-hover:text-[var(--dsw-alias-label-primary)] transition-colors" />
           </button>
         )}
 
         {projectMenuOpen && (
-          <div className="absolute top-9 left-2 z-50 w-52 rounded-xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)] p-1 shadow-elevated animate-scale-in">
+          <div className="absolute top-10 left-0 z-50 w-52 rounded-xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)] p-1.5 shadow-2xl backdrop-blur-xl animate-scale-in">
             <button
-              className="studio-dropdown-item"
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[var(--dsw-alias-label-primary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] transition-colors"
               onClick={startRename}
               type="button"
             >
-              <Pencil className="h-3.5 w-3.5" /> {t("sidebar.rename")}
+              <Pencil className="h-3.5 w-3.5 text-[var(--idealy-teal-petrol)]" />
+              <span>{t("sidebar.rename")}</span>
             </button>
             <button
-              className="studio-dropdown-item"
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[var(--dsw-alias-label-primary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] transition-colors"
               onClick={() => {
                 setProjectMenuOpen(false);
                 if (activeConversation) {
@@ -200,25 +298,32 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
               }}
               type="button"
             >
-              <Download className="h-3.5 w-3.5" /> {t("studio.exportZip")}
+              <Download className="h-3.5 w-3.5 text-[var(--idealy-teal-petrol)]" />
+              <span>{t("studio.exportZip")}</span>
             </button>
             <button
-              className="studio-dropdown-item"
-              onClick={onToggleHistory}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[var(--dsw-alias-label-primary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] transition-colors"
+              onClick={() => {
+                setProjectMenuOpen(false);
+                onToggleHistory?.();
+              }}
               type="button"
             >
-              <History className="h-3.5 w-3.5" /> {t("studio.history")}
+              <History className="h-3.5 w-3.5 text-[var(--idealy-teal-petrol)]" />
+              <span>{t("studio.history")}</span>
             </button>
             <div className="my-1 h-px bg-[var(--dsw-alias-border-l1)]" />
             <button
-              className="studio-dropdown-item text-destructive hover:bg-destructive/10"
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-rose-500 hover:bg-rose-500/10 transition-colors"
               onClick={() => {
                 setProjectMenuOpen(false);
                 if (activeConversation) {
                   openConfirmModal({
                     confirmLabel: t("sidebar.delete"),
                     isDestructive: true,
-                    message: ti("studio.deleteConfirm", { title: activeConversation.title }),
+                    message: ti("studio.deleteConfirm", {
+                      title: activeConversation.title,
+                    }),
                     onConfirm: () => deleteConversation(activeConversation.id),
                     title: t("studio.deleteProject"),
                   });
@@ -226,23 +331,24 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
               }}
               type="button"
             >
-              {t("sidebar.delete")}
+              <span>{t("sidebar.delete")}</span>
             </button>
           </div>
         )}
       </div>
 
-      {/* Center: Segmented tab switcher */}
+      {/* Center: Segmented tab switcher — hidden when a document artifact is active */}
+      {showWorkspaceChrome && (
       <nav
-        aria-label="Workspace view"
-        className="flex items-center rounded-lg border border-[var(--dsw-alias-border-l1)] bg-[var(--dsw-alias-bg-layer-1)] p-0.5"
+        aria-label="Mode Studio"
+        className="flex items-center rounded-xl border border-[var(--dsw-alias-border-l1)] bg-[var(--dsw-alias-bg-layer-1)] p-0.5 shadow-2xs"
       >
         {tabs.map((tab) => {
           const active = activeTab === tab.id;
           return (
             <button
               aria-selected={active}
-              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium transition-all duration-150 ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 sm:px-3 py-1 text-xs font-semibold transition-all duration-150 ${
                 active
                   ? "bg-[var(--dsw-alias-bg-base)] text-[var(--dsw-alias-label-primary)] shadow-xs"
                   : "text-[var(--dsw-alias-label-secondary)] hover:text-[var(--dsw-alias-label-primary)]"
@@ -250,55 +356,77 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
               key={tab.id}
               onClick={() => onTabChange(tab.id)}
               role="tab"
+              title={tab.label}
               type="button"
             >
               {tab.icon}
-              {!compact && <span>{tab.label}</span>}
+              {(active || !compact) && !ultraCompact && <span>{tab.label}</span>}
             </button>
           );
         })}
       </nav>
+      )}
 
       {/* Right: Contextual actions */}
       <div className="flex items-center gap-1 shrink-0">
+        {isCompactChat && (
+          <button
+            aria-label={t("sidebar.newChat")}
+            className="grid h-8 w-8 place-items-center rounded-lg text-[var(--dsw-alias-label-secondary)] transition-colors hover:bg-[var(--dsw-alias-interactive-bg-hover)] focus-ring"
+            onClick={() => createConversation()}
+            title={t("sidebar.newChat")}
+            type="button"
+          >
+            <SquarePen aria-hidden="true" className="h-4 w-4" />
+          </button>
+        )}
+        {showWorkspaceChrome && <>
         {activeTab === "preview" && (
           <>
-            {/* Device viewport toggle */}
-            <div className="flex items-center rounded-lg border border-[var(--dsw-alias-border-l1)] bg-[var(--dsw-alias-bg-layer-1)] p-0.5">
-              {devices.map((d) => (
-                <button
-                  aria-label={d.label}
-                  className={`grid h-6 w-6 place-items-center rounded-md transition-colors ${
-                    device === d.id
-                      ? "bg-[var(--dsw-alias-bg-base)] text-[var(--dsw-alias-label-primary)] shadow-xs"
-                      : "text-[var(--dsw-alias-label-tertiary)] hover:text-[var(--dsw-alias-label-primary)]"
-                  }`}
-                  key={d.id}
-                  onClick={() => onDeviceChange?.(d.id)}
-                  title={d.label}
-                  type="button"
-                >
-                  {d.icon}
-                </button>
-              ))}
-            </div>
+            {/* Device viewport toggle: SHOWN ONLY ON DESKTOP VIEWPORTS */}
+            {showDeviceControls && !compact && (
+              <div className="flex items-center rounded-lg border border-[var(--dsw-alias-border-l1)] bg-[var(--dsw-alias-bg-layer-1)] p-0.5 shadow-2xs">
+                {devices.map((d) => (
+                  <button
+                    aria-label={d.label}
+                    className={`grid h-6 w-6 place-items-center rounded-md transition-colors ${
+                      device === d.id
+                        ? "bg-[var(--dsw-alias-bg-base)] text-[var(--dsw-alias-label-primary)] shadow-xs"
+                        : "text-[var(--dsw-alias-label-tertiary)] hover:text-[var(--dsw-alias-label-primary)]"
+                    }`}
+                    key={d.id}
+                    onClick={() => onDeviceChange?.(d.id)}
+                    title={d.label}
+                    type="button"
+                  >
+                    {d.icon}
+                  </button>
+                ))}
+              </div>
+            )}
 
-            {/* Route selector */}
+            {/* Route selector dropdown */}
             {routes.length > 1 && (
               <div className="relative" ref={routeMenuRef}>
                 <button
-                  className="flex items-center gap-1 rounded-lg border border-[var(--dsw-alias-border-l1)] bg-[var(--dsw-alias-bg-layer-1)] px-2 py-1 text-[11px] text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] transition-colors"
+                  aria-label={t("studio.chooseRoute")}
+                  className={`flex items-center gap-1 rounded-lg border border-[var(--dsw-alias-border-l1)] bg-[var(--dsw-alias-bg-layer-1)] py-1 text-[11px] text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] transition-colors ${ultraCompact ? "px-1.5" : "px-2"}`}
                   onClick={() => setRouteMenuOpen((o) => !o)}
+                  title={activeRoute}
                   type="button"
                 >
-                  <span className="max-w-[80px] truncate">{activeRoute}</span>
+                  <span className={ultraCompact ? "sr-only" : "max-w-[70px] truncate"}>{activeRoute}</span>
                   <ChevronDown className="h-3 w-3" />
                 </button>
                 {routeMenuOpen && (
-                  <div className="absolute right-0 top-full z-50 mt-1 max-h-60 w-52 overflow-y-auto rounded-xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)] p-1 shadow-elevated animate-scale-in">
+                  <div className="absolute right-0 top-full z-50 mt-1 max-h-60 w-48 overflow-y-auto rounded-xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)] p-1 shadow-2xl backdrop-blur-xl animate-scale-in">
                     {routes.map((r) => (
                       <button
-                        className={`studio-dropdown-item text-[11px] ${r.path === activeRoute ? "text-[var(--idealy-teal-petrol)] font-semibold" : ""}`}
+                        className={`flex w-full items-center px-2.5 py-1 text-[11px] rounded-lg transition-colors ${
+                          r.path === activeRoute
+                            ? "text-[var(--idealy-teal-petrol)] font-semibold bg-[var(--idealy-teal-bg)]/20"
+                            : "text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)]"
+                        }`}
                         key={r.path}
                         onClick={() => {
                           onRouteChange?.(r.path);
@@ -325,8 +453,8 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
               <RefreshCw className="h-3.5 w-3.5" />
             </button>
 
-            {/* Open in new tab */}
-            <button
+            {/* Open in external tab */}
+            {!ultraCompact && <button
               aria-label={t("studio.openExternal")}
               className="grid h-7 w-7 place-items-center rounded-lg text-[var(--dsw-alias-label-tertiary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)] transition-colors"
               onClick={onOpenExternal}
@@ -334,24 +462,38 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
               type="button"
             >
               <ExternalLink className="h-3.5 w-3.5" />
-            </button>
+            </button>}
           </>
         )}
 
-        {/* Share & Publish always visible */}
-        <button
-          className="inline-flex items-center gap-1 rounded-lg border border-[var(--dsw-alias-border-l1)] px-2 py-1 text-[11px] font-medium text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)] transition-colors"
+        {/* Share Button */}
+        {!compact && <button
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--dsw-alias-border-l1)] bg-[var(--dsw-alias-bg-layer-1)] px-2.5 py-1 text-xs font-medium text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)] transition-colors"
+          onClick={handleShareClick}
+          title={t("common.share")}
           type="button"
         >
-          <Share2 className="h-3 w-3" />
-          {!compact && t("common.share")}
-        </button>
+          {copiedShare ? (
+            <Check className="h-3 w-3 text-emerald-500" />
+          ) : (
+            <Share2 className="h-3 w-3" />
+          )}
+          {!compact && (
+            <span>{copiedShare ? t("common.copied") : t("common.share")}</span>
+          )}
+        </button>}
+
+        {/* Publish Button */}
         <button
-          className="inline-flex items-center gap-1 rounded-lg bg-[var(--idealy-teal-petrol)] px-2.5 py-1 text-[11px] font-semibold text-white hover:opacity-90 active:scale-95 transition-all"
+          aria-label={t("common.publish")}
+          className={`inline-flex h-7 items-center justify-center gap-1 rounded-lg bg-gradient-to-r from-[var(--idealy-teal-petrol)] to-[var(--idealy-indigo)] ${compact ? "w-7" : "px-3"} py-1 text-xs font-semibold text-white hover:opacity-95 active:scale-95 transition-all shadow-xs`}
+          onClick={onPublish}
+          title={t("common.publish")}
           type="button"
         >
-          {t("common.publish")}
+          {compact ? <Upload aria-hidden="true" className="h-3.5 w-3.5" /> : <span>{t("common.publish")}</span>}
         </button>
+        </>}
       </div>
     </header>
   );

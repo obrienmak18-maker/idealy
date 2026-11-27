@@ -48,17 +48,47 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
   };
 
   private containerPromise: Promise<WebContainer> | null = null;
-  private activeProcess: WebContainerProcess | null = null;
+  private devServerProcess: WebContainerProcess | null = null;
+  private readonly commandProcesses = new Set<WebContainerProcess>();
   private activeSession: RuntimeSession | null = null;
   private readonly listeners = new Set<(event: RuntimeEvent) => void>();
   private sequence = 0;
-  private cleanupReadyWait: (() => void) | null = null;
+  private cleanupReadyWait: ((reason?: string) => void) | null = null;
+  private lifecycleQueue: Promise<void> = Promise.resolve();
+
+  private runExclusive<T>(task: () => Promise<T>): Promise<T> {
+    const run = this.lifecycleQueue.then(task, task);
+    this.lifecycleQueue = run.then(
+      () => undefined,
+      () => undefined
+    );
+    return run;
+  }
+
+  private async clearWorkspaceDirectory(container: WebContainer): Promise<void> {
+    await container.fs
+      .rm("workspace", { force: true, recursive: true })
+      .catch(() => {
+        // Ignore removal errors when the directory does not exist or is busy.
+      });
+
+    const entries = await container.fs.readdir("workspace").catch(() => null);
+    if (!entries) return;
+
+    await Promise.all(
+      entries.map((entry) =>
+        container.fs
+          .rm(`workspace/${entry}`, { force: true, recursive: true })
+          .catch(() => undefined)
+      )
+    );
+  }
 
   isSupported(): RuntimeSupportResult {
     if (typeof window === "undefined") {
       return {
         reason:
-          "Le runtime d'aperçu WebContainer nécessite un environnement de navigateur.",
+          "WebContainer preview runtime requires a browser environment.",
         supported: false,
       };
     }
@@ -66,7 +96,7 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
     if (!window.crossOriginIsolated) {
       return {
         reason:
-          "L'isolation inter-origines (crossOriginIsolated) est requise. Vérifiez les en-têtes COOP (same-origin) et COEP (credentialless).",
+          "Cross-origin isolation (crossOriginIsolated) is required. Check COOP (same-origin) and COEP (credentialless) headers.",
         supported: false,
       };
     }
@@ -74,7 +104,7 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
     if (typeof SharedArrayBuffer === "undefined") {
       return {
         reason:
-          "SharedArrayBuffer est indisponible dans ce contexte de navigation.",
+          "SharedArrayBuffer is unavailable in this browsing context.",
         supported: false,
       };
     }
@@ -85,13 +115,19 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
       ua.includes("safari") &&
       !ua.includes("chrome") &&
       !ua.includes("chromium");
-    const isMobile =
-      /android|webos|iphone|ipad|ipod|blackberry|iemobile|opera mini/i.test(ua);
+    const isIos = /iphone|ipad|ipod/i.test(ua);
+    const isAndroid = ua.includes("android");
+    const isAndroidChromium =
+      isAndroid && (ua.includes("chrome") || ua.includes("chromium"));
+    const isUnsupportedMobile =
+      isIos ||
+      (/webos|blackberry|iemobile|opera mini/i.test(ua)) ||
+      (isAndroid && !isAndroidChromium);
 
-    if (isMobile) {
+    if (isUnsupportedMobile) {
       return {
         reason:
-          "L'aperçu interactif n'est pas supporté sur mobile. Utilisez un navigateur Chromium sur ordinateur.",
+          "Interactive preview is unavailable on this mobile browser. You can still generate and edit project files, or open the preview on a desktop Chromium browser.",
         supported: false,
       };
     }
@@ -99,7 +135,7 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
     if (isSafari) {
       return {
         reason:
-          "Safari ne supporte pas actuellement le mode COEP credentialless requis pour WebContainer. Utilisez Google Chrome ou Microsoft Edge sur ordinateur.",
+          "Safari does not currently support the COEP credentialless mode required for WebContainer. Please use Google Chrome or Microsoft Edge on desktop.",
         supported: false,
       };
     }
@@ -107,9 +143,17 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
     if (isFirefox) {
       return {
         reason:
-          "L'aperçu WebContainer est actuellement en version bêta sous Firefox et peut être instable. Pour une compatibilité garantie, privilégiez Chrome ou Edge.",
+          "WebContainer preview is currently in beta on Firefox and may be unstable. For guaranteed compatibility, use Chrome or Edge.",
         supported: false,
-        warning: "Environnement Firefox détecté.",
+        warning: "Firefox environment detected.",
+      };
+    }
+
+    if (isAndroidChromium) {
+      return {
+        supported: true,
+        warning:
+          "Android Chromium WebContainer preview is experimental and subject to device memory limits.",
       };
     }
 
@@ -119,7 +163,7 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
   private async getContainer(): Promise<WebContainer> {
     const support = this.isSupported();
     if (!support.supported) {
-      throw new Error(support.reason || "Environnement non supporté.");
+      throw new Error(support.reason || "Unsupported browser environment.");
     }
 
     this.containerPromise ??= Promise.resolve().then(() => {
@@ -173,29 +217,31 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
   }
 
   async createSession(missionId: string): Promise<RuntimeSession> {
-    // If a session already exists (for same or other mission), tear it down cleanly
-    if (this.activeSession) {
-      await this.destroySession();
-    }
+    return await this.runExclusive(async () => {
+      // If a session already exists (for same or other mission), tear it down cleanly
+      if (this.activeSession) {
+        await this.destroySessionInternal();
+      }
 
-    const sessionId =
-      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-        ? crypto.randomUUID()
-        : `session_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+      const sessionId =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `session_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 
-    this.sequence = 0;
-    this.activeSession = {
-      createdAt: new Date().toISOString(),
-      missionId,
-      previewUrl: null,
-      sessionId,
-      state: "idle",
-    };
+      this.sequence = 0;
+      this.activeSession = {
+        createdAt: new Date().toISOString(),
+        missionId,
+        previewUrl: null,
+        sessionId,
+        state: "idle",
+      };
 
-    this.transitionState("idle", {
-      message: "Session de runtime initialisée.",
+      this.transitionState("idle", {
+        message: "Runtime session initialized.",
+      });
+      return this.activeSession;
     });
-    return this.activeSession;
   }
 
   getActiveSession(): RuntimeSession | null {
@@ -203,72 +249,71 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
   }
 
   async mountProject(files: MissionWorkspaceFile[]): Promise<void> {
-    if (!this.activeSession) {
-      throw new Error(
-        "Aucune session de runtime active. Appelez createSession() au préalable."
-      );
-    }
-
-    this.transitionState("booting");
-    const container = await this.getContainer();
-
-    // Secure file tree construction
-    const tree: FileSystemTree = {};
-    const validFiles = new Map<string, MissionWorkspaceFile>();
-
-    for (const file of files) {
-      if (file.status && !["saved", "validated"].includes(file.status)) {
-        continue;
-      }
-
-      const pathCheck = isAllowedWorkspacePath(file.path);
-      if (!pathCheck.allowed) {
-        // Log rejection of sensitive/forbidden files without breaking entire mount
-        console.warn(
-          `[Runtime Security] Fichier ignoré lors du montage : ${file.path} (${pathCheck.reason})`
+    await this.runExclusive(async () => {
+      if (!this.activeSession) {
+        throw new Error(
+          "No active runtime session. Call createSession() before mounting files."
         );
-        continue;
       }
 
-      const normalized = file.path.replaceAll("\\", "/").replace(/^\/+/, "");
-      const previous = validFiles.get(normalized);
-      if (!previous || (file.version ?? 0) >= (previous.version ?? 0)) {
-        validFiles.set(normalized, file);
-      }
-    }
+      this.transitionState("booting");
+      const container = await this.getContainer();
 
-    for (const [path, file] of validFiles) {
-      const segments = path.split("/");
-      let cursor = tree;
-      for (const segment of segments.slice(0, -1)) {
-        const existing = cursor[segment];
-        if (existing && !("directory" in existing)) {
+      // Secure file tree construction
+      const tree: FileSystemTree = {};
+      const validFiles = new Map<string, MissionWorkspaceFile>();
+
+      for (const file of files) {
+        if (file.status && !["saved", "validated"].includes(file.status)) {
+          continue;
+        }
+
+        const pathCheck = isAllowedWorkspacePath(file.path);
+        if (!pathCheck.allowed) {
+          // Log rejection of sensitive/forbidden files without breaking entire mount
+          console.warn(
+            `[Runtime Security] Skipped file during mount: ${file.path} (${pathCheck.reason})`
+          );
+          continue;
+        }
+
+        const normalized = file.path.replaceAll("\\", "/").replace(/^\/+/, "");
+        const previous = validFiles.get(normalized);
+        if (!previous || (file.version ?? 0) >= (previous.version ?? 0)) {
+          validFiles.set(normalized, file);
+        }
+      }
+
+      for (const [path, file] of validFiles) {
+        const segments = path.split("/");
+        let cursor = tree;
+        for (const segment of segments.slice(0, -1)) {
+          const existing = cursor[segment];
+          if (existing && !("directory" in existing)) {
+            throw new Error(
+              `Path "${segment}" is already used as a file.`
+            );
+          }
+          if (!existing) {
+            cursor[segment] = { directory: {} };
+          }
+          cursor = (cursor[segment] as { directory: FileSystemTree }).directory;
+        }
+        const fileName = segments.at(-1) ?? "";
+        const targetNode = cursor[fileName];
+        if (targetNode && "directory" in targetNode) {
           throw new Error(
-            `Le chemin « ${segment} » est déjà utilisé comme fichier.`
+            `Path "${path}" is already used as a directory.`
           );
         }
-        if (!existing) {
-          cursor[segment] = { directory: {} };
-        }
-        cursor = (cursor[segment] as { directory: FileSystemTree }).directory;
+        cursor[fileName] = { file: { contents: file.content ?? "" } };
       }
-      const fileName = segments.at(-1) ?? "";
-      const targetNode = cursor[fileName];
-      if (targetNode && "directory" in targetNode) {
-        throw new Error(
-          `Le chemin « ${path} » est déjà utilisé comme dossier.`
-        );
-      }
-      cursor[fileName] = { file: { contents: file.content ?? "" } };
-    }
 
-    // Clean previous workspace and mount fresh tree
-    await container.fs
-      .rm("workspace", { force: true, recursive: true })
-      .catch(() => {
-        // Ignore removal error if workspace doesn't exist
-      });
-    await container.mount(tree, { mountPoint: "workspace" });
+      // Clear any leftover workspace safely and ensure the mount point exists.
+      await this.clearWorkspaceDirectory(container);
+      await container.fs.mkdir("workspace", { recursive: true });
+      await container.mount(tree, { mountPoint: "workspace" });
+    });
   }
 
   async writeFile(path: string, content: string): Promise<boolean> {
@@ -310,17 +355,25 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
       terminal: { cols: 84, rows: 20 },
     });
 
-    this.activeProcess = process;
+    this.commandProcesses.add(process);
     let combinedOutput = "";
-
     const reader = process.output.getReader();
+    const stopOnAbort = () => {
+      try {
+        process.kill();
+      } catch {
+        // The process may have exited between the abort and the kill.
+      }
+    };
+    if (opts?.signal?.aborted) {
+      stopOnAbort();
+    } else {
+      opts?.signal?.addEventListener("abort", stopOnAbort, { once: true });
+    }
+
     const readPromise = (async () => {
       try {
         while (true) {
-          if (opts?.signal?.aborted) {
-            process.kill();
-            break;
-          }
           // biome-ignore lint/performance/noAwaitInLoops: sequential stream reading is required
           const { done, value } = await reader.read();
           if (done) {
@@ -337,14 +390,14 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
       }
     })();
 
-    const exitCode = await process.exit;
-    await readPromise;
-
-    if (this.activeProcess === process) {
-      this.activeProcess = null;
+    try {
+      const exitCode = await process.exit;
+      await readPromise;
+      return { exitCode, output: combinedOutput };
+    } finally {
+      opts?.signal?.removeEventListener("abort", stopOnAbort);
+      this.commandProcesses.delete(process);
     }
-
-    return { exitCode, output: combinedOutput };
   }
 
   async startDevServer(opts?: {
@@ -358,54 +411,104 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
 
     const container = await this.getContainer();
 
-    // 1. Dependency installation step
+    // Select the project's declared package manager, falling back to its lockfile.
     this.transitionState("installing");
-    const hasLockfile = await container.fs
-      .readFile("workspace/package-lock.json")
-      .then(() => true)
-      .catch(() => false);
-
-    const installCmd: AllowedCommand = hasLockfile
-      ? { kind: "npm-ci" }
-      : { kind: "npm-install" };
-    opts?.onOutput?.(
-      `\n$ npm ${hasLockfile ? "ci" : "install"} --ignore-scripts\n`
+    const readIfPresent = async (path: string) =>
+      container.fs.readFile(`workspace/${path}`, "utf8").catch(() => null);
+    const [packageJson, npmLock, pnpmLock, yarnLock, yarnConfig] =
+      await Promise.all([
+        readIfPresent("package.json"),
+        readIfPresent("package-lock.json"),
+        readIfPresent("pnpm-lock.yaml"),
+        readIfPresent("yarn.lock"),
+        readIfPresent(".yarnrc.yml"),
+      ]);
+    const manifest = packageJson
+      ? (JSON.parse(packageJson) as {
+          packageManager?: string;
+          scripts?: Record<string, string>;
+          dependencies?: Record<string, string>;
+          devDependencies?: Record<string, string>;
+        })
+      : null;
+    if (!manifest) {
+      throw new Error("The project does not contain a valid package.json manifest.");
+    }
+    const declaredManager = manifest?.packageManager?.split("@")[0];
+    if (manifest.packageManager && !["npm", "pnpm", "yarn"].includes(declaredManager ?? "")) {
+      throw new Error(
+        `Declared package manager "${declaredManager}" is not supported by the browser runtime.`
+      );
+    }
+    const manager =
+      declaredManager === "npm" || declaredManager === "pnpm" || declaredManager === "yarn"
+        ? declaredManager
+        : pnpmLock
+          ? "pnpm"
+          : yarnLock
+            ? "yarn"
+            : "npm";
+    const hasManagerLock =
+      manager === "npm"
+        ? Boolean(npmLock)
+        : manager === "pnpm"
+          ? Boolean(pnpmLock)
+          : Boolean(yarnLock);
+    const yarnMajor = manifest?.packageManager?.match(/^yarn@(\d+)/)?.[1];
+    const yarnClassic = manager === "yarn" && (!yarnMajor || yarnMajor === "1") && !yarnConfig;
+    if (manager === "yarn" && !yarnClassic) {
+      throw new Error(
+        "This project uses a newer Yarn version. Browser runtime currently supports npm, pnpm, and Yarn Classic (v1)."
+      );
+    }
+    const hasDeclaredDeps = Boolean(
+      (manifest.dependencies && Object.keys(manifest.dependencies).length > 0) ||
+        (manifest.devDependencies && Object.keys(manifest.devDependencies).length > 0) ||
+        hasManagerLock
     );
 
-    const installResult = await this.executeCommand(installCmd, {
-      onOutput: opts?.onOutput,
-    });
+    if (hasDeclaredDeps) {
+      const installCmd: AllowedCommand = {
+        kind: "package-install",
+        manager,
+        locked: hasManagerLock,
+        yarnClassic,
+      };
+      const installArgs =
+        manager === "npm"
+          ? hasManagerLock
+            ? "ci --ignore-scripts"
+            : "install --ignore-scripts"
+          : manager === "pnpm"
+            ? `install${hasManagerLock ? " --frozen-lockfile" : ""} --ignore-scripts`
+            : `install${hasManagerLock ? " --frozen-lockfile" : ""} --ignore-scripts`;
+      opts?.onOutput?.(`\n$ ${manager} ${installArgs}\n`);
 
-    if (installResult.exitCode !== 0) {
-      this.transitionState("error", {
-        message: `L'installation des dépendances a échoué (code ${installResult.exitCode}).`,
+      const installResult = await this.executeCommand(installCmd, {
+        onOutput: opts?.onOutput,
       });
-      throw new Error(
-        `npm ${hasLockfile ? "ci" : "install"} s'est terminé avec le code ${installResult.exitCode}.`
-      );
+
+      if (installResult.exitCode !== 0) {
+        this.transitionState("error", {
+          message: `Dependency installation with ${manager} failed (exit code ${installResult.exitCode}).`,
+        });
+        throw new Error(
+          `${manager} ${installArgs} exited with code ${installResult.exitCode}.`
+        );
+      }
     }
 
     // 2. Read package.json to identify dev script and framework flags
-    const manifestRaw = await container.fs.readFile(
-      "workspace/package.json",
-      "utf8"
-    );
-    const manifest = JSON.parse(manifestRaw) as {
-      scripts?: Record<string, string>;
-      dependencies?: Record<string, string>;
-      devDependencies?: Record<string, string>;
-    };
-
     const startScript =
       typeof manifest.scripts?.dev === "string"
         ? "dev"
         : typeof manifest.scripts?.start === "string"
           ? "start"
-          : null;
+      : null;
 
     if (!startScript) {
       throw new Error(
-        "package.json ne contient ni script « dev » ni script « start »."
+        'package.json must define a "dev" or "start" script.'
       );
     }
 
@@ -414,27 +517,37 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
       ...(manifest.devDependencies || {}),
     };
 
-    const serverArgs = allDeps.next
-      ? ["--", "--hostname", "0.0.0.0"]
+    const host = allDeps.next
+      ? "next"
       : allDeps.vite || allDeps.astro
-        ? ["--", "--host", "0.0.0.0"]
-        : [];
+        ? "vite"
+        : undefined;
+    const startCommand: AllowedCommand = {
+      kind: "package-run",
+      manager,
+      script: startScript,
+      host,
+    };
+    const validatedStart = validateAllowedCommand(startCommand);
 
     this.transitionState("starting");
-    opts?.onOutput?.(`\n$ npm run ${startScript} ${serverArgs.join(" ")}\n`);
+    opts?.onOutput?.(`\n$ ${validatedStart.binary} ${validatedStart.args.join(" ")}\n`);
 
     const readyPromise = new Promise<string>((resolve, reject) => {
       let settled = false;
-      const timeout = window.setTimeout(() => {
+      const failReady = (message: string) => {
         if (settled) {
           return;
         }
         settled = true;
-        this.cleanupReadyWait?.();
-        reject(
-          new Error(
-            "Le serveur n’a pas ouvert de port après 120 secondes. Consultez la sortie du terminal pour diagnostiquer l’erreur."
-          )
+        window.clearTimeout(timeout);
+        unsubscribe();
+        reject(new Error(message));
+      };
+
+      const timeout = window.setTimeout(() => {
+        failReady(
+          "Dev server did not open a port within 120 seconds. Check terminal output for details."
         );
       }, 120_000);
 
@@ -448,19 +561,17 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
         resolve(url);
       });
 
-      this.cleanupReadyWait = () => {
-        window.clearTimeout(timeout);
-        unsubscribe();
+      this.cleanupReadyWait = (reason?: string) => {
+        failReady(reason || "Preview startup aborted.");
       };
     });
 
-    const devProcess = await container.spawn(
-      "npm",
-      ["run", startScript, ...serverArgs],
-      { cwd: "workspace", terminal: { cols: 84, rows: 20 } }
-    );
+    const devProcess = await container.spawn(validatedStart.binary, validatedStart.args, {
+      cwd: "workspace",
+      terminal: { cols: 84, rows: 20 },
+    });
 
-    this.activeProcess = devProcess;
+    this.devServerProcess = devProcess;
 
     // Stream dev server logs
     (async () => {
@@ -479,31 +590,37 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
         }
       } catch (err) {
         opts?.onOutput?.(
-          `\nErreur flux terminal : ${err instanceof Error ? err.message : String(err)}\n`
+          `\nTerminal stream error: ${err instanceof Error ? err.message : String(err)}\n`
         );
       } finally {
         reader.releaseLock();
       }
     })().catch((streamErr) => {
-      console.error("Erreur flux logs dev server:", streamErr);
+      console.error("Dev server log stream error:", streamErr);
     });
 
     devProcess.exit
       .then((code) => {
-        if (this.activeProcess === devProcess) {
-          this.activeProcess = null;
+        if (this.devServerProcess === devProcess) {
+          this.devServerProcess = null;
         }
+        const wasStarting = this.activeSession?.state === "starting";
         if (
           this.activeSession?.state === "ready" ||
-          this.activeSession?.state === "starting"
+          wasStarting
         ) {
+          if (wasStarting || code !== 0) {
+            this.cleanupReadyWait?.(
+              `Dev server exited with code ${code} before opening a preview port.`
+            );
+          }
           this.transitionState(code === 0 ? "stopped" : "error", {
             exitCode: code,
           });
         }
       })
       .catch((exitErr) => {
-        console.error("Erreur devProcess exit:", exitErr);
+        console.error("Dev server process exit error:", exitErr);
       });
 
     const previewUrl = await readyPromise;
@@ -511,7 +628,7 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
     this.transitionState("ready", { url: previewUrl });
     this.emitEvent("preview.ready", { url: previewUrl });
     opts?.onOutput?.(
-      `\n[Aperçu prêt] Application interactive disponible sur ${previewUrl}\n`
+      `\n[Preview ready] Interactive application available at ${previewUrl}\n`
     );
 
     return { url: previewUrl };
@@ -533,24 +650,32 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
       this.cleanupReadyWait();
       this.cleanupReadyWait = null;
     }
-    if (this.activeProcess) {
+    if (this.devServerProcess) {
       try {
-        this.activeProcess.kill();
+        this.devServerProcess.kill();
       } catch {
         // Process might have already terminated
       }
-      this.activeProcess = null;
+      this.devServerProcess = null;
     }
+    for (const process of this.commandProcesses) {
+      try {
+        process.kill();
+      } catch {
+        // Process might have already terminated
+      }
+    }
+    this.commandProcesses.clear();
     if (this.activeSession && this.activeSession.state !== "stopped") {
       this.transitionState("stopped");
     }
   }
 
-  async destroySession(): Promise<void> {
+  private async destroySessionInternal(): Promise<void> {
     this.stopProcess();
     if (this.activeSession) {
       this.transitionState("stopped", {
-        message: "Destruction de la session.",
+        message: "Runtime session terminated.",
       });
       this.activeSession = null;
     }
@@ -564,5 +689,11 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
           });
       }
     }
+  }
+
+  async destroySession(): Promise<void> {
+    return await this.runExclusive(async () => {
+      await this.destroySessionInternal();
+    });
   }
 }

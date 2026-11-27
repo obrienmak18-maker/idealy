@@ -169,7 +169,7 @@ describe("WebcontainerAdapter Support & Capabilities", () => {
     expect(support.reason).toMatch(/Safari/i);
   });
 
-  it("reports unsupported on mobile browsers", () => {
+  it("reports unsupported on iOS/non-Chromium mobile browsers", () => {
     vi.stubGlobal("navigator", {
       userAgent:
         "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148",
@@ -178,6 +178,17 @@ describe("WebcontainerAdapter Support & Capabilities", () => {
     const support = adapter.isSupported();
     expect(support.supported).toBe(false);
     expect(support.reason).toMatch(/mobile/i);
+  });
+
+  it("allows capability-based Android Chromium WebContainer with an experimental warning", () => {
+    vi.stubGlobal("navigator", {
+      userAgent:
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+    });
+    const adapter = new WebcontainerAdapter();
+    const support = adapter.isSupported();
+    expect(support.supported).toBe(true);
+    expect(support.warning).toMatch(/Android Chromium/i);
   });
 
   it("reports unsupported with beta warning on Firefox", () => {

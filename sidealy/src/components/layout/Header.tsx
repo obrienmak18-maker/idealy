@@ -1,11 +1,19 @@
 import { ChevronDown, Download, FileArchive, Menu, PanelRight, Pencil, Pin, SquarePen, Trash2 } from "lucide-react";
 import type React from "react";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useApp } from "../../context/AppContext";
 import { useTranslation } from "../../services/i18n";
 import { hasConversationWorkspace } from "../../services/conversationWorkspace";
+import { StudioMobileSurfaceContext, StudioViewportContext } from "../studio/studio-layout";
 
-export const Header: React.FC = () => {
+interface HeaderProps {
+  /** When true (inside StudioWorkspace), suppress the duplicate project title dropdown — StudioTopBar owns the title */
+  inStudio?: boolean;
+}
+
+export const Header: React.FC<HeaderProps> = ({ inStudio = false }) => {
+  const viewportMode = useContext(StudioViewportContext);
+  const mobileSurface = useContext(StudioMobileSurfaceContext);
   const { t, ti } = useTranslation();
   const {
     setIsMobileDrawerOpen,
@@ -73,6 +81,13 @@ export const Header: React.FC = () => {
     });
   };
 
+  // Inside StudioWorkspace, StudioTopBar owns the single project header across
+  // all viewports. Rendering Header inside leftPane adds either stacked chrome
+  // on mobile or an empty horizontal border strip above Chat on desktop.
+  if (inStudio) {
+    return null;
+  }
+
   return (
     <header
       className={`relative z-10 flex h-11 shrink-0 items-center justify-between px-3 transition-all duration-300 md:px-5 ${
@@ -92,7 +107,7 @@ export const Header: React.FC = () => {
           <Menu aria-hidden="true" className="h-4.5 w-4.5" />
         </button>
 
-        {hasMessages && activeConversation && (
+        {hasMessages && activeConversation && !inStudio && (
           <div className="relative min-w-0" ref={menuRef}>
             {isRenaming ? (
               <div className="flex items-center gap-1.5 animate-fade-in">

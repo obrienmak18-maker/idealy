@@ -18,6 +18,8 @@ export async function POST(request: Request) {
     );
   }
 
+  const returnOrigin = request.headers.get("origin");
+
   const response = await fetch(getIdealySupabaseFunctionUrl("vercel-connect"), {
     method: "POST",
     headers: {
@@ -25,7 +27,7 @@ export async function POST(request: Request) {
       apikey: anonKey,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({}),
+    body: JSON.stringify({ returnOrigin }),
     cache: "no-store",
   }).catch(() => null);
 

@@ -101,7 +101,7 @@ const layoutCopy = {
 export default function SettingsLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { language } = useTranslation();
-  const copy = layoutCopy[language] || layoutCopy.fr;
+  const copy = layoutCopy[language] || layoutCopy.en;
 
   const [billing, setBilling] = useState<BillingStatus | null>(null);
   const [openingPortal, setOpeningPortal] = useState(false);

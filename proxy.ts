@@ -43,6 +43,8 @@ export async function proxy(request: NextRequest) {
         "/demo-flow",
         "/login",
         "/register",
+        "/pricing",
+        "/auth/action",
         "/welcome",
         "/onboarding",
         "/connectors",

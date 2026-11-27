@@ -14,7 +14,7 @@ Deno.serve(async (request) => {
 
   const { data, error } = await auth.supabase
     .from('user_integrations')
-    .select('provider, display_name, status, last_verified_at, expires_at, updated_at, metadata')
+    .select('provider, connection_type, display_name, status, last_verified_at, expires_at, updated_at, metadata')
     .eq('user_id', auth.user.id)
     .order('updated_at', { ascending: false });
 
@@ -55,8 +55,8 @@ Deno.serve(async (request) => {
       case "google":
       case "google-drive":
         return oauthStorageReady() &&
-          hasEnv("GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_CLIENT_ID") &&
-          hasEnv("GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_CLIENT_SECRET");
+          hasEnv("GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_CLIENT_ID", "GOOGLE_CLOUD_CLIENT_ID") &&
+          hasEnv("GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_CLIENT_SECRET", "GOOGLE_CLOUD_CLIENT_SECRET");
       case "notion":
         return oauthStorageReady() && hasEnv("NOTION_CLIENT_ID") && hasEnv("NOTION_CLIENT_SECRET");
       case "slack":
@@ -79,6 +79,7 @@ Deno.serve(async (request) => {
 
   const result = new Map<string, {
     displayName: string;
+    connectionType: string;
     status: string;
     connectedAt: string | null;
     expiresAt: string | null;
@@ -88,6 +89,9 @@ Deno.serve(async (request) => {
 
   for (const integration of data ?? []) {
     const canonical = canonicalProvider(integration.provider);
+    // Results are ordered newest-first. Preserve the newest row when a user
+    // has legacy duplicates for the same provider.
+    if (result.has(canonical)) continue;
     const serverReady = providerServerReady(canonical);
     const expiresAt = integration.expires_at ?? null;
     const expired =
@@ -97,6 +101,7 @@ Deno.serve(async (request) => {
 
     result.set(canonical, {
       displayName: integration.display_name ?? integration.provider,
+      connectionType: integration.connection_type ?? "unknown",
       status: expired ? "expired" : integration.status ?? "unknown",
       connectedAt: integration.last_verified_at ?? integration.updated_at ?? null,
       expiresAt,
@@ -112,6 +117,7 @@ Deno.serve(async (request) => {
     if (result.has(canonical)) continue;
     result.set(canonical, {
       displayName: canonical,
+      connectionType: "oauth",
       status: "disconnected",
       connectedAt: null,
       expiresAt: null,
@@ -123,6 +129,7 @@ Deno.serve(async (request) => {
   return corsResponse({
     integrations: Array.from(result.entries()).map(([provider, value]) => ({
       provider,
+      connectionType: value.connectionType,
       ...value,
     })),
   }, 200, request);

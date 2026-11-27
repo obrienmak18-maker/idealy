@@ -70,7 +70,7 @@ const privacyCopy = {
 
 export default function PrivacyPage() {
   const { language } = useTranslation();
-  const copy = privacyCopy[language] || privacyCopy.fr;
+  const copy = privacyCopy[language] || privacyCopy.en;
 
   const [geminiKey, setGeminiKey] = useState("");
   const [openaiKey, setOpenaiKey] = useState("");

@@ -42,14 +42,8 @@ export async function POST(request: Request) {
     );
   }
 
-  const returnOrigin = new URL(request.url).origin;
   const suppliedOrigin = request.headers.get("origin");
-  if (suppliedOrigin && suppliedOrigin !== returnOrigin) {
-    return Response.json(
-      { error: "Request origin is not allowed." },
-      { status: 403, headers: { "Cache-Control": "no-store" } },
-    );
-  }
+  const returnOrigin = suppliedOrigin || new URL(request.url).origin;
 
   const response = await fetch(getIdealySupabaseFunctionUrl("integration-connect"), {
     method: "POST",

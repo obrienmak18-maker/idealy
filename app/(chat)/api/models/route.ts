@@ -1,20 +1,29 @@
-import { getAllGatewayModels, getCapabilities, isDemo } from "@/lib/ai/models";
+import { chatModels, DEFAULT_CHAT_MODEL } from "@/lib/ai/models";
 
 export async function GET() {
   const headers = {
-    "Cache-Control": "public, max-age=86400, s-maxage=86400",
+    "Cache-Control": "private, no-cache, max-age=0",
   };
 
-  const curatedCapabilities = await getCapabilities();
+  const models = chatModels.map(({ capabilities, id, name, provider }) => ({
+    capabilities: capabilities ?? {
+      reasoning: false,
+      tools: false,
+      vision: false,
+    },
+    id,
+    name,
+    provider,
+  }));
 
-  if (isDemo) {
-    const models = await getAllGatewayModels();
-    const capabilities = Object.fromEntries(
-      models.map((m) => [m.id, curatedCapabilities[m.id] ?? m.capabilities])
-    );
-
-    return Response.json({ capabilities, models }, { headers });
-  }
-
-  return Response.json(curatedCapabilities, { headers });
+  return Response.json(
+    {
+      capabilities: Object.fromEntries(
+        models.map(({ capabilities, id }) => [id, capabilities]),
+      ),
+      defaultModel: DEFAULT_CHAT_MODEL,
+      models,
+    },
+    { headers },
+  );
 }

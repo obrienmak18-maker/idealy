@@ -27,7 +27,7 @@ export async function POST(request: Request) {
         apikey: anonKey,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({}),
+    body: JSON.stringify({ returnOrigin: request.headers.get("origin") }),
       cache: "no-store",
     },
   ).catch(() => null);

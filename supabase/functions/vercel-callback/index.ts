@@ -14,10 +14,48 @@ const APP_ORIGIN = (
   "https://idealy-ai.vercel.app"
 );
 
-function redirect(query: string) {
-  const target = new URL("/connectors", APP_ORIGIN);
+function redirect(query: string, returnOrigin = APP_ORIGIN) {
+  const target = new URL("/studio/connectors", returnOrigin);
   target.search = query;
   return Response.redirect(target.toString());
+}
+
+function isTrustedReturnOrigin(value: unknown): value is string {
+  if (typeof value !== "string" || value.length > 500) return false;
+  const candidate = value.trim();
+  if (!candidate) return false;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    return false;
+  }
+  if (parsed.origin !== candidate || parsed.username || parsed.password || (parsed.pathname !== "/" && parsed.pathname !== "")) {
+    return false;
+  }
+  if (parsed.protocol === "http:" && ["localhost", "127.0.0.1"].includes(parsed.hostname)) return true;
+  if (parsed.protocol !== "https:") return false;
+
+  const configured = [
+    Deno.env.get("IDEALY_ALLOWED_ORIGINS") ?? "",
+    Deno.env.get("APP_ORIGIN") ?? "",
+    Deno.env.get("APP_URL") ?? "",
+    Deno.env.get("NEXT_PUBLIC_SITE_URL") ?? "",
+    Deno.env.get("URL") ?? "",
+  ].flatMap((item) => item.split(","))
+    .map((item) => item.trim().replace(/\/$/, ""))
+    .filter(Boolean);
+  if (configured.some((item) => {
+    try { return new URL(item).origin === parsed.origin; } catch { return false; }
+  })) return true;
+
+  const hostname = parsed.hostname.toLowerCase();
+  return hostname === "idealy.app" ||
+    hostname === "idealy-ai.vercel.app" ||
+    hostname === "idealy-ai.netlify.app" ||
+    (hostname.startsWith("idealy-") && hostname.endsWith("-obrien-s-projects.vercel.app")) ||
+    /^deploy-preview-\d+--idealy-ai\.netlify\.app$/.test(hostname);
 }
 
 function encodeBase64Url(bytes: ArrayBuffer | Uint8Array): string {
@@ -42,7 +80,8 @@ Deno.serve(async (request) => {
     const url = new URL(request.url);
     const code = url.searchParams.get("code");
     const state = url.searchParams.get("state");
-    if (!code || !state) return redirect("error=missing_code_or_state");
+    const providerError = url.searchParams.get("error");
+    if (!state) return redirect("error=missing_code_or_state");
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -66,12 +105,7 @@ Deno.serve(async (request) => {
       .eq("provider", "vercel")
       .maybeSingle();
 
-    if (
-      stateError ||
-      !oauthState ||
-      oauthState.consumed_at ||
-      new Date(oauthState.expires_at).getTime() <= Date.now()
-    ) {
+    if (stateError || !oauthState) {
       return redirect("error=invalid_or_expired_state");
     }
 
@@ -79,12 +113,24 @@ Deno.serve(async (request) => {
       oauthState.metadata && typeof oauthState.metadata === "object"
         ? (oauthState.metadata as Record<string, unknown>)
         : {};
+    const returnOrigin = isTrustedReturnOrigin(metadata.return_origin)
+      ? metadata.return_origin
+      : APP_ORIGIN;
+    if (
+      oauthState.consumed_at ||
+      new Date(oauthState.expires_at).getTime() <= Date.now()
+    ) {
+      return redirect("error=invalid_or_expired_state", returnOrigin);
+    }
+    if (providerError) return redirect("error=" + encodeURIComponent(providerError), returnOrigin);
+    if (!code) return redirect("error=missing_code_or_state", returnOrigin);
+
     const codeVerifier =
       typeof metadata.code_verifier === "string"
         ? metadata.code_verifier
         : "";
 
-    if (!codeVerifier) return redirect("error=missing_pkce_state");
+    if (!codeVerifier) return redirect("error=missing_pkce_state", returnOrigin);
 
     const tokenResponse = await fetch(
       "https://api.vercel.com/login/oauth/token",
@@ -117,7 +163,7 @@ Deno.serve(async (request) => {
         "Vercel token exchange failed",
         tokenData?.error ?? tokenResponse.status,
       );
-      return redirect("error=token_exchange_failed");
+      return redirect("error=token_exchange_failed", returnOrigin);
     }
 
     const userResponse = await fetch(
@@ -141,7 +187,7 @@ Deno.serve(async (request) => {
 
     if (!userResponse.ok || !vercelUser?.sub) {
       console.error("Vercel identity verification failed", userResponse.status);
-      return redirect("error=identity_verification_failed");
+      return redirect("error=identity_verification_failed", returnOrigin);
     }
 
     const now = new Date();
@@ -195,7 +241,7 @@ Deno.serve(async (request) => {
 
     if (integrationError || !integration) {
       console.error("Vercel integration record failed", integrationError);
-      return redirect("error=storage_failed");
+      return redirect("error=storage_failed", returnOrigin);
     }
 
     const { error: credentialError } = await admin
@@ -223,7 +269,7 @@ Deno.serve(async (request) => {
         })
         .eq("id", integration.id)
         .eq("user_id", oauthState.user_id);
-      return redirect("error=credential_storage_failed");
+      return redirect("error=credential_storage_failed", returnOrigin);
     }
 
     const { error: pluginInstallError } = await admin
@@ -245,7 +291,7 @@ Deno.serve(async (request) => {
 
     if (pluginInstallError) {
       console.error("Vercel plugin activation failed", pluginInstallError);
-      return redirect("error=plugin_activation_failed");
+      return redirect("error=plugin_activation_failed", returnOrigin);
     }
 
     await admin.from("plugin_events").insert({
@@ -264,10 +310,10 @@ Deno.serve(async (request) => {
       .is("consumed_at", null);
 
     if (consumeError) {
-      return redirect("error=state_consume_failed");
+      return redirect("error=state_consume_failed", returnOrigin);
     }
 
-    return redirect("connected=vercel");
+    return redirect("connected=vercel", returnOrigin);
   } catch (error) {
     console.error("Vercel callback failed", error);
     return redirect("error=internal");

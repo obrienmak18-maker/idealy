@@ -1,6 +1,9 @@
 import {
   Check,
   Lock,
+  Mic,
+  Radio,
+  Volume2,
   X,
   CreditCard,
   ExternalLink,
@@ -18,6 +21,24 @@ import { useApp } from "../../context/AppContext";
 import { useTranslation } from "../../services/i18n";
 import { authenticatedFetch, signOutFirebase } from "../../services/firebase";
 import { voiesCatalog, type WayDetailed } from "../../services/voies-catalog";
+import {
+  GEMINI_LIVE_VOICES,
+  getStoredAutoInsertTranscript,
+  getStoredVoicePreference,
+  getStoredVoiceStyle,
+  previewVoiceSample,
+  resolveEffectiveVoice,
+  setStoredAutoInsertTranscript,
+  setStoredVoicePreference,
+  setStoredVoiceStyle,
+  type GeminiLiveVoiceId,
+  type LiveSpeakingStyle,
+} from "../../services/liveVoices";
+import { LiveVoiceDialog } from "../chat/LiveVoiceDialog";
+import {
+  resolveIdealyServiceState,
+  type IdealyServiceState,
+} from "../../services/serviceHealth";
 
 type Preferences = {
   accountEmail: string | null;
@@ -26,13 +47,53 @@ type Preferences = {
   timezone: string;
   way: "mage" | "ninja" | "hunter" | "professional";
 };
-type ServiceState = "checking" | "ready" | "offline";
+
+type BillingTiers = {
+  business: string;
+  free: string;
+  max: string;
+  pro: string;
+  resource: string;
+};
+
+function billingTiersFor(
+  way: Preferences["way"],
+  language: Preferences["preferredLanguage"]
+): BillingTiers {
+  const labels: Record<
+    Preferences["way"],
+    Record<Preferences["preferredLanguage"], BillingTiers>
+  > = {
+    hunter: {
+      en: { business: "Double Star", free: "Candidate", max: "Triple Star", pro: "Licensed Hunter", resource: "Nen" },
+      es: { business: "Doble estrella", free: "Aspirante", max: "Triple estrella", pro: "Cazador con licencia", resource: "Nen" },
+      fr: { business: "Double Star", free: "Candidat", max: "Triple Star", pro: "Hunter licencié", resource: "Nen" },
+    },
+    mage: {
+      en: { business: "Archmage", free: "Apprentice", max: "Grand Primordial", pro: "Mage", resource: "Mana" },
+      es: { business: "Archimago", free: "Aprendiz", max: "Gran Primordial", pro: "Mago", resource: "Maná" },
+      fr: { business: "Archimage", free: "Apprenti", max: "Grand Primordial", pro: "Mage", resource: "Mana" },
+    },
+    ninja: {
+      en: { business: "Jonin", free: "Genin", max: "Kage / Sannin", pro: "Chunin", resource: "Chakra" },
+      es: { business: "Jōnin", free: "Genin", max: "Kage / Sannin", pro: "Chūnin", resource: "Chakra" },
+      fr: { business: "Jonin", free: "Genin", max: "Kage / Sannin", pro: "Chunin", resource: "Chakra" },
+    },
+    professional: {
+      en: { business: "Team", free: "Starter", max: "Enterprise", pro: "Pro", resource: "Energy" },
+      es: { business: "Equipo", free: "Inicial", max: "Empresa", pro: "Pro", resource: "Energía" },
+      fr: { business: "Équipe", free: "Départ", max: "Entreprise", pro: "Pro", resource: "Énergie" },
+    },
+  };
+  return labels[way][language];
+}
 
 export const SettingsPage: React.FC = () => {
   const {
     theme,
     setTheme,
     setActivePage,
+    openConfirmModal,
     conversations,
     messages,
     artifacts,
@@ -44,10 +105,13 @@ export const SettingsPage: React.FC = () => {
     remainingWayChanges,
   } = useApp();
   const { t, ti } = useTranslation();
+  const localeTag =
+    language === "en" ? "en-US" : language === "es" ? "es-ES" : "fr-FR";
   const settingsSections = [
     "general",
     "account",
     "appearance",
+    "voice",
     "billing",
     "notifications",
     "privacy",
@@ -65,7 +129,7 @@ export const SettingsPage: React.FC = () => {
     typeof window === "undefined" ? "general" : currentSection()
   );
   const [preferences, setPreferences] = useState<Preferences | null>(null);
-  const [service, setService] = useState<ServiceState>("checking");
+  const [service, setService] = useState<IdealyServiceState>("checking");
   const [quota, setQuota] = useState<{
     limit?: number;
     remaining?: number;
@@ -85,6 +149,16 @@ export const SettingsPage: React.FC = () => {
   const [billingError, setBillingError] = useState("");
   const [portalLoading, setPortalLoading] = useState(false);
   const [pendingWayChange, setPendingWayChange] = useState<WayDetailed | null>(null);
+  const [voicePref, setVoicePref] = useState<GeminiLiveVoiceId>(() =>
+    getStoredVoicePreference()
+  );
+  const [voiceStyle, setVoiceStyle] = useState<LiveSpeakingStyle>(() =>
+    getStoredVoiceStyle()
+  );
+  const [autoInsertTranscript, setAutoInsertTranscript] = useState<boolean>(() =>
+    getStoredAutoInsertTranscript()
+  );
+  const [liveVoiceTestOpen, setLiveVoiceTestOpen] = useState(false);
 
   useEffect(() => {
     const syncSection = () => setSection(currentSection());
@@ -116,7 +190,7 @@ export const SettingsPage: React.FC = () => {
         };
         if (!response.ok) {
           throw new Error(
-            payload.error || "Le statut de facturation est indisponible."
+            payload.error || t("billing.unavailable")
           );
         }
         if (!controller.signal.aborted) {
@@ -128,7 +202,7 @@ export const SettingsPage: React.FC = () => {
           setBillingError(
             cause instanceof Error
               ? cause.message
-              : "Le statut de facturation est indisponible."
+              : t("billing.unavailable")
           );
         }
       })
@@ -169,7 +243,7 @@ export const SettingsPage: React.FC = () => {
         portalUrl.hostname !== "billing.stripe.com"
       ) {
         throw new Error(
-          payload.error || "Le portail de facturation n’a pas pu être ouvert."
+          payload.error || t("billing.portalError")
         );
       }
       window.location.assign(portalUrl.toString());
@@ -177,7 +251,7 @@ export const SettingsPage: React.FC = () => {
       setBillingError(
         cause instanceof Error
           ? cause.message
-          : "Le portail de facturation n’a pas pu être ouvert."
+          : t("billing.portalError")
       );
     } finally {
       setPortalLoading(false);
@@ -227,6 +301,7 @@ export const SettingsPage: React.FC = () => {
     ])
       .then(async ([healthResponse, preferencesResponse, quotaResponse]) => {
         const health = (await healthResponse.json().catch(() => ({}))) as {
+          mode?: string;
           status?: string;
         };
         const profile = (await preferencesResponse
@@ -239,9 +314,7 @@ export const SettingsPage: React.FC = () => {
         if (cancelled) {
           return;
         }
-        setService(
-          healthResponse.ok && health.status !== "error" ? "ready" : "offline"
-        );
+        setService(resolveIdealyServiceState(healthResponse.ok, health));
         if (
           preferencesResponse.ok &&
           profile &&
@@ -323,7 +396,7 @@ export const SettingsPage: React.FC = () => {
       setNotice(t("settings.saved"));
     } catch (error) {
       setNotice(
-        error instanceof Error ? error.message : "Enregistrement impossible."
+        error instanceof Error ? error.message : t("common.error")
       );
     } finally {
       setSaving(false);
@@ -339,25 +412,50 @@ export const SettingsPage: React.FC = () => {
   return (
     <main className="h-full w-full overflow-y-auto px-5 py-8 sm:px-8 lg:px-10 xl:px-12">
       <div className="mx-auto w-full max-w-[1280px] pb-12">
-        <p className="text-xs font-medium uppercase tracking-[0.18em] text-text-muted">
-          {t("settings.accountAndApp")}
-        </p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight text-text-main">
+        <h1 className="text-3xl font-semibold tracking-tight text-text-main">
           {t("settings.settingsTitle")}
         </h1>
         <p className="mt-2 text-sm leading-6 text-text-muted">
           {t("settings.subtitle")}
         </p>
 
-        <nav
-          aria-label={t("settings.title")}
-          className="mt-6 flex gap-1 overflow-x-auto rounded-xl border border-border-subtle bg-bg-surface p-1 scrollbar-none"
+        <label className="sr-only" htmlFor="settings-section-select">
+          {t("settings.title")}
+        </label>
+        <select
+          className="mt-6 min-h-11 w-full rounded-xl border border-border-subtle bg-bg-surface px-3 text-sm text-text-main focus-ring sm:hidden"
+          id="settings-section-select"
+          onChange={(event) => openSection(event.target.value as SettingsSection)}
+          value={section}
         >
           {(
             [
               ["general", t("settings.general")],
               ["account", t("settings.account")],
               ["appearance", t("settings.appearance")],
+              ["voice", t("voice.voiceSettings")],
+              ["billing", t("settings.billing")],
+              ["notifications", t("settings.notifications")],
+              ["privacy", t("settings.privacy")],
+              ["data", t("settings.data")],
+              ["shortcuts", t("settings.shortcuts")],
+            ] as const
+          ).map(([id, label]) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <nav
+          aria-label={t("settings.title")}
+          className="mt-6 hidden gap-1 overflow-x-auto rounded-xl border border-border-subtle bg-bg-surface p-1 scrollbar-none sm:flex"
+        >
+          {(
+            [
+              ["general", t("settings.general")],
+              ["account", t("settings.account")],
+              ["appearance", t("settings.appearance")],
+              ["voice", t("voice.voiceSettings")],
               ["billing", t("settings.billing")],
               ["notifications", t("settings.notifications")],
               ["privacy", t("settings.privacy")],
@@ -498,9 +596,11 @@ export const SettingsPage: React.FC = () => {
                                 {way.label}
                               </span>
                               {isActive ? (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
-                                  <Check className="h-3 w-3" />
-                                  {t("settings.activeStatus")}
+                                <span
+                                  aria-label={t("settings.selectedWay")}
+                                  className="grid h-6 w-6 place-items-center rounded-full bg-brand-primary/15 text-brand-primary"
+                                >
+                                  <Check aria-hidden="true" className="h-3.5 w-3.5" />
                                 </span>
                               ) : isLocked ? (
                                 <span className="inline-flex items-center gap-1 rounded-full bg-zinc-500/10 px-2 py-0.5 text-[10px] text-zinc-400">
@@ -556,12 +656,17 @@ export const SettingsPage: React.FC = () => {
                   {t("settings.language")}
                   <select
                     className="mt-2 h-10 w-full rounded-lg border border-border-subtle bg-bg-base px-3 text-sm text-text-main focus-ring"
-                    onChange={(event) =>
-                      void savePreferences({
-                        preferredLanguage: event.target
-                          .value as Preferences["preferredLanguage"],
-                      })
-                    }
+                    onChange={(event) => {
+                      const preferredLanguage = event.target
+                        .value as Preferences["preferredLanguage"];
+                      setLanguage(preferredLanguage);
+                      setPreferences((current) =>
+                        current
+                          ? { ...current, preferredLanguage }
+                          : current,
+                      );
+                      void savePreferences({ preferredLanguage });
+                    }}
                     value={preferences?.preferredLanguage || language}
                   >
                     <option value="fr">Français</option>
@@ -597,16 +702,19 @@ export const SettingsPage: React.FC = () => {
                   </div>
                   <button
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-rose-400 hover:bg-rose-500/10 transition-colors"
-                    onClick={async () => {
-                      try {
-                        await signOutFirebase();
-                      } catch {}
-                      try {
-                        localStorage.removeItem("idealy_session");
-                        localStorage.removeItem("idealy_user_profile");
-                        localStorage.removeItem("idealy_profile");
-                      } catch {}
-                      window.location.href = "/welcome";
+                    onClick={() => {
+                      openConfirmModal({
+                        confirmLabel: t("auth.signOutConfirm"),
+                        isDestructive: true,
+                        message: t("auth.signOutMessage"),
+                        onConfirm: () => {
+                          void (async () => {
+                            await signOutFirebase();
+                            window.location.assign("/welcome");
+                          })();
+                        },
+                        title: t("auth.signOutTitle"),
+                      });
                     }}
                     type="button"
                   >
@@ -634,18 +742,26 @@ export const SettingsPage: React.FC = () => {
                 </p>
               </div>
               <span
-                className={`flex items-center gap-1.5 text-xs ${service === "ready" ? "text-emerald-500" : service === "offline" ? "text-amber-500" : "text-text-muted"}`}
+                className={`flex items-center gap-1.5 text-xs ${service === "ready" ? "text-emerald-500" : service === "offline" || service === "demo" || service === "configured" ? "text-amber-500" : "text-text-muted"}`}
               >
                 {service === "checking" ? (
                   <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
                 ) : service === "ready" ? (
                   <Check className="h-3.5 w-3.5" />
+                ) : service === "offline" ? (
+                  <X className="h-3.5 w-3.5" />
+                ) : service === "configured" ? (
+                  <Server className="h-3.5 w-3.5" />
                 ) : null}
                 {service === "checking"
                   ? t("settings.serviceChecking")
                   : service === "ready"
                     ? t("settings.serviceAvailable")
-                    : t("settings.serviceUnavailable")}
+                    : service === "configured"
+                      ? t("settings.serviceConfigured")
+                    : service === "demo"
+                      ? t("settings.serviceDemo")
+                      : t("settings.serviceUnavailable")}
               </span>
             </div>
             <div className="mt-4 flex flex-wrap gap-2 text-xs text-text-muted">
@@ -653,9 +769,13 @@ export const SettingsPage: React.FC = () => {
                 API Idealy :{" "}
                 {service === "ready"
                   ? t("settings.apiConnected")
+                  : service === "configured"
+                    ? t("settings.apiConfigured")
                   : service === "checking"
                     ? t("settings.apiChecking")
-                    : t("settings.apiUnreachable")}
+                    : service === "demo"
+                      ? t("settings.apiDemo")
+                      : t("settings.apiUnreachable")}
               </span>
               {quota && (
                 <span className="rounded-lg bg-bg-subtle px-3 py-2">
@@ -704,42 +824,7 @@ export const SettingsPage: React.FC = () => {
               <>
                 {(() => {
                   const activeWayKey = preferences?.way || userWay;
-                  const tiers = {
-                    hunter: {
-                      business: "Double Star",
-                      free: "Candidat",
-                      max: "Triple Star",
-                      pro: "Hunter Licencié",
-                      resource: "Nen",
-                    },
-                    mage: {
-                      business: "Archimage",
-                      free: "Apprenti",
-                      max: "Grand Primordial",
-                      pro: "Mage",
-                      resource: "Mana",
-                    },
-                    ninja: {
-                      business: "Jonin",
-                      free: "Genin",
-                      max: "Kage / Sannin",
-                      pro: "Chunin",
-                      resource: "Chakra",
-                    },
-                    professional: {
-                      business: "Team",
-                      free: "Starter",
-                      max: "Enterprise",
-                      pro: "Pro",
-                      resource: "Énergie",
-                    },
-                  }[activeWayKey] || {
-                    business: "Jonin",
-                    free: "Genin",
-                    max: "Kage / Sannin",
-                    pro: "Chunin",
-                    resource: "Chakra",
-                  };
+                  const tiers = billingTiersFor(activeWayKey, language);
 
                   return (
                     <>
@@ -753,6 +838,8 @@ export const SettingsPage: React.FC = () => {
                               ? tiers.business
                               : billing.planId === "pro"
                                 ? tiers.pro
+                                : billing.planId === "enterprise"
+                                  ? tiers.max
                                 : tiers.free}
                           </dd>
                         </div>
@@ -811,9 +898,19 @@ export const SettingsPage: React.FC = () => {
                 <p className="mt-3 text-xs leading-5 text-text-muted">
                   {billing.active
                     ? billing.cancelAtPeriodEnd
-                      ? `L’abonnement se termine le ${billing.currentPeriodEnd ? new Date(billing.currentPeriodEnd * 1000).toLocaleDateString() : "à la fin de la période"}.`
-                      : `Abonnement ${billing.status === "trialing" ? "en période d’essai" : "actif"}${billing.currentPeriodEnd ? ` · renouvellement le ${new Date(billing.currentPeriodEnd * 1000).toLocaleDateString()}` : ""}.`
-                    : t("settings.noActiveSubscription")}
+                      ? billing.currentPeriodEnd
+                        ? ti("settings.subscriptionEndsAt", { date: new Date(billing.currentPeriodEnd * 1000).toLocaleDateString(localeTag) })
+                        : t("settings.subscriptionEndsPeriod")
+                      : billing.status === "trialing"
+                        ? billing.currentPeriodEnd
+                          ? ti("settings.subscriptionTrialEnds", { date: new Date(billing.currentPeriodEnd * 1000).toLocaleDateString(localeTag) })
+                          : t("settings.subscriptionTrial")
+                        : billing.currentPeriodEnd
+                          ? ti("settings.subscriptionRenewsAt", { date: new Date(billing.currentPeriodEnd * 1000).toLocaleDateString(localeTag) })
+                          : t("settings.subscriptionActive")
+                    : billing.status === "past_due"
+                      ? t("settings.paymentPastDue")
+                      : t("settings.noActiveSubscription")}
                 </p>
                 <div className="mt-5 flex flex-wrap gap-2">
                   {billing.active ? (
@@ -862,10 +959,10 @@ export const SettingsPage: React.FC = () => {
             </p>
             <dl className="mt-5 grid grid-cols-2 gap-3 text-xs text-text-muted sm:grid-cols-4">
               {[
-                ["Discussions", conversations.length],
+                [language === "fr" ? "Discussions" : language === "es" ? "Conversaciones" : "Chats", conversations.length],
                 ["Messages", messages.length],
-                ["Spaces", spaces.length],
-                ["Artifacts", artifacts.length],
+                [language === "fr" ? "Espaces" : language === "es" ? "Espacios" : "Spaces", spaces.length],
+                [language === "fr" ? "Artéfacts" : language === "es" ? "Artefactos" : "Artifacts", artifacts.length],
               ].map(([label, count]) => (
                 <div
                   className="rounded-xl bg-bg-subtle p-3"
@@ -941,6 +1038,190 @@ export const SettingsPage: React.FC = () => {
             </dl>
           </section>
         )}
+        {(section === "voice" || section === "general") && (
+          <section className="mt-4 rounded-2xl border border-border-subtle bg-bg-surface p-5 sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-primary/10 text-brand-primary">
+                  <Mic aria-hidden="true" className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2 className="text-sm font-semibold text-text-main">
+                    {t("voice.voiceSettings")}
+                  </h2>
+                  <p className="mt-1 text-xs text-text-muted">
+                    {language === "fr"
+                      ? `Voix Gemini Live associée à votre Voie (${resolveEffectiveVoice(userWay, voicePref)}) ou personnalisée.`
+                      : language === "es"
+                        ? `Voz de Gemini Live vinculada a tu Vía (${resolveEffectiveVoice(userWay, voicePref)}) o personalizada.`
+                        : `Gemini Live studio voice synced with your active Way (${resolveEffectiveVoice(userWay, voicePref)}) or custom chosen below.`}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLiveVoiceTestOpen(true)}
+                className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 text-xs font-medium text-emerald-400 transition hover:bg-emerald-500/20 focus-ring"
+              >
+                <Radio className="h-3.5 w-3.5" />
+                <span>{t("voice.startLive")}</span>
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3">
+              <button
+                type="button"
+                aria-pressed={voicePref === "auto"}
+                onClick={() => {
+                  setVoicePref("auto");
+                  setStoredVoicePreference("auto");
+                  setNotice(t("settings.saved"));
+                }}
+                className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left text-xs transition focus-ring ${
+                  voicePref === "auto"
+                    ? "border-brand-primary/60 bg-brand-primary/10 text-text-main"
+                    : "border-border-subtle bg-bg-base text-text-muted hover:text-text-main"
+                }`}
+              >
+                <div>
+                  <span className="font-semibold text-text-main">
+                    {t("voice.autoWaySync")}
+                  </span>
+                  <span className="ml-2 rounded-md bg-bg-subtle px-1.5 py-0.5 font-mono text-[10px] text-text-muted">
+                    {resolveEffectiveVoice(userWay, "auto")}
+                  </span>
+                </div>
+                {voicePref === "auto" && (
+                  <Check className="h-4 w-4 text-brand-primary" />
+                )}
+              </button>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                {GEMINI_LIVE_VOICES.map((voice) => {
+                  const selected =
+                    voicePref === voice.id ||
+                    (voicePref === "auto" &&
+                      resolveEffectiveVoice(userWay, "auto") === voice.id);
+                  const currentLang =
+                    language === "fr" || language === "es" ? language : "en";
+                  const currentWayLabel =
+                    voiesCatalog[userWay]?.label ?? userWay;
+                  return (
+                    <div
+                      key={voice.id}
+                      className={`flex flex-col justify-between rounded-xl border p-3 transition ${
+                        voicePref === voice.id
+                          ? "border-brand-primary/60 bg-brand-primary/10"
+                          : selected
+                            ? "border-emerald-500/40 bg-emerald-500/5"
+                            : "border-border-subtle bg-bg-base"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setVoicePref(voice.id);
+                          setStoredVoicePreference(voice.id);
+                          setNotice(t("settings.saved"));
+                        }}
+                        className="text-left focus-ring rounded-lg"
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-xs font-semibold text-text-main">
+                            {voice.id}
+                          </span>
+                          <span className="rounded-full bg-bg-subtle px-2 py-0.5 text-[10px] text-text-muted">
+                            {voice.pairedWay === "all"
+                              ? "Studio"
+                              : voice.pairedWay}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[11px] font-medium text-brand-primary">
+                          {voice.toneTag[currentLang]}
+                        </p>
+                        <p className="mt-1 text-[11px] leading-4 text-text-muted">
+                          {voice.description[currentLang]}
+                        </p>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          previewVoiceSample(
+                            voice.id,
+                            currentLang,
+                            currentWayLabel
+                          )
+                        }
+                        className="mt-2.5 inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-bg-surface px-2 text-[11px] font-medium text-text-main hover:bg-bg-subtle focus-ring"
+                      >
+                        <Volume2 className="h-3 w-3" />
+                        <span>{t("voice.previewVoice")}</span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="grid gap-3 pt-2 sm:grid-cols-2">
+                <label className="block text-xs font-medium text-text-muted">
+                  {t("voice.speakingStyle")}
+                  <select
+                    value={voiceStyle}
+                    onChange={(event) => {
+                      const next = event.target.value as LiveSpeakingStyle;
+                      setVoiceStyle(next);
+                      setStoredVoiceStyle(next);
+                      setNotice(t("settings.saved"));
+                    }}
+                    className="mt-1.5 h-10 w-full rounded-lg border border-border-subtle bg-bg-base px-3 text-xs text-text-main focus-ring"
+                  >
+                    <option value="concise">
+                      {language === "fr"
+                        ? "Direct & Concis"
+                        : language === "es"
+                          ? "Directo y Conciso"
+                          : "Concise & Direct"}
+                    </option>
+                    <option value="coach">
+                      {language === "fr"
+                        ? "Coach Technique"
+                        : language === "es"
+                          ? "Coach Técnico"
+                          : "Technical Coach"}
+                    </option>
+                    <option value="expressive">
+                      {language === "fr"
+                        ? "Expressif & Narratif"
+                        : language === "es"
+                          ? "Expresivo y Narrativo"
+                          : "Expressive & Narrative"}
+                    </option>
+                  </select>
+                </label>
+
+                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-border-subtle bg-bg-base px-3.5 py-2.5 text-xs text-text-main">
+                  <span>{t("voice.insertTranscript")}</span>
+                  <input
+                    type="checkbox"
+                    checked={autoInsertTranscript}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      setAutoInsertTranscript(checked);
+                      setStoredAutoInsertTranscript(checked);
+                      setNotice(t("settings.saved"));
+                    }}
+                    className="size-4 accent-brand-primary"
+                  />
+                </label>
+              </div>
+            </div>
+          </section>
+        )}
+        <LiveVoiceDialog
+          isOpen={liveVoiceTestOpen}
+          onClose={() => setLiveVoiceTestOpen(false)}
+          wayName={userWay}
+        />
         {notice && (
           <p aria-live="polite" className="mt-4 text-sm text-text-muted">
             {saving ? `${t("settings.saving")} ` : ""}

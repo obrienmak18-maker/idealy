@@ -21,7 +21,6 @@ import {
   generateId,
   isStepCount,
   streamText,
-  toUIMessageStream,
 } from "ai";
 import { checkBotId } from "botid/server";
 import type { UIMessage } from "ai";
@@ -30,6 +29,7 @@ import { createResumableStreamContext } from "resumable-stream";
 import type { UserType } from "@/app/(auth)/auth";
 import { getSafeSession, getSafeToken } from "@/lib/auth/session-token";
 import { entitlementsByUserType } from "@/lib/ai/entitlements";
+import { createFailoverUIStream } from "@/lib/ai/failover";
 import {
   chatModels,
   DEFAULT_CHAT_MODEL,
@@ -74,8 +74,10 @@ import {
 } from "@/lib/constants";
 import {
   createStreamId,
+  deleteMessagesByChatIdAfterTimestamp,
   deleteChatById,
   getChatById,
+  getMessageById,
   getMessageCountByUserId,
   getMessagesByChatId,
   saveChat,
@@ -95,6 +97,84 @@ export const maxDuration = 300;
 
 function shouldUseIdealyEdgeProvider() {
   return process.env.IDEALY_AI_PROVIDER === "supabase-function";
+}
+
+function localizeChatStreamError(detail: string, language?: string | null): string {
+  const locale = (language ?? "en").toLowerCase();
+  const isEn = locale.startsWith("en");
+  const isEs = locale.startsWith("es");
+
+  if (detail.includes("Aucun fournisseur IA direct n’est configuré côté Supabase")) {
+    if (isEn) {
+      return "Idealy's AI provider is not configured on the server. Configure a direct provider key in Supabase Edge Functions.";
+    }
+    if (isEs) {
+      return "El proveedor de IA de Idealy no está configurado en el servidor. Configura una clave de proveedor directo en Supabase Edge Functions.";
+    }
+    return "Le moteur IA d’Idealy n’a aucune clé de fournisseur direct configurée côté Supabase. Configurez une clé dans les secrets des Edge Functions.";
+  }
+
+  if (detail.includes("AI Gateway requires a valid credit card on file to service requests")) {
+    return isEn
+      ? "The AI gateway is unavailable for this request. Check the configured provider and try again."
+      : isEs
+        ? "La pasarela de IA no está disponible para esta solicitud. Verifica el proveedor configurado e inténtalo de nuevo."
+        : "Le moteur IA est indisponible pour cette requête. Vérifiez le fournisseur configuré, puis réessayez.";
+  }
+
+  if (/AI_PROVIDER_NOT_CONFIGURED|Aucun fournisseur IA direct n’est configuré/i.test(detail)) {
+    return isEn
+      ? "No usable AI provider is configured on the server."
+      : isEs
+        ? "No hay ningún proveedor de IA utilizable configurado en el servidor."
+        : "Aucun fournisseur IA utilisable n’est configuré côté serveur.";
+  }
+
+  if (/CHIEF_INVALID_PLAN|INVALID_MISSION_PLAN|plan de mission invalide/i.test(detail)) {
+    return isEn
+      ? "The planner returned an incomplete plan. Retry with a clearer scope; no build was marked complete."
+      : isEs
+        ? "El planificador devolvió un plan incompleto. Reintenta con un alcance más preciso; no se marcó ninguna compilación como completada."
+        : "Le moteur a renvoyé un plan incomplet. Relancez la demande avec un périmètre plus précis ; aucun build n’a été déclaré terminé.";
+  }
+
+  if (/BUILDER_WORKSPACE_FAILED|WORKSPACE_BUILD_FAILED|no valid files|invalid workspace frame/i.test(detail)) {
+    return isEn
+      ? "Generation did not produce usable files. Retry with a more focused initial scope."
+      : isEs
+        ? "La generación no produjo archivos utilizables. Inténtalo de nuevo con un alcance inicial más específico."
+        : "La génération n’a pas produit de fichiers exploitables. Le workspace n’est pas validé ; réessayez avec une première version plus ciblée.";
+  }
+
+  if (/AGENT_UPSTREAM_401|AGENT_UPSTREAM_403|API key not configured|BYOK_NOT_CONFIGURED/i.test(detail)) {
+    return isEn
+      ? "The AI provider rejected the request. Verify server API keys and permissions."
+      : isEs
+        ? "El proveedor de IA rechazó la solicitud. Verifica las claves y permisos del servidor."
+        : "Le fournisseur IA a refusé la requête. Vérifiez les clés et autorisations du fournisseur côté serveur.";
+  }
+
+  if (/402|insufficient.*credit|credit balance/i.test(detail)) {
+    return isEn
+      ? "The selected AI provider reported insufficient credits and no fallback succeeded. Check your provider keys."
+      : isEs
+        ? "El proveedor seleccionado no tiene créditos suficientes y ningún respaldo respondió. Revisa las claves."
+        : "Le fournisseur sélectionné n’a pas assez de crédits et aucun secours n’a répondu. Vérifiez vos clés fournisseur.";
+  }
+
+  if (/AGENT_UPSTREAM_429|rate.?limit|quota/i.test(detail)) {
+    return isEn
+      ? "The AI provider reached its rate limit or quota. Please wait a moment and try again."
+      : isEs
+        ? "El proveedor de IA alcanzó su límite o cuota. Espera un momento e inténtalo de nuevo."
+        : "Le fournisseur IA a atteint sa limite de requêtes ou de quota. Attendez un peu ou vérifiez le quota du fournisseur.";
+  }
+
+  return isEn
+    ? "The AI request failed before completing. Check the server logs for the exact step and retry."
+    : isEs
+      ? "La solicitud de IA falló antes de completarse. Revisa los registros del servidor y vuelve a intentarlo."
+      : "La requête IA a échoué avant d’aboutir. Consultez les journaux du serveur pour identifier l’étape exacte, puis réessayez.";
 }
 
 async function getSupabaseAccessToken(request: Request) {
@@ -147,6 +227,20 @@ function getIdealyPrompt(messages: ChatMessage[]) {
     .join("\n\n");
 }
 
+function getStoredUserMessageText(message: DBMessage): string {
+  if (!Array.isArray(message.parts)) return "";
+  return message.parts
+    .flatMap((part) => {
+      if (!part || typeof part !== "object") return [];
+      const value = part as { text?: unknown; type?: unknown };
+      return value.type === "text" && typeof value.text === "string"
+        ? [value.text]
+        : [];
+    })
+    .join("")
+    .trim();
+}
+
 function getUserWayFromRequest(request: Request, fallback?: string | null): string | null {
   const header = request.headers.get("x-idealy-user-way");
   if (header?.trim()) return header.trim();
@@ -190,7 +284,7 @@ function getUserLanguageFromRequest(request: Request, fallback?: string | null):
 type WaitingMessageKey = "connecting" | "preparing" | "thinking" | "analyzing" | "creating" | "planning" | "modelSlow";
 
 function getChatWaitingMessage(language: string | null | undefined, key: WaitingMessageKey, modelName?: string) {
-  const locale = language?.toLowerCase().startsWith("en") ? "en" : language?.toLowerCase().startsWith("es") ? "es" : "fr";
+  const locale = language?.toLowerCase().startsWith("fr") ? "fr" : language?.toLowerCase().startsWith("es") ? "es" : "en";
   if (key === "modelSlow") {
     return locale === "en" ? (modelName || "The model") + " is taking a little longer than usual…"
       : locale === "es" ? (modelName || "El modelo") + " está tardando un poco más de lo habitual…"
@@ -203,6 +297,31 @@ function getChatWaitingMessage(language: string | null | undefined, key: Waiting
   } as const;
   return messages[locale][key];
 }
+
+function selectedAgentsInstruction(agentNames: string[], language: string | null | undefined) {
+  if (!agentNames.length) return "";
+  const selected = agentNames.map((name) => `@${name}`).join(", ");
+  const locale = language?.toLowerCase().startsWith("fr")
+    ? "fr"
+    : language?.toLowerCase().startsWith("es")
+      ? "es"
+      : "en";
+
+  if (locale === "fr") {
+    return agentNames.length === 1
+      ? `\n\nL’utilisateur a désigné ${selected} comme spécialiste principal. Tiens compte de son expertise. Ne prétends pas qu’un autre agent a travaillé sans résultat réel de l’orchestration.`
+      : `\n\nL’utilisateur a choisi ces spécialistes pour cette demande : ${selected}. Pour un travail complexe, répartis leur travail dans un seul appel réel à dispatchSubAgents et attribue une tâche distincte à chacun. Pour une demande simple, réponds directement en tenant compte de leurs spécialités. N’annonce que les tâches, progrès et résultats réellement renvoyés par les outils. N’expose pas de raisonnement privé ; montre plutôt un plan bref, les actions vérifiables et le résultat.`;
+  }
+  if (locale === "es") {
+    return agentNames.length === 1
+      ? `\n\nEl usuario eligió a ${selected} como especialista principal. Ten en cuenta su especialidad y no afirmes que otro agente trabajó sin un resultado real de la orquestación.`
+      : `\n\nEl usuario eligió a estos especialistas para esta solicitud: ${selected}. En una tarea compleja, reparte su trabajo en una sola llamada real a dispatchSubAgents y asigna una tarea distinta a cada uno. Para una solicitud sencilla, responde directamente teniendo en cuenta sus especialidades. Comunica solo tareas, avances y resultados que hayan devuelto las herramientas. No reveles razonamiento privado; muestra un plan breve, acciones verificables y el resultado.`;
+  }
+  return agentNames.length === 1
+    ? `\n\nThe user selected ${selected} as the primary specialist. Use that expertise. Do not claim another agent worked without a real orchestration result.`
+    : `\n\nThe user selected these specialists for this request: ${selected}. For complex work, assign each selected specialist a distinct task in one real dispatchSubAgents call. For a simple request, answer directly while respecting their specialties. Report only tasks, progress, and results returned by tools. Do not reveal private chain-of-thought; show a concise plan, verifiable actions, and the result.`;
+}
+
 async function streamIdealyEdgeResponse({
   dataStream,
   idempotencyKey,
@@ -216,6 +335,9 @@ async function streamIdealyEdgeResponse({
   userDisplayName,
   language,
   requestedAgent,
+  requestedAgents,
+  provider,
+  model,
 }: {
   dataStream: Parameters<Parameters<typeof createUIMessageStream>[0]["execute"]>[0]["writer"];
   idempotencyKey: string;
@@ -229,6 +351,9 @@ async function streamIdealyEdgeResponse({
   userDisplayName?: string | null;
   language?: string | null;
   requestedAgent?: string | null;
+  requestedAgents?: string[];
+  provider?: string;
+  model?: string;
 }) {
   const supabaseAccessToken = await getSupabaseAccessToken(request);
   if (!supabaseAccessToken) {
@@ -244,7 +369,9 @@ async function streamIdealyEdgeResponse({
       ...(missionId ? { missionId, workspaceStream: true } : {}),
       maxTokens: 8000,
       mode: "auto",
-      language: language ?? "fr",
+      ...(provider ? { provider } : {}),
+      ...(model ? { model } : {}),
+      language: language ?? "en",
       prompt: getIdealyPrompt(messages),
       stream: true,
       systemPrompt: `${systemPrompt({
@@ -259,7 +386,7 @@ async function streamIdealyEdgeResponse({
         userDisplayName,
         userTone,
         userWay,
-      })}${designSpecification ? `\n\n${designSpecificationToPrompt(designSpecification)}` : ""}${requestedAgent ? `\n\nThe user explicitly selected @${requestedAgent} as the primary responder. Prioritize that agent’s specialty in the reply. Keep the explanation clear and user-facing, and never claim that a separate agent ran unless orchestration records show it actually ran.` : ""}`,
+      })}${designSpecification ? `\n\n${designSpecificationToPrompt(designSpecification)}` : ""}${selectedAgentsInstruction(requestedAgents ?? (requestedAgent ? [requestedAgent] : []), language)}`,
     }),
     headers: {
       Authorization: `Bearer ${supabaseAccessToken}`,
@@ -373,12 +500,16 @@ export async function POST(request: Request) {
     if (process.env.DEMO_MODE === "true" && isDevelopmentEnvironment) {
       const lastUserPrompt =
         message?.role === "user" ? getTextFromMessageParts(message).trim() : "";
+      const demoLanguage = getUserLanguageFromRequest(
+        request,
+        requestBody.selectedLanguage,
+      ) ?? "en";
 
       if (isSimpleGreeting(lastUserPrompt)) {
         const demoStream = createUIMessageStream({
           execute: async ({ writer }) => {
             const textId = generateId();
-            const reply = getGreetingReply({ language: "fr", way: "professional" });
+            const reply = getGreetingReply({ language: demoLanguage, way: "professional" });
             writer.write({ id: textId, type: "text-start" });
             writer.write({ delta: reply, id: textId, type: "text-delta" });
             writer.write({ id: textId, type: "text-end" });
@@ -388,8 +519,11 @@ export async function POST(request: Request) {
         return createUIMessageStreamResponse({ stream: demoStream });
       }
 
-      const demoText =
-        "J’ai compris votre idée. En mode démonstration, les agents Idealy prennent le relais : l’Architecte structure la mission, le Builder prépare le premier écran et le Reviewer vérifie la cohérence. La preview s’ouvre maintenant dans le canvas de droite, comme dans l’espace de création V0.";
+      const demoText = demoLanguage.startsWith("fr")
+        ? "J’ai compris votre idée. En mode démonstration, les agents Idealy prennent le relais : l’Architecte structure la mission, le Builder prépare le premier écran et le Reviewer vérifie la cohérence. L’aperçu s’ouvre dans l’espace de création."
+        : demoLanguage.startsWith("es")
+          ? "He entendido tu idea. En el modo de demostración, los agentes de Idealy coordinan el trabajo: el Arquitecto estructura la misión, el Builder prepara la primera pantalla y el Reviewer comprueba la coherencia. La vista previa se abre en el espacio de creación."
+          : "I understand your idea. In demo mode, Idealy agents coordinate the work: the Architect structures the mission, the Builder prepares the first screen, and the Reviewer checks consistency. The preview opens in the creation workspace.";
       const demoCode = `import React from "react";\n\nexport default function MissionWorkspace() {\n  return (\n    <main className="min-h-screen bg-slate-950 px-6 py-12 text-slate-100 md:px-12">\n      <div className="mx-auto max-w-5xl">\n        <p className="text-xs font-semibold uppercase tracking-[0.24em] text-sky-300">Idealy / Build complete</p>\n        <h1 className="mt-6 max-w-3xl text-5xl font-semibold tracking-tight md:text-7xl">Turn one clear idea into a beautiful product.</h1>\n        <p className="mt-6 max-w-2xl text-base leading-7 text-slate-300 md:text-lg">A focused workspace for shaping the experience, validating the details, and moving from concept to launch.</p>\n        <div className="mt-14 h-px w-full bg-gradient-to-r from-sky-400/70 via-violet-400/40 to-transparent" />\n        <div className="mt-6 flex flex-wrap gap-x-10 gap-y-3 text-sm text-slate-400">\n          <span><strong className="text-slate-100">Product direction</strong> defined</span>\n          <span><strong className="text-slate-100">Interface system</strong> ready</span>\n          <span><strong className="text-slate-100">Launch checklist</strong> 4 items left</span>\n        </div>\n      </div>\n    </main>\n  );\n}`;
       const demoPreview = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Idealy workspace</title><style>*{box-sizing:border-box}body{margin:0;background:#020617;color:#f8fafc;font-family:Inter,system-ui,sans-serif}main{min-height:100vh;padding:48px 7vw;background:radial-gradient(circle at 12% 8%,#0ea5e933,transparent 32%),radial-gradient(circle at 86% 90%,#8b5cf633,transparent 36%),#020617}.eyebrow{font-size:11px;font-weight:700;letter-spacing:.24em;text-transform:uppercase;color:#7dd3fc}.wrap{max-width:1120px;margin:auto}.hero{max-width:900px}.hero h1{font-size:clamp(42px,7vw,88px);line-height:1.02;letter-spacing:-.06em;margin:26px 0 0}.hero p{max-width:680px;margin:26px 0 0;color:#cbd5e1;font-size:clamp(15px,2vw,19px);line-height:1.7}.rule{height:1px;margin-top:72px;background:linear-gradient(90deg,#38bdf8b3,#a78bfa66,transparent)}.meta{display:flex;flex-wrap:wrap;gap:12px 38px;margin-top:22px;color:#94a3b8;font-size:13px}.meta strong{color:#f8fafc;font-weight:600}@media(max-width:760px){main{padding:32px 22px}.hero h1{font-size:48px}.rule{margin-top:52px}.meta{display:grid;gap:12px}} </style></head><body><main><div class="wrap"><div class="hero"><div class="eyebrow">Idealy / Build complete</div><h1>Turn one clear idea into a beautiful product.</h1><p>A focused workspace for shaping the experience, validating the details, and moving from concept to launch.</p></div><div class="rule"></div><div class="meta"><span><strong>Product direction</strong> defined</span><span><strong>Interface system</strong> ready</span><span><strong>Launch checklist</strong> 4 items left</span></div></div></main></body></html>`;
       const demoStream = createUIMessageStream({
@@ -446,6 +580,61 @@ export async function POST(request: Request) {
       return new ChatbotError("unauthorized:chat").toResponse();
     }
 
+    if (requestBody.editTarget) {
+      const editChat = await getChatById({ id });
+      if (!editChat || editChat.userId !== effectiveUser.id) {
+        return new ChatbotError("forbidden:chat").toResponse();
+      }
+
+      const target = requestBody.editTarget;
+      const normalizedTargetId = target.id.replace(/^backend-/, "");
+      let targetMessage: DBMessage | undefined;
+      if (/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(normalizedTargetId)) {
+        const [candidate] = await getMessageById({ id: normalizedTargetId });
+        if (candidate?.chatId === id && candidate.role === "user") {
+          targetMessage = candidate;
+        }
+      }
+
+      if (!targetMessage) {
+        const priorMessages = await getMessagesByChatId({ id });
+        const exactMatches = priorMessages.filter((candidate) => {
+          if (candidate.role !== "user") return false;
+          if (getStoredUserMessageText(candidate) === target.content.trim()) {
+            return true;
+          }
+          return (
+            !target.content.trim() &&
+            Array.isArray(candidate.parts) &&
+            candidate.parts.some(
+              (part) =>
+                Boolean(part) &&
+                typeof part === "object" &&
+                (part as { type?: unknown }).type === "file"
+            )
+          );
+        });
+        exactMatches.sort(
+          (left, right) =>
+            Math.abs(left.createdAt.getTime() - target.createdAt) -
+            Math.abs(right.createdAt.getTime() - target.createdAt)
+        );
+        targetMessage = exactMatches[0];
+      }
+
+      if (!targetMessage) {
+        return Response.json(
+          { error: "The message could not be found in this conversation. Reload the chat and try again." },
+          { status: 409 }
+        );
+      }
+
+      await deleteMessagesByChatIdAfterTimestamp({
+        chatId: id,
+        timestamp: targetMessage.createdAt,
+      });
+    }
+
     // Build a non-null session for tools that require Session (not Session | null).
     // In dev mode when session is null, we synthesize one from effectiveUser.
     const effectiveSession = session ?? {
@@ -456,7 +645,7 @@ export async function POST(request: Request) {
     const userWay = getUserWayFromRequest(request, requestBody?.selectedWay);
     const userTone = getUserToneFromRequest(request, requestBody?.selectedTone);
     const userDisplayName = getUserDisplayNameFromRequest(request, requestBody?.selectedUserName);
-    const userLanguage = getUserLanguageFromRequest(request, requestBody?.selectedLanguage);
+    const userLanguage = getUserLanguageFromRequest(request, requestBody?.selectedLanguage) ?? "en";
 
     const lastUserPrompt =
       message?.role === "user" ? getTextFromMessageParts(message).trim() : "";
@@ -475,7 +664,8 @@ export async function POST(request: Request) {
     const resolvedAgents = allAgentCandidates
       .map((candidate) => roster.find((agent) => agent.name.toLowerCase() === candidate.toLowerCase())?.name)
       .filter((name): name is string => !!name);
-    const requestedAgent = resolvedAgents[0] ?? null;
+    const requestedAgents = resolvedAgents.slice(0, 3);
+    const requestedAgent = requestedAgents[0] ?? null;
 
     // Fast, resilient interceptor for conversational greetings across all environments
     if (lastUserPrompt && isSimpleGreeting(lastUserPrompt)) {
@@ -539,7 +729,12 @@ export async function POST(request: Request) {
       return createUIMessageStreamResponse({ stream: greetingStream });
     }
 
-    const chatModel = DEFAULT_CHAT_MODEL;
+    const requestedChatModel = requestBody.selectedChatModel;
+    const chatModel =
+      requestedChatModel !== "auto" &&
+      chatModels.some((model) => model.id === requestedChatModel)
+        ? requestedChatModel
+        : DEFAULT_CHAT_MODEL;
 
     await checkIpRateLimit(ipAddress(request));
 
@@ -565,6 +760,13 @@ export async function POST(request: Request) {
         return new ChatbotError("forbidden:chat").toResponse();
       }
       messagesFromDb = await getMessagesByChatId({ id });
+      if (
+        requestBody.editTarget &&
+        message?.role === "user" &&
+        messagesFromDb.length === 0
+      ) {
+        titlePromise = generateTitleFromUserMessage({ message });
+      }
     }
 
     let uiMessages: ChatMessage[];
@@ -831,10 +1033,11 @@ export async function POST(request: Request) {
                 request,
                 way: activeWay,
                 requestedAgent,
+                requestedAgents,
               });
               dataStream.write({ data: missionPlan, type: "data-idealy-plan" });
               await updateIdealyMission({
-                dna: { intentCategory, plan: missionPlan, stage: "planned", ...(requestedAgent ? { requestedAgent } : {}) },
+                dna: { intentCategory, plan: missionPlan, stage: "planned", ...(requestedAgent ? { requestedAgent } : {}), ...(requestedAgents.length ? { requestedAgents } : {}) },
                 missionId,
                 request,
                 status: "planned",
@@ -883,6 +1086,9 @@ export async function POST(request: Request) {
                   userDisplayName,
                   language: userLanguage,
                   requestedAgent,
+                  requestedAgents,
+                  provider: modelConfig?.edgeProvider ?? modelConfig?.provider,
+                  model: modelConfig?.edgeModel,
                 });
               } catch (edgeError) {
                 let directModel: ReturnType<typeof getLanguageModel> | null = null;
@@ -894,93 +1100,95 @@ export async function POST(request: Request) {
 
                 if (directModel) {
                   console.warn(
-                    "Edge provider failed, falling back to direct server AI model:",
+                    "Edge provider failed, falling back to direct server AI model with failover:",
                     edgeError instanceof Error ? edgeError.message : String(edgeError)
                   );
-                  const result = streamText({
-                    activeTools:
-                      isReasoningModel && !supportsTools
-                        ? []
-                        : [
-                            "getWeather",
-                            "createDocument",
-                            "editDocument",
-                            "updateDocument",
-                            "requestSuggestions",
-                            "searchImages",
-                            "generateImage",
-                            "dispatchSubAgents",
-                            "webSearch",
-                            "executeSandbox",
-                            "generateVideo",
-                            "renderWidget",
-                          ],
-                    instructions: `${systemPrompt({
-                      language: userLanguage,
-                      requestHints,
-                      supportsTools,
-                      userDisplayName,
-                      userTone,
-                      userWay,
-                    })}${requestedAgent ? `\n\nThe user explicitly selected @${requestedAgent} as the primary responder. Prioritize that agent’s specialty and voice in this reply, while remaining truthful about which tools and agents actually executed. Do not claim a separate agent ran unless the orchestration actually invoked it.` : ""}`,
-                    messages: modelMessages,
-                    model: directModel,
-                    onAbort() {
-                      stopWaitingStatus();
-                    },
-                    onChunk({ chunk }) {
-                      if (isModelStreamActivity(chunk)) {
-                        markModelActive();
-                      }
-                    },
-                    onEnd() {
-                      stopWaitingStatus();
-                    },
-                    onError() {
-                      stopWaitingStatus();
-                    },
-                    providerOptions: {
-                      ...(modelConfig?.reasoningEffort && {
-                        openai: { reasoningEffort: modelConfig.reasoningEffort },
-                      }),
-                    },
-                    stopWhen: isStepCount(5),
-                    telemetry: {
-                      functionId: "stream-text",
-                      isEnabled: isProductionEnvironment,
-                    },
-                    tools: {
-                      createDocument: createDocument({
-                        dataStream,
-                        modelId: chatModel,
-                        session: effectiveSession,
-                      }),
-                      dispatchSubAgents: dispatchSubAgents({ dataStream }),
-                      editDocument: editDocument({ dataStream, session: effectiveSession }),
-                      getWeather,
-                      requestSuggestions: requestSuggestions({
-                        dataStream,
-                        modelId: chatModel,
-                        session: effectiveSession,
-                      }),
-                      searchImages: searchImages(),
-                      generateImage: generateImage(),
-                      updateDocument: updateDocument({
-                        dataStream,
-                        modelId: chatModel,
-                        session: effectiveSession,
-                      }),
-                      webSearch: webSearch(),
-                      executeSandbox: executeSandbox(),
-                      generateVideo: generateVideo(),
-                      renderWidget: renderWidget(),
-                    },
-                  });
-
                   dataStream.merge(
-                    toUIMessageStream({
+                    createFailoverUIStream<ChatMessage>({
+                      primaryModelId: chatModel,
                       sendReasoning: isReasoningModel,
-                      stream: result.stream,
+                      runAttempt: (activeModelId) => {
+                        const activeConfig = chatModels.find((m) => m.id === activeModelId);
+                        return streamText({
+                          activeTools:
+                            isReasoningModel && !supportsTools
+                              ? []
+                              : [
+                                  "getWeather",
+                                  "createDocument",
+                                  "editDocument",
+                                  "updateDocument",
+                                  "requestSuggestions",
+                                  "searchImages",
+                                  "generateImage",
+                                  "dispatchSubAgents",
+                                  "webSearch",
+                                  "executeSandbox",
+                                  "generateVideo",
+                                  "renderWidget",
+                                ],
+                          instructions: `${systemPrompt({
+                            language: userLanguage,
+                            requestHints,
+                            supportsTools,
+                            userDisplayName,
+                            userTone,
+                            userWay,
+                          })}\n\n[DSH/IDEALY ENGINEERING STANDARDS]\nHandle errors explicitly with recovery states, maintain 390px+ responsive layouts without overflow, support accessible dark/light themes, keep strings localized, and build complete interactive files via createDocument without placeholders.${selectedAgentsInstruction(requestedAgents, userLanguage)}`,
+                          messages: modelMessages,
+                          model: getLanguageModel(activeModelId),
+                          onAbort() {
+                            stopWaitingStatus();
+                          },
+                          onChunk({ chunk }) {
+                            if (isModelStreamActivity(chunk)) {
+                              markModelActive();
+                            }
+                          },
+                          onEnd() {
+                            stopWaitingStatus();
+                          },
+                          onError() {
+                            stopWaitingStatus();
+                          },
+                          providerOptions: {
+                            ...(activeConfig?.reasoningEffort && {
+                              openai: { reasoningEffort: activeConfig.reasoningEffort },
+                            }),
+                          },
+                          stopWhen: isStepCount(5),
+                          telemetry: {
+                            functionId: "stream-text",
+                            isEnabled: isProductionEnvironment,
+                          },
+                          tools: {
+                            createDocument: createDocument({
+                              dataStream,
+                              modelId: activeModelId,
+                              session: effectiveSession,
+                            }),
+                            dispatchSubAgents: dispatchSubAgents({ dataStream }),
+                            editDocument: editDocument({ dataStream, session: effectiveSession }),
+                            getWeather,
+                            requestSuggestions: requestSuggestions({
+                              dataStream,
+                              modelId: activeModelId,
+                              session: effectiveSession,
+                            }),
+                            searchImages: searchImages(),
+                            generateImage: generateImage(),
+                            updateDocument: updateDocument({
+                              dataStream,
+                              modelId: activeModelId,
+                              session: effectiveSession,
+                            }),
+                            webSearch: webSearch(),
+                            executeSandbox: executeSandbox(),
+                            generateVideo: generateVideo(),
+                            renderWidget: renderWidget(),
+                          },
+                        });
+                      },
                     })
                   );
                 } else {
@@ -1010,90 +1218,92 @@ export async function POST(request: Request) {
             throw error;
           }
         } else {
-          const result = streamText({
-            activeTools:
-              isReasoningModel && !supportsTools
-                ? []
-                : [
-                    "getWeather",
-                    "createDocument",
-                    "editDocument",
-                    "updateDocument",
-                    "requestSuggestions",
-                    "searchImages",
-                    "generateImage",
-                    "dispatchSubAgents",
-                    "webSearch",
-                    "executeSandbox",
-                    "generateVideo",
-                    "renderWidget",
-                  ],
-            instructions: `${systemPrompt({
-              language: userLanguage,
-              requestHints,
-              supportsTools,
-              userDisplayName,
-              userTone,
-              userWay,
-            })}${requestedAgent ? `\n\nThe user explicitly selected @${requestedAgent} as the primary responder. Prioritize that agent’s specialty and voice in this reply, while remaining truthful about which tools and agents actually executed. Do not claim a separate agent ran unless the orchestration actually invoked it.` : ""}`,
-            messages: modelMessages,
-            model: getLanguageModel(chatModel),
-            onAbort() {
-              stopWaitingStatus();
-            },
-            onChunk({ chunk }) {
-              if (isModelStreamActivity(chunk)) {
-                markModelActive();
-              }
-            },
-            onEnd() {
-              stopWaitingStatus();
-            },
-            onError() {
-              stopWaitingStatus();
-            },
-            providerOptions: {
-              ...(modelConfig?.reasoningEffort && {
-                openai: { reasoningEffort: modelConfig.reasoningEffort },
-              }),
-            },
-            stopWhen: isStepCount(5),
-            telemetry: {
-              functionId: "stream-text",
-              isEnabled: isProductionEnvironment,
-            },
-            tools: {
-              createDocument: createDocument({
-                dataStream,
-                modelId: chatModel,
-                session: effectiveSession,
-              }),
-              dispatchSubAgents: dispatchSubAgents({ dataStream }),
-              editDocument: editDocument({ dataStream, session: effectiveSession }),
-              getWeather,
-              requestSuggestions: requestSuggestions({
-                dataStream,
-                modelId: chatModel,
-                session: effectiveSession,
-              }),
-              searchImages: searchImages(),
-              generateImage: generateImage(),
-              updateDocument: updateDocument({
-                dataStream,
-                modelId: chatModel,
-                session: effectiveSession,
-              }),
-              webSearch: webSearch(),
-              executeSandbox: executeSandbox(),
-              generateVideo: generateVideo(),
-              renderWidget: renderWidget(),
-            },
-          });
-
           dataStream.merge(
-            toUIMessageStream({
+            createFailoverUIStream<ChatMessage>({
+              primaryModelId: chatModel,
               sendReasoning: isReasoningModel,
-              stream: result.stream,
+              runAttempt: (activeModelId) => {
+                const activeConfig = chatModels.find((m) => m.id === activeModelId);
+                return streamText({
+                  activeTools:
+                    isReasoningModel && !supportsTools
+                      ? []
+                      : [
+                          "getWeather",
+                          "createDocument",
+                          "editDocument",
+                          "updateDocument",
+                          "requestSuggestions",
+                          "searchImages",
+                          "generateImage",
+                          "dispatchSubAgents",
+                          "webSearch",
+                          "executeSandbox",
+                          "generateVideo",
+                          "renderWidget",
+                        ],
+                  instructions: `${systemPrompt({
+                    language: userLanguage,
+                    requestHints,
+                    supportsTools,
+                    userDisplayName,
+                    userTone,
+                    userWay,
+                  })}\n\n[DSH/IDEALY ENGINEERING STANDARDS]\nHandle errors explicitly with recovery states, maintain 390px+ responsive layouts without overflow, support accessible dark/light themes, keep strings localized, and build complete interactive files via createDocument without placeholders.${selectedAgentsInstruction(requestedAgents, userLanguage)}`,
+                  messages: modelMessages,
+                  model: getLanguageModel(activeModelId),
+                  onAbort() {
+                    stopWaitingStatus();
+                  },
+                  onChunk({ chunk }) {
+                    if (isModelStreamActivity(chunk)) {
+                      markModelActive();
+                    }
+                  },
+                  onEnd() {
+                    stopWaitingStatus();
+                  },
+                  onError() {
+                    stopWaitingStatus();
+                  },
+                  providerOptions: {
+                    ...(activeConfig?.reasoningEffort && {
+                      openai: { reasoningEffort: activeConfig.reasoningEffort },
+                    }),
+                  },
+                  stopWhen: isStepCount(5),
+                  telemetry: {
+                    functionId: "stream-text",
+                    isEnabled: isProductionEnvironment,
+                  },
+                  tools: {
+                    createDocument: createDocument({
+                      dataStream,
+                      modelId: activeModelId,
+                      session: effectiveSession,
+                    }),
+                    dispatchSubAgents: dispatchSubAgents({ dataStream }),
+                    editDocument: editDocument({ dataStream, session: effectiveSession }),
+                    getWeather,
+                    requestSuggestions: requestSuggestions({
+                      dataStream,
+                      modelId: activeModelId,
+                      session: effectiveSession,
+                    }),
+                    searchImages: searchImages(),
+                    generateImage: generateImage(),
+                    updateDocument: updateDocument({
+                      dataStream,
+                      modelId: activeModelId,
+                      session: effectiveSession,
+                    }),
+                    webSearch: webSearch(),
+                    executeSandbox: executeSandbox(),
+                    generateVideo: generateVideo(),
+                    renderWidget: renderWidget(),
+                  },
+                });
+              },
             })
           );
         }
@@ -1152,39 +1362,8 @@ export async function POST(request: Request) {
         }
       },
       onError: (error) => {
-        if (
-          error instanceof Error &&
-          error.message?.includes("Aucun fournisseur IA direct n’est configuré côté Supabase")
-        ) {
-          const locale = (userLanguage ?? "").toLowerCase();
-          if (locale.startsWith("en")) {
-            return "Idealy’s AI provider is not configured on the server. A direct provider key must be configured for Supabase Edge Functions; Vercel AI Gateway billing is not required.";
-          }
-          if (locale.startsWith("es")) {
-            return "El proveedor de IA de Idealy no está configurado en el servidor. Debe configurarse una clave de proveedor directo en las funciones Edge de Supabase; no se necesita facturación de Vercel AI Gateway.";
-          }
-          return "Le moteur IA d’Idealy n’a aucune clé de fournisseur direct configurée côté Supabase. Il faut configurer une clé dans les secrets des Edge Functions ; aucune carte Vercel AI Gateway n’est nécessaire.";
-        }
         const detail = error instanceof Error ? error.message : String(error);
-        if (detail.includes("AI Gateway requires a valid credit card on file to service requests")) {
-          return "Le moteur IA est indisponible pour cette requête. Vérifiez le fournisseur configuré, puis réessayez.";
-        }
-        if (/AI_PROVIDER_NOT_CONFIGURED|Aucun fournisseur IA direct n’est configuré/i.test(detail)) {
-          return "Aucun fournisseur IA utilisable n’est configuré côté serveur. Configurez une clé de fournisseur dans les secrets Supabase.";
-        }
-        if (/CHIEF_INVALID_PLAN|INVALID_MISSION_PLAN|plan de mission invalide/i.test(detail)) {
-          return "Le moteur a renvoyé un plan incomplet. Relancez la demande avec un périmètre plus précis ; aucun build n’a été déclaré terminé.";
-        }
-        if (/BUILDER_WORKSPACE_FAILED|WORKSPACE_BUILD_FAILED|no valid files|invalid workspace frame/i.test(detail)) {
-          return "La génération n’a pas produit de fichiers exploitables. Le workspace n’est pas validé ; réessayez avec une première version plus ciblée.";
-        }
-        if (/AGENT_UPSTREAM_401|AGENT_UPSTREAM_403|API key not configured|BYOK_NOT_CONFIGURED/i.test(detail)) {
-          return "Le fournisseur IA a refusé la requête. Vérifiez les clés et autorisations du fournisseur côté serveur.";
-        }
-        if (/AGENT_UPSTREAM_429|rate.?limit|quota/i.test(detail)) {
-          return "Le fournisseur IA a atteint sa limite de requêtes ou de quota. Attendez un peu ou vérifiez le quota du fournisseur.";
-        }
-        return "La requête IA a échoué avant d’aboutir. Consultez les journaux du serveur pour identifier l’étape exacte, puis réessayez.";
+        return localizeChatStreamError(detail, userLanguage);
       },
       originalMessages: isToolApprovalFlow ? uiMessages : undefined,
     });

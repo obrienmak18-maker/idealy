@@ -1,6 +1,14 @@
 import { useEffect, useState, useRef } from "react";
-import { Mic, MicOff, PhoneOff, Radio, Volume2 } from "lucide-react";
+import { Mic, MicOff, PhoneOff, Radio, Send, Volume2 } from "lucide-react";
 import { LiveAudioClient, type LiveSessionStatus } from "../../services/liveAudioClient";
+import {
+  GEMINI_LIVE_VOICES,
+  getStoredAutoInsertTranscript,
+  getStoredVoicePreference,
+  resolveEffectiveVoice,
+  setStoredVoicePreference,
+  type GeminiLiveVoiceId,
+} from "../../services/liveVoices";
 import { useTranslation } from "../../services/i18n";
 import { useApp } from "../../context/AppContext";
 
@@ -8,6 +16,7 @@ export type LiveVoiceDialogProps = {
   isOpen: boolean;
   onClose: () => void;
   wayName?: string;
+  onSendTranscript?: (text: string) => void;
 };
 
 const wayThemes: Record<string, { badge: string; glow: string; text: string }> = {
@@ -53,6 +62,7 @@ export function LiveVoiceDialog({
   isOpen,
   onClose,
   wayName = "ninja",
+  onSendTranscript,
 }: LiveVoiceDialogProps) {
   const { language } = useApp();
   const { t } = useTranslation();
@@ -64,12 +74,21 @@ export function LiveVoiceDialog({
   const [audioLevel, setAudioLevel] = useState(0);
   const [transcripts, setTranscripts] = useState<Array<{ text: string; isUser: boolean }>>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [selectedVoicePref, setSelectedVoicePref] = useState<GeminiLiveVoiceId>(() =>
+    getStoredVoicePreference()
+  );
+  const [activeVoiceName, setActiveVoiceName] = useState<string>(() =>
+    resolveEffectiveVoice(wayName, getStoredVoicePreference())
+  );
   const clientRef = useRef<LiveAudioClient | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setErrorMessage(null);
       setTranscripts([]);
+      const pref = getStoredVoicePreference();
+      setSelectedVoicePref(pref);
+      setActiveVoiceName(resolveEffectiveVoice(wayName, pref));
       const client = new LiveAudioClient({
         onStatusChange: (s) => setStatus(s),
         onTranscription: (text, isUser) => {
@@ -77,9 +96,10 @@ export function LiveVoiceDialog({
         },
         onError: (err) => setErrorMessage(err),
         onAudioLevel: (lvl) => setAudioLevel(lvl),
+        onVoiceResolved: (voice) => setActiveVoiceName(voice),
       });
       clientRef.current = client;
-      client.connect();
+      void client.connect(pref);
 
       return () => {
         client.disconnect();
@@ -89,7 +109,23 @@ export function LiveVoiceDialog({
       clientRef.current?.disconnect();
       clientRef.current = null;
     }
-  }, [isOpen]);
+  }, [isOpen, selectedVoicePref, wayName]);
+
+  const handleVoiceChange = (nextVoice: GeminiLiveVoiceId) => {
+    setStoredVoicePreference(nextVoice);
+    setSelectedVoicePref(nextVoice);
+    setActiveVoiceName(resolveEffectiveVoice(wayName, nextVoice));
+  };
+
+  const handleSendToChat = () => {
+    if (!transcripts.length || !onSendTranscript) return;
+    const summary = transcripts
+      .map((item) => `${item.isUser ? "User" : "Idealy"}: ${item.text}`)
+      .join("\n");
+    onSendTranscript(summary);
+    clientRef.current?.disconnect();
+    onClose();
+  };
 
   const toggleMute = () => {
     if (clientRef.current) {
@@ -110,17 +146,41 @@ export function LiveVoiceDialog({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-md p-4 animate-in fade-in duration-200">
       <div className="relative w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-[#0d0f17]/95 p-6 shadow-2xl backdrop-blur-xl text-white">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-white/10 pb-3">
-          <div className="flex items-center gap-2">
-            <Radio className="size-4 animate-pulse text-emerald-400" />
-            <h3 className="text-sm font-semibold tracking-tight text-white">
+        <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <Radio className="size-4 shrink-0 animate-pulse text-emerald-400" />
+            <h3 className="truncate text-sm font-semibold tracking-tight text-white">
               {t("voice.title")} — {wayLabel}
             </h3>
           </div>
-          <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium border ${activeTheme.badge}`}>
-            {wayLabel}
-          </span>
+          <label className="sr-only" htmlFor="live-voice-quick-select">
+            {t("voice.selectVoice")}
+          </label>
+          <select
+            id="live-voice-quick-select"
+            value={selectedVoicePref}
+            onChange={(event) =>
+              handleVoiceChange(event.target.value as GeminiLiveVoiceId)
+            }
+            className={`rounded-full px-2.5 py-1 text-[11px] font-medium border bg-[#121624] focus:outline-none focus:ring-2 focus:ring-emerald-400/50 ${activeTheme.badge}`}
+          >
+            <option value="auto">
+              Auto ({resolveEffectiveVoice(wayName, "auto")})
+            </option>
+            {GEMINI_LIVE_VOICES.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.id}
+              </option>
+            ))}
+          </select>
         </div>
+        <p className="mt-2 text-center text-[11px] text-zinc-400">
+          {language === "fr"
+            ? `Voix active : ${activeVoiceName}`
+            : language === "es"
+              ? `Voz activa: ${activeVoiceName}`
+              : `Active voice: ${activeVoiceName}`}
+        </p>
 
         {/* Animated Glowing Audio Orb */}
         <div className="relative my-8 flex flex-col items-center justify-center">
@@ -175,6 +235,18 @@ export function LiveVoiceDialog({
           >
             {isMuted ? <MicOff className="size-5" /> : <Mic className="size-5" />}
           </button>
+
+          {onSendTranscript && transcripts.length > 0 && getStoredAutoInsertTranscript() && (
+            <button
+              type="button"
+              onClick={handleSendToChat}
+              className="inline-flex h-12 items-center gap-2 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-4 text-xs font-medium text-emerald-300 transition-colors hover:bg-emerald-500/25"
+              title={t("voice.insertTranscript")}
+            >
+              <Send className="size-4" />
+              <span>{t("voice.insertTranscript")}</span>
+            </button>
+          )}
 
           <button
             type="button"

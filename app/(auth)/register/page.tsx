@@ -231,10 +231,10 @@ export default function Page() {
   return (
     <>
       <h1 className="text-2xl font-semibold tracking-tight">
-        {t("auth.registerTitle") || "Créez votre espace Idealy"}
+        {t("auth.registerTitle", "Create your Idealy workspace")}
       </h1>
       <p className="text-sm text-muted-foreground">
-        {t("auth.registerSubtitle") || "Donnez une forme concrète à votre prochaine idée."}
+        {t("auth.registerSubtitle", "Turn your next idea into a real product.")}
       </p>
       {feedback ? (
         <div
@@ -263,7 +263,7 @@ export default function Page() {
                 href="/login"
                 prefetch={true}
               >
-                Aller sur la page de connexion &rarr;
+                {t("auth.goToLogin", "Go to sign in →")}
               </Link>
             </div>
           ) : null}
@@ -272,12 +272,12 @@ export default function Page() {
       <TurnstileField action="register" value={turnstileToken} onChange={setTurnstileToken} />
       {pendingConfirmation ? (
         <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-foreground" role="status">
-          <p className="font-semibold">Vérifiez votre adresse e-mail</p>
+          <p className="font-semibold">{t("auth.verifyEmailHeading", "Check your email address")}</p>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            Nous avons envoyé un lien de confirmation à {email}. Ouvrez ce lien avant de vous connecter.
+            {t("auth.verifyEmailSent", "We sent a confirmation link to")} {email}.
           </p>
           <Link className="mt-3 inline-flex text-xs font-semibold underline underline-offset-4" href="/login">
-            J’ai confirmé mon adresse — me connecter
+            {t("auth.emailConfirmedSignIn", "I confirmed my email — sign in")}
           </Link>
         </div>
       ) : (
@@ -293,28 +293,28 @@ export default function Page() {
             type="checkbox"
           />
           <span>
-            {t("auth.termsPrefix", "J’accepte les")} {" "}
+            {t("auth.termsPrefix", "I accept the")}{" "}
             <Link className="text-foreground underline" href="/terms" prefetch={true}>
-              {t("auth.termsLink", "conditions d’utilisation")}
+              {t("auth.termsLink", "terms of service")}
             </Link>{" "}
-            {t("auth.termsConnector", "et la")} {" "}
+            {t("auth.termsConnector", "and")}{" "}
             <Link className="text-foreground underline" href="/privacy" prefetch={true}>
-              {t("auth.privacyLink", "politique de confidentialité")}
+              {t("auth.privacyLink", "privacy policy")}
             </Link>
             .
           </span>
         </label>
         <SubmitButton isSuccessful={isSuccessful}>
-          {t("auth.submitRegister") || "Créer mon compte"}
+          {t("auth.submitRegister", "Create account")}
         </SubmitButton>
         <p className="text-center text-[13px] text-muted-foreground">
-          {t("auth.haveAccount") ? `${t("auth.haveAccount")} ` : "Vous avez déjà un compte ? "}
+          {t("auth.haveAccount", "Already have an account?")}{" "}
           <Link
             className="text-foreground underline-offset-4 hover:underline"
             href="/login"
             prefetch={true}
           >
-            {t("auth.submitLogin") || "Se connecter"}
+            {t("auth.submitLogin", "Sign in")}
           </Link>
         </p>
       </AuthForm>

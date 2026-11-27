@@ -5,6 +5,7 @@ import {
   type ChatToolActivity,
   type ChatToolName,
 } from "./chatTools.ts";
+import { fetchGeminiInteractions } from "./geminiInteractions.ts";
 
 type ChatCompletionMessage = {
   content?: unknown;
@@ -22,6 +23,33 @@ type JsonRecord = Record<string, unknown>;
 
 const MAX_TOOL_ROUNDS = 2;
 const MAX_TOOL_EXECUTIONS = 3;
+
+function requestProvider(input: {
+  apiUrl: string;
+  apiKey: string;
+  provider: string;
+  body: unknown;
+  signal: AbortSignal;
+  headers?: Record<string, string>;
+}) {
+  if (input.provider === "gemini") {
+    return fetchGeminiInteractions({
+      apiKey: input.apiKey,
+      body: input.body,
+      signal: input.signal,
+    });
+  }
+  return fetch(input.apiUrl, {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + input.apiKey,
+      "Content-Type": "application/json",
+      ...input.headers,
+    },
+    body: JSON.stringify(input.body),
+    signal: input.signal,
+  });
+}
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -229,19 +257,11 @@ async function executeSubAgents(input: {
     agent.status = "running";
     publish();
     try {
-      const response = await fetch(input.apiUrl, {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer " + input.apiKey,
-          "Content-Type": "application/json",
-          ...(input.provider === "openrouter"
-            ? {
-                "HTTP-Referer": Deno.env.get("APP_ORIGIN") ?? "https://idealy.app",
-                "X-Title": "Idealy",
-              }
-            : {}),
-        },
-        body: JSON.stringify(requestBody(input.model, input.provider, [
+      const response = await requestProvider({
+        apiUrl: input.apiUrl,
+        apiKey: input.apiKey,
+        provider: input.provider,
+        body: requestBody(input.model, input.provider, [
           {
             role: "system",
             content: `You are ${agent.name}, a specialist sub-agent. Return a concise completed work product. Do not reveal private chain-of-thought. Do not claim browsing, code execution, or tests you did not perform.`,
@@ -255,7 +275,13 @@ async function executeSubAgents(input: {
               "Return concrete findings or a deliverable, state limitations clearly, and keep it under 300 words.",
             ].join("\n\n"),
           },
-        ], 420, false, false)),
+        ], 420, false, false),
+        headers: input.provider === "openrouter"
+            ? {
+                "HTTP-Referer": Deno.env.get("APP_ORIGIN") ?? "https://idealy.app",
+                "X-Title": "Idealy",
+              }
+            : undefined,
         signal: AbortSignal.any([input.signal, AbortSignal.timeout(20_000)]),
       });
       if (!response.ok) throw new Error(`Provider request failed (${response.status}).`);
@@ -304,19 +330,17 @@ async function streamFinalAnswer(input: {
   controller: ReadableStreamDefaultController<Uint8Array>;
   encoder: TextEncoder;
 }) {
-  const response = await fetch(input.apiUrl, {
-    method: "POST",
-    headers: {
-      Authorization: "Bearer " + input.apiKey,
-      "Content-Type": "application/json",
-      ...(input.provider === "openrouter"
+  const response = await requestProvider({
+    apiUrl: input.apiUrl,
+    apiKey: input.apiKey,
+    provider: input.provider,
+    body: requestBody(input.model, input.provider, input.messages, input.maxTokens, true, false),
+    headers: input.provider === "openrouter"
         ? {
             "HTTP-Referer": Deno.env.get("APP_ORIGIN") ?? "https://idealy.app",
             "X-Title": "Idealy",
           }
-        : {}),
-    },
-    body: JSON.stringify(requestBody(input.model, input.provider, input.messages, input.maxTokens, true, false)),
+        : undefined,
     signal: AbortSignal.any([input.signal, AbortSignal.timeout(50_000)]),
   });
 
@@ -427,19 +451,17 @@ export function createToolEnabledChatResponse(input: {
           for (let round = 0; round <= MAX_TOOL_ROUNDS; round += 1) {
             if (controllerAbort.signal.aborted) return;
             const allowTools = roundsWithTools < MAX_TOOL_ROUNDS && totalToolCalls < MAX_TOOL_EXECUTIONS;
-            const response = await fetch(input.apiUrl, {
-              method: "POST",
-              headers: {
-                Authorization: "Bearer " + input.apiKey,
-                "Content-Type": "application/json",
-                ...(input.provider === "openrouter"
+            const response = await requestProvider({
+              apiUrl: input.apiUrl,
+              apiKey: input.apiKey,
+              provider: input.provider,
+              body: requestBody(input.model, input.provider, messages, maxTokens, false, allowTools),
+              headers: input.provider === "openrouter"
                   ? {
                       "HTTP-Referer": Deno.env.get("APP_ORIGIN") ?? "https://idealy.app",
                       "X-Title": "Idealy",
                     }
-                  : {}),
-              },
-              body: JSON.stringify(requestBody(input.model, input.provider, messages, maxTokens, false, allowTools)),
+                  : undefined,
               signal: AbortSignal.any([controllerAbort.signal, AbortSignal.timeout(45_000)]),
             });
 

@@ -32,6 +32,9 @@ export type MissionPlan = {
   intention: string;
   v1Scope: string;
   agents: MissionPlanAgent[];
+  framework?: string;
+  technology?: string | string[];
+  techStack?: string | string[];
   nextStep: string;
   design: DesignSpecification;
   designCritic: import("./design-engine").DesignCriticResult;
@@ -136,7 +139,7 @@ type IdealyOnboardingResponse = {
 };
 
 const MISSION_PLAN_SYSTEM_PROMPT =
-  "You are the Idealy mission planner. Return only valid JSON, with no markdown fences and no extra text. The JSON must contain exactly these useful fields: projectKind (string), intention (string), v1Scope (string), agents (array of 1 to 8 objects with name, responsibility, result strings), and nextStep (string). Keep the first version practical and explain what each specialized agent will deliver. The Design Engine specification appended to this prompt is authoritative for visual strategy; do not silently override explicit user technology choices.";
+  "You are the Idealy mission planner. Return only valid JSON, with no markdown fences and no extra text. The JSON must contain exactly these useful fields: projectKind (string), intention (string), v1Scope (string), agents (array of 1 to 8 objects with name, responsibility, result strings), framework (string), technology (string or array), techStack (string or array), and nextStep (string). Keep the first version practical and explain what each specialized agent will deliver. Choose a real project framework from the user's requirements: honor an explicit choice; otherwise use Vite + React for browser-only UI and Next.js when server routes, API endpoints, or server rendering are needed. Record a short reason for the selected stack in v1Scope or nextStep. The Design Engine specification appended to this prompt is authoritative for visual strategy; do not silently override explicit user technology choices.";
 
 function isIntentCategory(value: unknown): value is IdealyIntentCategory {
   return (
@@ -171,6 +174,16 @@ function parseMissionPlan(
 
   const text = (input: unknown, fallback: string) =>
     typeof input === "string" && input.trim() ? input.trim() : fallback;
+  const technology = (input: unknown): string | string[] | undefined => {
+    if (typeof input === "string" && input.trim()) return input.trim();
+    if (Array.isArray(input)) {
+      const values = input.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+        .map((item) => item.trim())
+        .slice(0, 12);
+      return values.length ? values : undefined;
+    }
+    return undefined;
+  };
 
   if (!agents.length) {
     throw new Error("Le backend Idealy a renvoyé un plan sans agents valides.");
@@ -178,9 +191,12 @@ function parseMissionPlan(
 
   return {
     agents,
+    framework: text(candidate.framework, "") || undefined,
     intention: text(candidate.intention, "Clarifier le résultat attendu"),
     nextStep: text(candidate.nextStep, "Valider le plan avant la construction"),
     projectKind: text(candidate.projectKind, "Application à préciser"),
+    technology: technology(candidate.technology),
+    techStack: technology(candidate.techStack),
     v1Scope: text(candidate.v1Scope, "Premier parcours utilisable"),
   };
 }
@@ -767,6 +783,7 @@ export async function createIdealyMissionPlan({
   request,
   way = "professional",
   requestedAgent,
+  requestedAgents = [],
 }: {
   idempotencyKey: string;
   missionId?: string;
@@ -776,6 +793,7 @@ export async function createIdealyMissionPlan({
   request: Request;
   way?: MissionWay;
   requestedAgent?: string | null;
+  requestedAgents?: string[];
 }): Promise<MissionPlan> {
   const design = buildDesignSpecification(prompt);
   const designCritic = runDesignCritic(design);
@@ -790,7 +808,7 @@ export async function createIdealyMissionPlan({
     planOnly: true,
     prompt,
     stream: false,
-    systemPrompt: `${MISSION_PLAN_SYSTEM_PROMPT}\n\n${designSpecificationToPrompt(design)}${missionPersonaPrompt(way)}${requestedAgent ? `\n\nThe user explicitly selected @${requestedAgent} as the first responder. Frame the plan from this agent’s specialty and voice while keeping every planned responsibility accurate to the squad. Do not claim this agent performed build steps or tools yet.` : ""}`,
+    systemPrompt: `${MISSION_PLAN_SYSTEM_PROMPT}\n\n${designSpecificationToPrompt(design)}${missionPersonaPrompt(way)}${requestedAgents.length > 1 ? `\n\nThe user selected these specialists for this mission: ${requestedAgents.map((name) => `@${name}`).join(", ")}. Include each selected specialist in the returned agents array with a distinct responsibility and concrete result. Keep the plan aligned with the active Idealy squad and do not claim any work has started.` : requestedAgent ? `\n\nThe user explicitly selected @${requestedAgent} as the first responder. Frame the plan from this agent’s specialty and voice while keeping every planned responsibility accurate to the squad. Do not claim this agent performed build steps or tools yet.` : ""}`,
   });
 
   return { ...parseMissionPlan(payload.plan), design, designCritic };

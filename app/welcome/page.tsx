@@ -581,7 +581,7 @@ export default function WelcomePage() {
                   </div>
                   <div className="mt-4 pt-3 border-t border-white/5 flex items-center gap-1.5 text-[11px] text-emerald-400 font-medium">
                     <CheckIcon className="size-3.5" />
-                    <span>Inclus sans carte bancaire</span>
+                    <span>Included without a credit card</span>
                   </div>
                 </motion.div>
               );

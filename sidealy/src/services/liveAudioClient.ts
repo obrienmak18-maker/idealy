@@ -1,4 +1,10 @@
 import { getBearerToken } from "./firebase";
+import {
+  getStoredVoicePreference,
+  getStoredVoiceStyle,
+  resolveEffectiveVoice,
+  type GeminiLiveVoiceId,
+} from "./liveVoices";
 
 export type LiveSessionStatus =
   | "disconnected"
@@ -13,6 +19,7 @@ export type LiveAudioClientCallbacks = {
   onTranscription?: (text: string, isUser: boolean) => void;
   onError?: (error: string) => void;
   onAudioLevel?: (level: number) => void;
+  onVoiceResolved?: (voiceName: string) => void;
 };
 
 export const WAY_VOICE_MAP: Record<string, string> = {
@@ -42,6 +49,7 @@ export class LiveAudioClient {
   private connectionFailed = false;
   private pendingPcm = new Int16Array(PCM_CHUNK_SAMPLES);
   private pendingPcmCount = 0;
+  private nextPlayTime = 0;
 
   constructor(callbacks: LiveAudioClientCallbacks = {}) {
     this.callbacks = callbacks;
@@ -52,7 +60,7 @@ export class LiveAudioClient {
     this.callbacks.onStatusChange?.(status);
   }
 
-  public async connect(): Promise<void> {
+  public async connect(voiceOverride?: GeminiLiveVoiceId): Promise<void> {
     if (this.status !== "disconnected" && this.status !== "error") {
       return;
     }
@@ -91,11 +99,15 @@ export class LiveAudioClient {
       }
       const way = localStorage.getItem("idealy_user_way") || "ninja";
       const lang = localStorage.getItem("idealy_language") || "en";
+      const storedPref = voiceOverride ?? getStoredVoicePreference();
+      const effectiveVoice = resolveEffectiveVoice(way, storedPref);
+      const voiceStyle = getStoredVoiceStyle();
       headers["x-idealy-way"] = way;
       headers["x-idealy-lang"] = lang;
+      headers["x-idealy-voice"] = effectiveVoice;
 
       const response = await fetch(
-        `/api/voice/session?way=${encodeURIComponent(way)}&lang=${encodeURIComponent(lang)}`,
+        `/api/voice/session?way=${encodeURIComponent(way)}&lang=${encodeURIComponent(lang)}&voice=${encodeURIComponent(effectiveVoice)}&style=${encodeURIComponent(voiceStyle)}`,
         {
           cache: "no-store",
           credentials: "same-origin",
@@ -103,25 +115,43 @@ export class LiveAudioClient {
         }
       );
       if (!response.ok) {
+        const isFr = lang.startsWith("fr");
+        const isEs = lang.startsWith("es");
         throw new Error(
           response.status === 401
-            ? "Reconnectez-vous à Idealy pour utiliser le mode vocal Live."
-            : "Impossible de préparer la session vocale Live."
+            ? isFr
+              ? "Reconnectez-vous à Idealy pour utiliser le mode vocal Live."
+              : isEs
+                ? "Inicia sesión en Idealy para usar el modo de voz en vivo."
+                : "Sign in to Idealy to use Live voice mode."
+            : isFr
+              ? "Impossible de préparer la session vocale Live."
+              : isEs
+                ? "No se pudo preparar la sesión de voz en vivo."
+                : "Unable to prepare the Live voice session."
         );
       }
       const config = (await response.json()) as {
         configured?: boolean;
         error?: string;
         model?: string;
+        systemInstruction?: string;
         voiceName?: string;
         wsUrl?: string;
       };
 
       if (!config.configured || !config.wsUrl || !config.model) {
+        const isFr = lang.startsWith("fr");
         throw new Error(
-          config.error || "Gemini Live n’est pas configuré sur le serveur."
+          config.error ||
+            (isFr
+              ? "Gemini Live n’est pas configuré sur le serveur."
+              : "Gemini Live is not configured on the server.")
         );
       }
+
+      const resolvedVoice = config.voiceName || effectiveVoice || getVoiceForWay(way);
+      this.callbacks.onVoiceResolved?.(resolvedVoice);
 
       this.ws = new WebSocket(config.wsUrl);
       this.ws.onopen = () => {
@@ -136,11 +166,18 @@ export class LiveAudioClient {
                 speechConfig: {
                   voiceConfig: {
                     prebuiltVoiceConfig: {
-                      voiceName: config.voiceName || getVoiceForWay(way),
+                      voiceName: resolvedVoice,
                     },
                   },
                 },
               },
+              ...(config.systemInstruction
+                ? {
+                    systemInstruction: {
+                      parts: [{ text: config.systemInstruction }],
+                    },
+                  }
+                : {}),
               inputAudioTranscription: {},
               model: `models/${config.model}`,
               outputAudioTranscription: {},
@@ -398,6 +435,12 @@ export class LiveAudioClient {
         24_000
       );
       audioBuffer.getChannelData(0).set(float32);
+
+      // Sequential playback scheduling to prevent overlapping audio chunks
+      if (!this.nextPlayTime || this.nextPlayTime < this.audioContext.currentTime) {
+        this.nextPlayTime = this.audioContext.currentTime;
+      }
+
       const sourceNode = this.audioContext.createBufferSource();
       sourceNode.buffer = audioBuffer;
       sourceNode.connect(this.audioContext.destination);
@@ -407,7 +450,8 @@ export class LiveAudioClient {
         }
       };
       this.setStatus("speaking");
-      sourceNode.start();
+      sourceNode.start(this.nextPlayTime);
+      this.nextPlayTime += audioBuffer.duration;
     } catch (error) {
       console.warn("[LiveAudioClient] audio playback error:", error);
     }

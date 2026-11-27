@@ -1,6 +1,5 @@
-import { streamText } from "ai";
+import { streamTextDeltaWithFailover } from "@/lib/ai/failover";
 import { codePrompt, updateDocumentPrompt } from "@/lib/ai/prompts";
-import { getLanguageModel } from "@/lib/ai/providers";
 import { createDocumentHandler } from "@/lib/artifacts/server";
 import { generateUUID } from "@/lib/utils";
 
@@ -142,44 +141,38 @@ export const codeDocumentHandler = createDocumentHandler<"code">({
         ? `Project: ${title}\n\nUser Specifications & Detailed Requirements:\n${userPrompt}\n\nGenerate the complete, modern, production-ready, fully styled and interactive code now.`
         : `Project: ${title}\n\nGenerate a complete, modern, production-ready, fully styled and interactive web application or landing page for this project.`;
 
-    const { stream } = streamText({
+    await streamTextDeltaWithFailover({
       instructions: `${codePrompt}\n\nOutput ONLY the clean code. Do NOT wrap in markdown \`\`\` fences. No introductory explanations, no trailing notes.`,
-      model: getLanguageModel(modelId),
-      prompt: generationPrompt,
-    });
-
-    for await (const delta of stream) {
-      if (delta.type === "text-delta") {
-        draftContent += delta.text;
+      onDelta: (textDelta) => {
+        draftContent += textDelta;
         dataStream.write({
           data: stripFences(draftContent),
           transient: true,
           type: "data-codeDelta",
         });
-      }
-    }
+      },
+      primaryModelId: modelId,
+      prompt: generationPrompt,
+    });
 
     return stripFences(draftContent);
   },
   onUpdateDocument: async ({ document, description, dataStream, modelId }) => {
     let draftContent = "";
 
-    const { stream } = streamText({
+    await streamTextDeltaWithFailover({
       instructions: `${updateDocumentPrompt(document.content, "code")}\n\nOutput ONLY the complete updated code. No explanations, no markdown fences, no wrapping.`,
-      model: getLanguageModel(modelId),
-      prompt: description,
-    });
-
-    for await (const delta of stream) {
-      if (delta.type === "text-delta") {
-        draftContent += delta.text;
+      onDelta: (textDelta) => {
+        draftContent += textDelta;
         dataStream.write({
           data: stripFences(draftContent),
           transient: true,
           type: "data-codeDelta",
         });
-      }
-    }
+      },
+      primaryModelId: modelId,
+      prompt: description,
+    });
 
     return stripFences(draftContent);
   },

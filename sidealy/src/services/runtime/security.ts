@@ -166,6 +166,65 @@ export function validateAllowedCommand(cmd: AllowedCommand): {
       };
     }
 
+    case "package-install": {
+      if (!["npm", "pnpm", "yarn"].includes(cmd.manager)) {
+        return {
+          args: [],
+          binary: "",
+          reason: "Gestionnaire de paquets non pris en charge.",
+          valid: false,
+        };
+      }
+      if (cmd.manager === "yarn" && cmd.yarnClassic === false) {
+        return {
+          args: [],
+          binary: "yarn",
+          reason: "Le runtime navigateur prend en charge Yarn Classic (v1). Ce projet déclare une version Yarn plus récente.",
+          valid: false,
+        };
+      }
+      const args =
+        cmd.manager === "npm"
+          ? [cmd.locked ? "ci" : "install", "--ignore-scripts"]
+          : cmd.manager === "pnpm"
+            ? ["install", ...(cmd.locked ? ["--frozen-lockfile"] : []), "--ignore-scripts"]
+            : ["install", ...(cmd.locked ? ["--frozen-lockfile"] : []), "--ignore-scripts"];
+      return { args, binary: cmd.manager, valid: true };
+    }
+
+    case "package-run": {
+      const allowedScripts = ["dev", "build", "start", "preview"] as const;
+      if (
+        !["npm", "pnpm", "yarn"].includes(cmd.manager) ||
+        !allowedScripts.includes(cmd.script)
+      ) {
+        return {
+          args: [],
+          binary: "",
+          reason: "Gestionnaire ou script non autorisé.",
+          valid: false,
+        };
+      }
+      if (cmd.manager === "yarn" && cmd.yarnClassic === false) {
+        return {
+          args: [],
+          binary: "yarn",
+          reason: "Le runtime navigateur prend en charge Yarn Classic (v1). Ce projet déclare une version Yarn plus récente.",
+          valid: false,
+        };
+      }
+      const args = ["run", cmd.script];
+      if (cmd.host) {
+        const hostFlag = cmd.host === "next" ? "--hostname" : "--host";
+        if (cmd.manager === "yarn") {
+          args.push(hostFlag, "0.0.0.0");
+        } else {
+          args.push("--", hostFlag, "0.0.0.0");
+        }
+      }
+      return { args, binary: cmd.manager, valid: true };
+    }
+
     case "tsc-noemit": {
       return {
         args: ["tsc", "--noEmit"],

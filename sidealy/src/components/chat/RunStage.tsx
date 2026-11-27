@@ -176,21 +176,21 @@ export const RunStage: React.FC<RunStageProps> = ({
                 </div>
               )}
 
-              {/* Passation explicite de micro (Section 4 : La parole fait foi) */}
+              {/* Passation explicite de micro : indicateur inline élégant sans ligne séparatrice brute */}
               {turn.handoff && nextAgent && (
-                <div className="mt-3.5 pt-2.5 pb-1 border-t border-[var(--dsw-alias-border-l3)] flex items-start gap-2 text-xs">
+                <div className="mt-2.5 pt-1 flex items-center gap-2 text-xs">
                   <div
-                    className="inline-flex items-center gap-1 font-medium px-2 py-0.5 rounded text-[11.5px] shrink-0"
+                    className="inline-flex items-center gap-1.5 font-medium px-2 py-0.5 rounded-full text-[11px] shrink-0 border border-current/15 shadow-2xs"
                     style={{
                       backgroundColor: `${agent.tint}12`,
                       color: agent.tint,
                     }}
                   >
                     <span>{agent.name}</span>
-                    <ArrowRight className="w-3 h-3" />
+                    <ArrowRight className="w-2.5 h-2.5 opacity-70" />
                     <span style={{ color: nextAgent.tint }}>{nextAgent.name}</span>
                   </div>
-                  <p className="text-[12.5px] italic text-[var(--dsw-alias-label-secondary)] pt-0.5 leading-snug">
+                  <p className="text-[12px] italic text-[var(--dsw-alias-label-secondary)] leading-snug truncate">
                     « {turn.handoff.line} »
                   </p>
                 </div>

@@ -1,18 +1,10 @@
-import { notFound } from "next/navigation";
-import { getConnectorDefinition } from "@/lib/idealy/connectors";
-import { ConnectorDetailView } from "@/components/connectors/connector-detail-view";
+import { redirect } from "next/navigation";
 
-export default async function ConnectorPage({
+export default async function LegacyConnectorPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const { id } = await params;
-  const connector = getConnectorDefinition(id);
-
-  if (!connector) {
-    notFound();
-  }
-
-  return <ConnectorDetailView connector={connector} />;
+  await params;
+  redirect("/studio/connectors");
 }

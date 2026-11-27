@@ -30,6 +30,11 @@ const toolApprovalMessageSchema = z.object({
 
 export const postRequestBodySchema = z.object({
   id: z.uuid(),
+  editTarget: z.object({
+    content: z.string().max(20_000),
+    createdAt: z.number().int().nonnegative(),
+    id: z.string().min(1).max(120),
+  }).optional(),
   message: userMessageSchema.optional(),
   messages: z.array(toolApprovalMessageSchema).max(30).optional(),
   selectedChatModel: z.string().min(1).max(160),

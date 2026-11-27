@@ -64,10 +64,11 @@ export default function Page() {
     { status: "idle" }
   );
 
+  const lang = typeof navigator !== "undefined" && navigator.language?.startsWith("fr") ? "fr" : "en";
   const feedback =
     firebaseError ??
     (state.status in loginMessages
-      ? loginMessages[state.status as keyof typeof loginMessages]
+      ? (t(`auth.error.${state.status}`) || loginMessages[state.status as keyof typeof loginMessages])
       : null);
 
   const getSafeCallbackUrl = () => {
@@ -264,10 +265,10 @@ export default function Page() {
   return (
     <>
       <h1 className="text-2xl font-semibold tracking-tight">
-        {t("auth.loginTitle") || "Heureux de vous revoir"}
+        {t("auth.loginTitle", "Welcome back")}
       </h1>
       <p className="text-sm text-muted-foreground">
-        {t("auth.loginSubtitle") || "Connectez-vous pour reprendre votre mission."}
+        {t("auth.loginSubtitle", "Sign in to continue your mission.")}
       </p>
       {feedback ? (
         <div
@@ -281,7 +282,7 @@ export default function Page() {
           </div>
           {feedback.includes("incorrect") ? (
             <p className="text-xs text-muted-foreground/90 pl-4">
-              Si votre compte a été créé avec Google, vous pouvez cliquer directement sur &laquo;&nbsp;Continuer avec Google&nbsp;&raquo; ci-dessous.
+              {t("auth.googleAccountHint", "If your account was created with Google, you can click \"Continue with Google\" below.")}
             </p>
           ) : null}
         </div>
@@ -296,20 +297,20 @@ export default function Page() {
             onClick={handlePasswordReset}
             type="button"
           >
-            {isResettingPassword ? "Envoi du lien…" : "Mot de passe oublié ?"}
+            {isResettingPassword ? t("auth.sendingReset", "Sending link…") : t("auth.forgotPassword", "Forgot your password?")}
           </button>
         </div>
         <SubmitButton isSuccessful={isSuccessful}>
-          {t("auth.submitLogin") || "Se connecter"}
+          {t("auth.submitLogin", "Sign in")}
         </SubmitButton>
         <p className="text-center text-[13px] text-muted-foreground">
-          {t("auth.noAccount") ? `${t("auth.noAccount")} ` : "Pas encore de compte ? "}
+          {t("auth.noAccount", "Don't have an account?")}{" "}
           <Link
             className="text-foreground underline-offset-4 hover:underline"
             href="/register"
             prefetch={true}
           >
-            {t("auth.submitRegister") || "Créer un compte"}
+            {t("auth.submitRegister", "Create an account")}
           </Link>
         </p>
       </AuthForm>
@@ -320,7 +321,7 @@ export default function Page() {
           onClick={handleResendVerification}
           type="button"
         >
-          {isResendingVerification ? "Envoi en cours…" : "Renvoyer l’e-mail de confirmation"}
+          {isResendingVerification ? t("auth.sendingVerification", "Sending…") : t("auth.resendVerification", "Resend confirmation email")}
         </button>
       ) : null}
       <FirebaseProviderActions

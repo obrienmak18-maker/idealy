@@ -374,9 +374,8 @@ export async function authenticatedFetch(
 
 /** End the local Firebase session and clear non-authoritative UI hints. */
 export async function signOutFirebase(): Promise<void> {
-  const firebaseAuth = auth();
   try {
-    await firebaseAuth.signOut();
+    await auth().signOut();
   } catch (error) {
     console.warn("[Firebase] signOut error:", error);
   }
@@ -403,19 +402,20 @@ export async function signOutFirebase(): Promise<void> {
     }
     document.cookie = "idealy_session=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
     document.cookie = "idealy_user_way=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+    sessionStorage.removeItem(GOOGLE_REDIRECT_PENDING_KEY);
   } catch {
     // Storage cleanup is best effort
   }
 
-  // Clear backend session cookies if any NextAuth session exists
+  // Clear legacy Auth.js/NextAuth cookies so the Next.js proxy cannot mistake
+  // a previous account for the Firebase account that is about to sign in.
   try {
-    await fetch("/api/auth/signout", {
+    await fetch("/api/auth/firebase/signout", {
       method: "POST",
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ callbackUrl: "/welcome" }),
+      cache: "no-store",
     });
   } catch {
-    // Best-effort backend signout
+    // Firebase is already signed out locally; cookie cleanup is best effort.
   }
 }

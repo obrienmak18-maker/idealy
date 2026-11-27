@@ -82,7 +82,30 @@ export interface Artifact {
   id: string;
   language?: string;
   title: string;
-  type: "document" | "code" | "table" | "specification";
+  type:
+    | "document"
+    | "code"
+    | "table"
+    | "specification"
+    | "pdf"
+    | "markdown"
+    | "image"
+    | "video"
+    | "presentation"
+    | "spreadsheet";
+  mimeType?: string;
+  url?: string;
+  metadata?: {
+    author?: string;
+    dimensions?: { height: number; width: number };
+    duration?: number;
+    fileCount?: number;
+    pageCount?: number;
+    size?: number;
+    slideCount?: number;
+    version?: string;
+    [key: string]: unknown;
+  };
 }
 
 export interface MissionPlanAgent {
@@ -93,9 +116,12 @@ export interface MissionPlanAgent {
 
 export interface MissionPlan {
   agents: MissionPlanAgent[];
+  framework?: string;
   intention: string;
   nextStep: string;
   projectKind: string;
+  technology?: string | string[];
+  techStack?: string | string[];
   v1Scope: string;
 }
 
@@ -153,7 +179,8 @@ export interface MissionBuildVerification {
   command?: string;
   durationMs?: number;
   error?: string;
-  status: "passed" | "failed" | "not-configured";
+  runtime?: "node" | "python" | "rust" | "go" | "java" | "static" | "multi" | string;
+  status: "passed" | "failed" | "not-configured" | "unsupported";
   stderr?: string;
   stdout?: string;
 }

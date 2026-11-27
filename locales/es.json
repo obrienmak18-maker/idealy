@@ -284,5 +284,28 @@
     "clearHistory": "Borrar el historial",
     "workspaceOptions": "Opciones del workspace",
     "options": "Opciones"
+  },
+  "auth": {
+    "showPassword": "Mostrar contraseña",
+    "hidePassword": "Ocultar contraseña",
+    "backToIdealy": "Volver a Idealy",
+    "emailLabel": "Correo electrónico",
+    "passwordLabel": "Contraseña",
+    "signIn": "Iniciar sesión",
+    "signUp": "Crear cuenta",
+    "noAccount": "¿No tienes cuenta?",
+    "hasAccount": "¿Ya tienes cuenta?",
+    "forgotPassword": "¿Olvidaste tu contraseña?",
+    "includedFree": "Incluido sin tarjeta de crédito"
+  },
+  "voice": {
+    "title": "Voz y Gemini Live",
+    "selectVoice": "Seleccionar voz",
+    "autoWaySync": "Automático (sincronizado con tu Vía)",
+    "previewVoice": "Vista previa de la voz",
+    "insertTranscript": "Enviar transcripción al chat",
+    "startLive": "Iniciar voz en vivo",
+    "voiceSettings": "Ajustes de voz",
+    "speakingStyle": "Estilo de comunicación"
   }
 }

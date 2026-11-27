@@ -69,4 +69,23 @@ assert.match(
   "artifactsPrompt must document executeSandbox for AI models."
 );
 
-console.log("Idealy E2B sandbox runtime contract passed.");
+// 4. Honest multi-stack build verification
+assert.match(runtimeCode, /kind: "php"/, "E2B build detection must recognize PHP projects.");
+assert.match(runtimeCode, /kind: "ruby"/, "E2B build detection must recognize Ruby projects.");
+assert.match(runtimeCode, /E2B_PHP_TEMPLATE/, "PHP verification must accept a configured PHP template.");
+assert.match(runtimeCode, /E2B_RUBY_TEMPLATE/, "Ruby verification must accept a configured Ruby template.");
+assert.match(runtimeCode, /E2B_PROJECT_TEMPLATE/, "Mixed projects must be able to use a project template.");
+assert.match(runtimeCode, /php --version/, "PHP tooling must be probed before verification.");
+assert.match(runtimeCode, /composer --version/, "Composer tooling must be probed before dependency verification.");
+assert.match(runtimeCode, /composer validate --no-check-publish/, "Composer manifests must be validated.");
+assert.match(runtimeCode, /composer install .*--no-scripts --no-plugins/, "Composer dependencies must install without project hooks/plugins.");
+assert.match(runtimeCode, /php -l/, "PHP sources must receive syntax validation.");
+assert.match(runtimeCode, /php artisan --version/, "Laravel applications must receive an Artisan boot probe.");
+assert.match(runtimeCode, /ruby --version/, "Ruby tooling must be probed before verification.");
+assert.match(runtimeCode, /bundle --version/, "Bundler tooling must be probed before dependency verification.");
+assert.match(runtimeCode, /bundle install --jobs 4 --retry 2/, "Bundler must install missing locked dependencies.");
+assert.match(runtimeCode, /ruby -c/, "Ruby sources must receive syntax validation.");
+assert.match(runtimeCode, /rails runner 'puts Rails\.version'/, "Rails applications must receive an application boot probe.");
+assert.match(runtimeCode, /result\("unsupported"/, "Missing worker tools must never be reported as successful builds.");
+
+console.log("Idealy E2B sandbox and multi-stack runtime contract passed.");

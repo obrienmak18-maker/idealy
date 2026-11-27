@@ -32,6 +32,12 @@ export interface SendMessageOptions {
   conversationId: string;
   conversationTitle?: string;
   deepThink?: boolean;
+  editTarget?: {
+    content: string;
+    createdAt: number;
+    id: string;
+  };
+  messageId?: string;
   mode: IntentionMode;
   signal?: AbortSignal;
   spaceInstructions?: string;
@@ -40,7 +46,7 @@ export interface SendMessageOptions {
 }
 
 const CHAT_ID_MAP_KEY = "idealy_backend_chat_ids_v1";
-const DEFAULT_MODEL_ID = "deepseek/deepseek-v3.2";
+const AUTO_MODEL_ID = "auto";
 
 type UiStreamEvent = {
   type?: string;
@@ -49,6 +55,40 @@ type UiStreamEvent = {
   data?: unknown;
   errorText?: unknown;
 };
+
+export function parseMissionFileActivity(value: unknown): MissionFileActivity | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const event = value as Record<string, unknown>;
+  if (
+    typeof event.missionId !== "string" ||
+    typeof event.eventType !== "string" ||
+    typeof event.sequence !== "number" ||
+    !Number.isFinite(event.sequence)
+  ) return null;
+
+  const file = event.file && typeof event.file === "object" && !Array.isArray(event.file)
+    ? event.file as Record<string, unknown>
+    : null;
+  const payload = event.payload && typeof event.payload === "object" && !Array.isArray(event.payload)
+    ? event.payload as Record<string, unknown>
+    : undefined;
+
+  return {
+    eventType: event.eventType,
+    missionId: event.missionId,
+    sequence: event.sequence,
+    ...(typeof event.path === "string" ? { path: event.path } : {}),
+    ...(file
+      ? {
+          file: {
+            ...(typeof file.path === "string" ? { path: file.path } : {}),
+            ...(typeof file.status === "string" ? { status: file.status } : {}),
+          },
+        }
+      : {}),
+    ...(payload ? { payload } : {}),
+  };
+}
 
 function createUuid(): string {
   if (typeof crypto.randomUUID === "function") {
@@ -111,43 +151,57 @@ export function getLinkedBackendChatIds(): Record<string, string> {
   }
 }
 
-async function getSelectedModel(): Promise<string> {
-  const configured = import.meta.env.VITE_IDEALY_CHAT_MODEL?.trim();
-  if (configured) {
-    return configured;
+export function selectChatModel(
+  payload: unknown,
+  configuredModel?: string,
+): string {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return configuredModel?.trim() || AUTO_MODEL_ID;
   }
 
+  const catalog = payload as {
+    defaultModel?: unknown;
+    models?: unknown;
+  };
+  const modelIds = Array.isArray(catalog.models)
+    ? catalog.models.flatMap((model) => {
+        if (!model || typeof model !== "object" || Array.isArray(model)) {
+          return [];
+        }
+        const id = (model as { id?: unknown }).id;
+        return typeof id === "string" ? [id] : [];
+      })
+    : [];
+  const preferred = configuredModel?.trim();
+  if (preferred && modelIds.includes(preferred)) return preferred;
+  if (
+    typeof catalog.defaultModel === "string" &&
+    modelIds.includes(catalog.defaultModel)
+  ) {
+    return catalog.defaultModel;
+  }
+  return modelIds.find((id) => id.toLowerCase().includes("deepseek"))
+    ?? modelIds[0]
+    ?? preferred
+    ?? AUTO_MODEL_ID;
+}
+
+async function getSelectedModel(): Promise<string> {
+  const configured = import.meta.env.VITE_IDEALY_CHAT_MODEL?.trim();
+
   try {
-    const response = await authenticatedFetch("/api/models");
+    const response = await authenticatedFetch("/api/models", {
+      cache: "no-store",
+      credentials: "same-origin",
+    });
     if (response.ok) {
-      const payload = (await response.json()) as
-        | {
-            models?: Array<{ id?: unknown }>;
-            capabilities?: Record<string, unknown>;
-          }
-        | Record<string, unknown>;
-      const modelIds = Array.isArray(payload.models)
-        ? payload.models
-            .map((model) => model.id)
-            .filter((id): id is string => typeof id === "string")
-        : Object.keys(
-            "capabilities" in payload &&
-              payload.capabilities &&
-              typeof payload.capabilities === "object"
-              ? payload.capabilities
-              : payload
-          );
-      return (
-        modelIds.find((id) => id.toLowerCase().includes("deepseek")) ??
-        modelIds[0] ??
-        DEFAULT_MODEL_ID
-      );
+      return selectChatModel(await response.json(), configured);
     }
   } catch {
     // The chat endpoint will return the actionable connection error.
   }
 
-  return DEFAULT_MODEL_ID;
+  return configured || AUTO_MODEL_ID;
 }
 
 async function responseError(response: Response): Promise<Error> {
@@ -294,8 +348,9 @@ export const AssistantRemoteService = {
           agents: options.agents || [],
           connectors: options.connectors || [],
           id: remoteChatId,
+          ...(options.editTarget ? { editTarget: options.editTarget } : {}),
           message: {
-            id: createUuid(),
+            id: options.messageId || createUuid(),
             parts,
             role: "user",
           },
@@ -438,33 +493,8 @@ export const AssistantRemoteService = {
         event.data &&
         typeof event.data === "object"
       ) {
-        const fileEvent = event.data as MissionFileActivity;
-        if (
-          typeof fileEvent.missionId === "string" &&
-          typeof fileEvent.eventType === "string" &&
-          typeof fileEvent.sequence === "number"
-        ) {
-          callbacks.onMissionFileEvent?.({
-            eventType: fileEvent.eventType,
-            missionId: fileEvent.missionId,
-            sequence: fileEvent.sequence,
-            ...(typeof fileEvent.path === "string"
-              ? { path: fileEvent.path }
-              : {}),
-            ...(fileEvent.file && typeof fileEvent.file === "object"
-              ? {
-                  file: {
-                    ...(typeof fileEvent.file.path === "string"
-                      ? { path: fileEvent.file.path }
-                      : {}),
-                    ...(typeof fileEvent.file.status === "string"
-                      ? { status: fileEvent.file.status }
-                      : {}),
-                  },
-                }
-              : {}),
-          });
-        }
+        const fileEvent = parseMissionFileActivity(event.data);
+        if (fileEvent) callbacks.onMissionFileEvent?.(fileEvent);
       } else if (
         event.type === "data-idealy-subagent" &&
         event.data &&

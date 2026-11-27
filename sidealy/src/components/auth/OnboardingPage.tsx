@@ -252,7 +252,7 @@ const ONBOARDING_I18N = {
 export const OnboardingPage: React.FC = () => {
   const { setActivePage, language } = useApp();
   const currentLang: "fr" | "en" | "es" =
-    language === "en" || language === "es" ? language : "fr";
+    language === "fr" || language === "es" ? language : "en";
   const i18n = ONBOARDING_I18N[currentLang];
 
   const projects = PROJECT_CONFIG.map((p) => ({

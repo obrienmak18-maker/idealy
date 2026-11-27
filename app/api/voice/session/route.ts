@@ -127,6 +127,11 @@ export async function GET(request: Request) {
     request.headers.get("x-idealy-lang") ||
     "en"
   ).toLowerCase();
+  const requestedVoice = (
+    searchParams.get("voice") ||
+    request.headers.get("x-idealy-voice") ||
+    ""
+  ).trim();
 
   // Map Ways to Gemini voices:
   // ninja -> Puck (energetic, agile, crisp)
@@ -139,8 +144,29 @@ export async function GET(request: Request) {
     ninja: "Puck",
     professional: "Charon",
   };
+  const ALLOWED_VOICES = new Set([
+    "Puck",
+    "Kore",
+    "Fenrir",
+    "Charon",
+    "Aoede",
+    "Leda",
+    "Orus",
+    "Zephyr",
+  ]);
 
-  const voiceName = WAY_VOICE_MAP[requestedWay] ?? "Puck";
+  const matchedCustomVoice = Array.from(ALLOWED_VOICES).find(
+    (v) => v.toLowerCase() === requestedVoice.toLowerCase()
+  );
+  const voiceName = matchedCustomVoice ?? WAY_VOICE_MAP[requestedWay] ?? "Puck";
+
+  const langPrompt = requestedLang.startsWith("fr")
+    ? "Réponds naturellement en français, avec des phrases claires et vivantes."
+    : requestedLang.startsWith("es")
+      ? "Responde naturalmente en español, con frases claras y dinámicas."
+      : "Respond naturally in English with clear, concise phrasing.";
+
+  const systemInstruction = `You are Idealy's real-time voice studio companion running in the ${requestedWay} Way. ${langPrompt} Help the user brainstorm architectures, fix UI issues, and steer live product builds without reading raw JSON or long code blocks aloud.`;
 
   const wsUrl = new URL(LIVE_WEBSOCKET_BASE);
   wsUrl.searchParams.set("access_token", ephemeralToken);
@@ -151,6 +177,7 @@ export async function GET(request: Request) {
       language: requestedLang,
       model: LIVE_MODEL,
       sampleRate: 16_000,
+      systemInstruction,
       voiceName,
       way: requestedWay,
       wsUrl: wsUrl.toString(),

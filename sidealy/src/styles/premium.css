@@ -309,3 +309,11 @@
     animation: none;
   }
 }
+
+@media (max-width: 640px) {
+  .idealy-composer-input::placeholder {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

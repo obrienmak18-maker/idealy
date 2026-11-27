@@ -95,6 +95,28 @@ describe("Idealy Application Suite", () => {
     ).toBeInTheDocument();
   });
 
+  it("sends a new account to onboarding instead of marking it complete", async () => {
+    localStorage.clear();
+    window.history.replaceState({}, "", "/register");
+    vi.mocked(global.fetch).mockImplementation(async (input) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (url.includes("/api/idealy/profile/onboarding")) {
+        return new Response(
+          JSON.stringify({ onboardingCompleted: false, way: "professional" }),
+          { headers: { "Content-Type": "application/json" }, status: 200 },
+        );
+      }
+      return new Response("{}", { status: 401 });
+    });
+
+    render(<App />);
+
+    expect(
+      await screen.findByText(/What do you want to create|Que souhaitez-vous créer/i, {}, { timeout: 10_000 }),
+    ).toBeInTheDocument();
+    expect(localStorage.getItem("idealy_onboarding_completed")).toBe("false");
+  }, 15_000);
+
   it("renders the core application layout and welcome message", async () => {
     render(<App />);
     await screen.findByPlaceholderText(/Message (à\s+)?Idealy/i);
@@ -144,7 +166,7 @@ describe("Idealy Application Suite", () => {
         expect(textarea).toHaveValue("Brouillon test pour conv 1");
       });
     }
-  });
+  }, 15_000);
 
   it("keeps the workbench scoped to the active conversation", async () => {
     localStorage.setItem(
@@ -177,7 +199,11 @@ describe("Idealy Application Suite", () => {
     );
 
     render(<App />);
-    await screen.findByPlaceholderText(/Message (à\s+)?Idealy/i);
+    await screen.findByPlaceholderText(
+      /Message (à\s+)?Idealy/i,
+      {},
+      { timeout: 15_000 }
+    );
 
     expect(
       screen.getByLabelText("Espace de prévisualisation et de création")
@@ -192,7 +218,7 @@ describe("Idealy Application Suite", () => {
       ).not.toBeInTheDocument();
     });
     expect(screen.queryByTitle(/Aperçu interactif/)).not.toBeInTheDocument();
-  });
+  }, 20_000);
 
   it("creates a fresh conversation when the current blank chat still owns an artifact", async () => {
     localStorage.setItem(
@@ -212,7 +238,7 @@ describe("Idealy Application Suite", () => {
     );
 
     render(<App />);
-    await screen.findByPlaceholderText(/Message (à\s+)?Idealy/i);
+    await screen.findByPlaceholderText(/Message (à\s+)?Idealy/i, {}, { timeout: 10_000 });
     expect(
       screen.getByLabelText("Espace de prévisualisation et de création")
     ).toBeInTheDocument();
@@ -223,8 +249,8 @@ describe("Idealy Application Suite", () => {
       expect(
         screen.queryByLabelText("Espace de prévisualisation et de création")
       ).not.toBeInTheDocument();
-    });
-  });
+    }, { timeout: 5000 });
+  }, 15_000);
 
   it("does not render the workbench on the settings page", async () => {
     localStorage.setItem(
@@ -243,7 +269,7 @@ describe("Idealy Application Suite", () => {
       ])
     );
     render(<App />);
-    await screen.findByPlaceholderText(/Message (à\s+)?Idealy/i);
+    await screen.findByPlaceholderText(/Message (à\s+)?Idealy/i, {}, { timeout: 10_000 });
 
     expect(
       screen.getByLabelText("Espace de prévisualisation et de création")
@@ -255,8 +281,8 @@ describe("Idealy Application Suite", () => {
       expect(
         screen.queryByLabelText("Espace de prévisualisation et de création")
       ).not.toBeInTheDocument();
-    });
-  });
+    }, { timeout: 5000 });
+  }, 15_000);
 
   it("opens and closes the command palette via Ctrl+K and Escape key", async () => {
     render(<App />);

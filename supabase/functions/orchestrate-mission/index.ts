@@ -2,6 +2,23 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { authenticate } from "./auth.ts";
 import { corsResponse, optionsResponse } from "./cors.ts";
 import { extractJsonObject } from "../_shared/tolerantParsing.ts";
+import {
+  buildRuntimeSkillUsage,
+  formatRuntimeSkillInstructions,
+  inferRuntimeSkillCategories,
+  loadRuntimeSkillInstructions,
+  selectRuntimeSkills,
+  type RuntimeAgentRole,
+  type RuntimeSkillLoad,
+} from "../_shared/runtimeSkillRegistry.ts";
+import {
+  createNextScaffold,
+  createIdealyProjectContext,
+  createReactViteScaffold,
+  decideProjectScaffold,
+  scaffoldBuilderInstructions,
+} from "../_shared/projectScaffold.ts";
+import type { MissionArchitecture } from "../_shared/missionPlan.ts";
 
 type SquadRequest = {
   idempotencyKey?: unknown;
@@ -10,9 +27,13 @@ type SquadRequest = {
 
 type MissionPlan = {
   agents?: unknown[];
+  architecture?: MissionArchitecture;
+  framework?: unknown;
   intention?: string;
   nextStep?: string;
   projectKind?: string;
+  technology?: unknown;
+  techStack?: unknown;
   v1Scope?: string;
 };
 
@@ -158,12 +179,29 @@ function parseReviewerDecision(value: unknown): {
   }
 }
 
-function validateWorkspaceStructure(files: Array<{ checksum: string | null; content: string | null; path: string; status: string }>) {
-  const expectedPaths = ["package.json", "index.html"];
+function validateWorkspaceStructure(
+  files: Array<{ checksum: string | null; content: string | null; path: string; status: string }>,
+  reactViteScaffoldRequired = true,
+) {
+  const expectedPaths = reactViteScaffoldRequired ? [
+    "package.json",
+    "index.html",
+    "vite.config.ts",
+    "tsconfig.json",
+    "src/main.tsx",
+    "src/App.tsx",
+    "src/App.css",
+    ".idealy/project.json",
+    ".idealy/rules.md",
+    ".idealy/architecture.md",
+    ".idealy/decisions.md",
+    ".idealy/design-system.md",
+    ".idealy/progress.md",
+  ] : [];
   const savedPaths = new Set(files.map((file) => file.path));
   const missing = expectedPaths.filter((path) => !savedPaths.has(path));
   const invalid = files
-    .filter((file) => !file.checksum || file.status !== "saved" || file.path.startsWith("/") || file.path.includes(".."))
+    .filter((file) => !file.checksum || file.status !== "saved" || !file.content?.trim() || file.path.startsWith("/") || file.path.includes(".."))
     .map((file) => file.path);
 
   const errors: ReviewerDiagnostic[] = [];
@@ -413,7 +451,13 @@ Deno.serve(async (request) => {
     agent: AgentDefinition,
     iteration: number,
     prompt: string,
-    options?: { workspaceStream?: boolean; planOnly?: boolean },
+    options?: {
+      workspaceStream?: boolean;
+      planOnly?: boolean;
+      runtimeRole?: RuntimeAgentRole;
+      runtimeSkills?: RuntimeSkillLoad[];
+      skillStage?: "planning" | "implementation" | "review";
+    },
   ) => {
     activeAgent = agent;
     const idempotencyKey =
@@ -426,6 +470,13 @@ Deno.serve(async (request) => {
       status: "running",
     });
 
+    const skillUsage = options?.runtimeRole
+      ? buildRuntimeSkillUsage(options.runtimeRole, options.skillStage ?? "implementation", options.runtimeSkills ?? [])
+      : [];
+    const skillInstructions = options?.runtimeRole
+      ? formatRuntimeSkillInstructions(options.runtimeRole, options.runtimeSkills ?? [])
+      : "";
+
     await appendEvent(admin, "agent_started", missionId, `${idempotencyKey}:started`, {
       agent: agent.key,
       agentName: agent.name,
@@ -433,6 +484,7 @@ Deno.serve(async (request) => {
       iteration,
       maxIterations: MAX_REVIEW_ITERATIONS,
       runKey,
+      skillUsage,
     });
 
     const result = await invokeProcess({
@@ -447,7 +499,7 @@ Deno.serve(async (request) => {
         maxTokens: options?.workspaceStream ? 1_000_000 : 8_000,
         mode: "auto",
         planOnly: options?.planOnly === true,
-        prompt,
+        prompt: skillInstructions ? `${prompt}\n\n${skillInstructions}` : prompt,
         stream: options?.workspaceStream === true,
         workspaceStream: options?.workspaceStream === true,
         squadRun: true,
@@ -482,7 +534,13 @@ Deno.serve(async (request) => {
     agent: AgentDefinition,
     iteration: number,
     prompt: string,
-    options?: { workspaceStream?: boolean; planOnly?: boolean },
+    options?: {
+      workspaceStream?: boolean;
+      planOnly?: boolean;
+      runtimeRole?: RuntimeAgentRole;
+      runtimeSkills?: RuntimeSkillLoad[];
+      skillStage?: "planning" | "implementation" | "review";
+    },
   ): Promise<Record<string, unknown> | null> => {
     try {
       return await runAgent(agent, iteration, prompt, options);
@@ -534,13 +592,131 @@ Deno.serve(async (request) => {
       const chiefResult = await runAgent(
         chief,
         1,
-        `Agis comme ${chief.name}, chef de mission de la Way active. Tu es le coordinateur réel de cette mission Idealy. Cadre l’objectif, les hypothèses, les dépendances et les critères de réussite. Prépare un plan exploitable par les quatre autres agents : ${builder.name} (construction), ${designer.name} (UI/UX), ${specialist.name} (architecture/risques) et ${reviewer.name} (QA/finalisation). Le plan doit rester strictement dans le périmètre de la mission et ne doit déclencher aucun connecteur, aucune publication ni aucune action sur un compte tiers. ${missionVoice} Contexte mission : ${missionContext}`,
+        `Agis comme ${chief.name}, chef de mission de la Way active. Tu es le coordinateur réel de cette mission Idealy. Cadre l’objectif, les hypothèses, les dépendances et les critères de réussite. Prépare un plan exploitable par les quatre autres agents : ${builder.name} (construction), ${designer.name} (UI/UX), ${specialist.name} (architecture/risques) et ${reviewer.name} (QA/finalisation). Réponds avec un seul objet JSON comprenant projectKind, intention, v1Scope, architecture, agents et nextStep. Dans architecture, indique séparément frontend, backend, database, packageManager, supportingLanguages (tableau) et runtimeNeeds (tableau), puis explique le choix dans rationale. Respecte les stacks explicitement demandées. Si rien n’est imposé, choisis une combinaison simple adaptée au produit. Frontend et backend peuvent utiliser des technologies différentes. Choisis parmi React/Vite, Next.js, Nuxt/Vue, Svelte/SvelteKit, Astro, Remix/React Router, TanStack Start ou HTML/CSS/JS pour le web ; Python (Django/FastAPI/Flask), PHP/Laravel, Ruby on Rails, Node.js, Rust ou d’autres technologies adaptées côté serveur. Choisis npm, pnpm ou Yarn Classic pour les projets Node, sauf si le plan demande un gestionnaire compatible différent. Un script Python ou un composant Rust peut compléter une application sans remplacer son framework principal. Ne choisis qu’une technologie supplémentaire si elle apporte un bénéfice concret. Le plan doit rester strictement dans le périmètre de la mission et ne doit déclencher aucun connecteur, aucune publication ni aucune action sur un compte tiers. ${missionVoice} Contexte mission : ${missionContext}`,
         { planOnly: true },
       );
       const generatedPlan = chiefResult.plan as MissionPlan | undefined;
       if (!isMissionPlan(generatedPlan)) throw new Error("CHIEF_INVALID_PLAN");
       plan = generatedPlan;
     }
+
+    // Seed a canonical framework architecture only when it matches the approved plan.
+    // Unsupported targets keep their explicitly selected stack unchanged.
+    const { data: currentFiles, error: currentFilesError } = await admin
+      .from("mission_files")
+      .select("path")
+      .eq("mission_id", missionId)
+      .order("path")
+      .limit(500);
+    if (currentFilesError) throw new Error(`SCAFFOLD_FILE_READ_FAILED:${currentFilesError.message}`);
+
+    const scaffoldContext = { plan, title: mission.title ?? plan.projectKind ?? "New application" };
+    const scaffoldDecision = decideProjectScaffold(scaffoldContext);
+    const existingPaths = new Set((currentFiles ?? []).map((file) => file.path));
+    const frameworkFiles = scaffoldDecision.applicable
+      ? scaffoldDecision.framework === "nextjs-react-typescript"
+        ? createNextScaffold(scaffoldContext)
+        : createReactViteScaffold(scaffoldContext)
+      : [];
+    const scaffoldByPath = new Map(createIdealyProjectContext(scaffoldContext).map((file) => [file.path, file]));
+    for (const file of frameworkFiles) scaffoldByPath.set(file.path, file);
+    const scaffoldFiles = [...scaffoldByPath.values()];
+    const addedScaffoldPaths: string[] = [];
+    for (const file of scaffoldFiles) {
+      if (existingPaths.has(file.path)) continue;
+      const checksum = await sha256(file.content);
+      const { error } = await admin.from("mission_files").insert({
+        checksum,
+        content: file.content,
+        language: file.language,
+        mission_id: missionId,
+        path: file.path,
+        source: "system",
+        status: "saved",
+        version: 1,
+      });
+      if (error) {
+        if (error.code === "23505") continue;
+        throw new Error(`SCAFFOLD_FILE_WRITE_FAILED:${error.message}`);
+      }
+      addedScaffoldPaths.push(file.path);
+      const { error: eventError } = await admin.rpc("append_mission_file_event", {
+        p_event_type: "file_saved",
+        p_file_version: 1,
+        p_idempotency_key: `${runKey}:scaffold:${file.path}:v1`,
+        p_mission_id: missionId,
+        p_path: file.path,
+        p_payload: { checksum, source: "system", scaffold: true },
+      });
+      if (eventError) throw new Error(`SCAFFOLD_EVENT_WRITE_FAILED:${eventError.message}`);
+    }
+    const scaffoldInstructions = scaffoldBuilderInstructions(
+      scaffoldFiles.map((file) => file.path),
+      scaffoldDecision.applicable ? scaffoldDecision.framework : null,
+    );
+    await appendEvent(
+      admin,
+      "build_log",
+      missionId,
+      `${runKey}:scaffold:${scaffoldDecision.applicable ? "prepared" : "skipped"}`,
+      {
+        addedPaths: addedScaffoldPaths,
+        framework: scaffoldDecision.applicable ? scaffoldDecision.framework : null,
+        reason: scaffoldDecision.reason,
+        source: scaffoldDecision.applicable ? "system-scaffold" : "system-project-context",
+      },
+    );
+
+    // Discover skills only after the approved plan has identified the project's
+    // shape. This is the existing mission lifecycle: skills add scoped prompt
+    // guidance to its current agents; they never create a second agent loop.
+    const skillBrief = [
+      mission.title,
+      mission.brief,
+      missionContext,
+      plan.intention,
+      plan.projectKind,
+      plan.v1Scope,
+      plan.framework,
+      plan.technology,
+      plan.techStack,
+      plan.architecture,
+    ].filter((value) => value !== null && value !== undefined)
+      .map((value) => typeof value === "string" ? value : JSON.stringify(value))
+      .join("\n");
+    const skillFramework = [plan.framework, plan.technology, plan.techStack, plan.architecture]
+      .filter((value) => value !== null && value !== undefined)
+      .map((value) => typeof value === "string" ? value : JSON.stringify(value))
+      .join(" ");
+    const skillCategories = inferRuntimeSkillCategories(skillBrief);
+    const agentSkillSelections = new Map<RuntimeAgentRole, RuntimeSkillLoad[]>();
+    const loadedSkills = new Map<string, RuntimeSkillLoad>();
+    const roleAssignments: RuntimeAgentRole[] = ["architect", "designer", "specialist", "builder", "reviewer"];
+    for (const role of roleAssignments) {
+      const selected = selectRuntimeSkills({
+        request: skillBrief,
+        categories: skillCategories,
+        framework: skillFramework,
+        role,
+        maxSkills: 3,
+      });
+      const roleSkills: RuntimeSkillLoad[] = [];
+      for (const manifest of selected) {
+        try {
+          let loaded = loadedSkills.get(manifest.id);
+          if (!loaded) {
+            loaded = loadRuntimeSkillInstructions(manifest.id);
+            loadedSkills.set(manifest.id, loaded);
+          }
+          roleSkills.push(loaded);
+        } catch (error) {
+          console.error("RUNTIME_SKILL_LOAD_FAILED", manifest.id, error instanceof Error ? error.message : "unknown");
+        }
+      }
+      agentSkillSelections.set(role, roleSkills);
+    }
+
+    const skillsFor = (role: RuntimeAgentRole) => agentSkillSelections.get(role) ?? [];
 
     let iteration = 1;
     let currentValidation: ReturnType<typeof validateWorkspaceStructure> | null = null;
@@ -558,13 +734,23 @@ Deno.serve(async (request) => {
         designer,
         1,
         `Agis comme ${designer.name}, spécialiste ${designer.role}. Tu es le responsable UI/UX de préparation de mission. À partir du plan du chef, définis les contraintes d'expérience, de structure d'écran, de cohérence visuelle et d'accessibilité que le builder doit respecter. Ne modifie aucun fichier et n'appelle aucun connecteur. Signale uniquement des exigences vérifiables et produis un rapport structuré. ${missionVoice} Plan : ${JSON.stringify(plan).slice(0, 10_000)}. Contexte : ${missionContext}`,
-        { planOnly: false },
+        {
+          planOnly: false,
+          runtimeRole: "designer",
+          runtimeSkills: skillsFor("designer"),
+          skillStage: "planning",
+        },
       ),
       runOptionalAgent(
         specialist,
         1,
         `Agis comme ${specialist.name}, spécialiste ${specialist.role}. Tu es le responsable architecture et risques de préparation de mission. À partir du plan du chef, définis les contraintes d'architecture, de sécurité, de dépendances, de performance et de régression que le builder doit respecter. Ne modifie aucun fichier et n'appelle aucun connecteur. Signale uniquement des exigences vérifiables et produis un rapport structuré. ${missionVoice} Plan : ${JSON.stringify(plan).slice(0, 10_000)}. Contexte : ${missionContext}`,
-        { planOnly: false },
+        {
+          planOnly: false,
+          runtimeRole: "specialist",
+          runtimeSkills: skillsFor("specialist"),
+          skillStage: "planning",
+        },
       ),
     ]);
 
@@ -578,8 +764,13 @@ Deno.serve(async (request) => {
       await runAgent(
         builder,
         iteration,
-        `Agis comme ${builder.name}, builder réel de la Way active. Construis uniquement le livrable borné et rends les fichiers vérifiables. CONTINUITÉ ET INTÉGRITÉ DU PROJET : Ne jamais supprimer ni réinitialiser de fichiers existants créés par d'autres agents. Construis de manière incrémentale et préserve l'architecture. ${iteration > 1 ? `Applique la correction ciblée (itération ${iteration}/${MAX_REVIEW_ITERATIONS}).` : "Construis la première version."} Ne publie rien, n’appelle aucun connecteur et ne crée aucun secret. ${missionVoice} Plan du chef : ${JSON.stringify(plan).slice(0, 12_000)}. Préparation UI/UX de ${designer.name} : ${JSON.stringify(designerReport).slice(0, 8_000)}. Préparation technique de ${specialist.name} : ${JSON.stringify(specialistReport).slice(0, 8_000)}. Contexte : ${missionContext}${diagnosticGuidance}`,
-        { workspaceStream: true },
+        `Agis comme ${builder.name}, builder réel de la Way active. Construis uniquement le livrable borné et rends les fichiers vérifiables. CONTINUITÉ ET INTÉGRITÉ DU PROJET : Ne jamais supprimer ni réinitialiser de fichiers existants créés par d'autres agents. Construis de manière incrémentale et préserve l'architecture. ${iteration > 1 ? `Applique la correction ciblée (itération ${iteration}/${MAX_REVIEW_ITERATIONS}).` : "Construis la première version."} Ne publie rien, n’appelle aucun connecteur et ne crée aucun secret. ${scaffoldInstructions} ${missionVoice} Plan du chef : ${JSON.stringify(plan).slice(0, 12_000)}. Préparation UI/UX de ${designer.name} : ${JSON.stringify(designerReport).slice(0, 8_000)}. Préparation technique de ${specialist.name} : ${JSON.stringify(specialistReport).slice(0, 8_000)}. Contexte : ${missionContext}${diagnosticGuidance}`,
+        {
+          workspaceStream: true,
+          runtimeRole: "builder",
+          runtimeSkills: skillsFor("builder"),
+          skillStage: "implementation",
+        },
       );
 
       const { data: files, error: filesError } = await admin
@@ -592,7 +783,10 @@ Deno.serve(async (request) => {
 
       if (filesError) throw new Error(`DESIGN_REVIEW_FILE_READ_FAILED:${filesError.message}`);
 
-      currentValidation = validateWorkspaceStructure(files ?? []);
+      currentValidation = validateWorkspaceStructure(
+        files ?? [],
+        scaffoldDecision.applicable,
+      );
       const enrichedValidation = {
         ...currentValidation,
         iteration,
@@ -619,6 +813,11 @@ Deno.serve(async (request) => {
         reviewer,
         iteration,
         `Agis comme ${reviewer.name}, agent de ${reviewer.role}. Tu es la dernière vérification réelle. Ne modifie aucun fichier. Contrôle les faits, les risques, la conformité au plan, le préflight structurel et les rapports de préparation des autres agents. ${missionVoice} Réponds UNIQUEMENT avec un JSON valide de la forme {"reviewStatus":"PASS"|"FAIL","diagnostics":[{"evidence":"...","expectedBehavior":"...","file":"...","location":"...","problem":"...","severity":"critical|warning|info","suggestedCorrection":"..."}]}. Utilise PASS uniquement si tu as des preuves suffisantes et aucun blocage critique. Plan : ${JSON.stringify(plan).slice(0, 8_000)}. Préparation UI/UX : ${JSON.stringify(designerReport).slice(0, 8_000)}. Préparation technique : ${JSON.stringify(specialistReport).slice(0, 8_000)}. Préflight : ${JSON.stringify(enrichedValidation)}. Fichiers : ${JSON.stringify(files ?? []).slice(0, 10_000)}`,
+        {
+          runtimeRole: "reviewer",
+          runtimeSkills: skillsFor("reviewer"),
+          skillStage: "review",
+        },
       );
 
       reviewerDecision = parseReviewerDecision(lastReviewerReport);

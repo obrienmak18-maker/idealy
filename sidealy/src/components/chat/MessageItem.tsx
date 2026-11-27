@@ -15,15 +15,18 @@ import {
 import type React from "react";
 import { useMemo, useState } from "react";
 import { useApp } from "../../context/AppContext";
+import { useTranslation } from "../../services/i18n";
 import { buildRunForMessage } from "../../services/agentRegistry";
 import type { Message, Run } from "../../types";
 import { ArtifactCard } from "./ArtifactCard";
+import { ProjectSummaryCard } from "./ProjectSummaryCard";
 import { CodeBlock } from "./CodeBlock";
 import { MissionPlanCard } from "./MissionPlanCard";
 import { RunStage } from "./RunStage";
 
 export const MessageItem: React.FC<{ message: Message }> = ({ message }) => {
-  const { artifacts, sendMessage, userWay, language } = useApp();
+  const { activeMessages, artifacts, openConfirmModal, sendMessage, userWay, language } = useApp();
+  const { t } = useTranslation();
   const localeTag =
     language === "en" ? "en-US" : language === "es" ? "es-ES" : "fr-FR";
   const [copied, setCopied] = useState(false);
@@ -31,7 +34,7 @@ export const MessageItem: React.FC<{ message: Message }> = ({ message }) => {
   const [speaking, setSpeaking] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editContent, setEditContent] = useState(message.content);
-  const [variants, setVariants] = useState<
+  const [variants] = useState<
     { content: string; createdAt: number }[]
   >(
     () =>
@@ -54,15 +57,28 @@ export const MessageItem: React.FC<{ message: Message }> = ({ message }) => {
     if (!editContent.trim()) {
       return;
     }
-    const newVariants = [
-      ...variants,
-      { content: editContent.trim(), createdAt: Date.now() },
-    ];
-    setVariants(newVariants);
-    setVariantIndex(newVariants.length - 1);
-    message.content = editContent.trim();
-    setIsEditing(false);
-    sendMessage(editContent.trim());
+    const messageIndex = activeMessages.findIndex((item) => item.id === message.id);
+    const hasFollowingMessages =
+      messageIndex >= 0 && messageIndex < activeMessages.length - 1;
+    const submitEdit = () => {
+      setIsEditing(false);
+      void sendMessage(editContent.trim(), message.attachments, {
+        replaceMessageId: message.id,
+      });
+    };
+
+    if (hasFollowingMessages) {
+      openConfirmModal({
+        confirmLabel: t("chat.replaceAndSend"),
+        isDestructive: true,
+        message: t("chat.confirmEditMessage"),
+        onConfirm: submitEdit,
+        title: t("chat.confirmEditTitle"),
+      });
+      return;
+    }
+
+    submitEdit();
   };
 
   const handleNavigateVariant = (nextIndex: number) => {
@@ -115,8 +131,17 @@ export const MessageItem: React.FC<{ message: Message }> = ({ message }) => {
     }
   };
 
-  const messageArtifacts = artifacts.filter((a) =>
-    message.artifactIds?.includes(a.id)
+  const messageArtifacts = useMemo(
+    () => artifacts.filter((a) => message.artifactIds?.includes(a.id)),
+    [artifacts, message.artifactIds]
+  );
+  const codeArtifacts = useMemo(
+    () => messageArtifacts.filter((a) => a.type === "code"),
+    [messageArtifacts]
+  );
+  const nonCodeArtifacts = useMemo(
+    () => messageArtifacts.filter((a) => a.type !== "code"),
+    [messageArtifacts]
   );
 
   // Parse inline elements (bold, code)
@@ -337,14 +362,14 @@ export const MessageItem: React.FC<{ message: Message }> = ({ message }) => {
                   onClick={() => setIsEditing(false)}
                   type="button"
                 >
-                  Annuler
+                  {t("chat.cancelEdit")}
                 </button>
                 <button
                   className="px-3.5 py-1.5 text-xs rounded-lg bg-gradient-to-r from-[var(--idealy-teal-petrol)] to-[var(--idealy-indigo)] text-white font-medium hover:opacity-90 shadow-sm transition-opacity"
                   onClick={handleSaveAndSend}
                   type="button"
                 >
-                  Enregistrer et envoyer
+                  {t("chat.replaceAndSend")}
                 </button>
               </div>
             </div>
@@ -365,20 +390,20 @@ export const MessageItem: React.FC<{ message: Message }> = ({ message }) => {
                 className="opacity-0 group-hover/user:opacity-100 focus-within:opacity-100 transition-opacity absolute -bottom-7 right-0 flex items-center gap-1 bg-[var(--dsw-alias-bg-base)]/95 backdrop-blur-md px-1.5 py-0.5 rounded-lg border border-[var(--dsw-alias-border-l2)] shadow-xs z-10"
               >
                 <button
-                  aria-label="Modifier le prompt"
+                  aria-label={t("chat.editPrompt")}
                   className="focus-ring grid h-6 w-6 place-items-center rounded text-[var(--dsw-alias-label-tertiary)] hover:text-[var(--dsw-alias-label-primary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] transition-colors"
                   onClick={handleStartEdit}
-                  title="Modifier le prompt"
+                  title={t("chat.editPrompt")}
                   type="button"
                 >
                   <Pencil className="w-3 h-3" />
                 </button>
 
                 <button
-                  aria-label="Copier le prompt"
+                  aria-label={t("chat.copyPrompt")}
                   className="focus-ring grid h-6 w-6 place-items-center rounded text-[var(--dsw-alias-label-tertiary)] hover:text-[var(--dsw-alias-label-primary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] transition-colors"
                   onClick={handleCopyMessage}
-                  title="Copier le prompt"
+                  title={t("chat.copyPrompt")}
                   type="button"
                 >
                   {copied ? (
@@ -446,18 +471,29 @@ export const MessageItem: React.FC<{ message: Message }> = ({ message }) => {
             </div>
           )}
 
-          {/* Linked Artifact Cards */}
-          {messageArtifacts.length > 0 && (
-            <div className="mt-3 space-y-2">
-              {messageArtifacts.map((art) => (
+          {/* Linked Artifact Deliverables: Single ProjectSummaryCard for code, individual badges for non-code */}
+          {codeArtifacts.length > 0 && (
+            <ProjectSummaryCard
+              buildVerification={message.mission?.buildVerification}
+              codeArtifacts={codeArtifacts}
+              missionTitle={
+                message.mission?.plan?.projectKind ||
+                message.mission?.plan?.intention
+              }
+            />
+          )}
+
+          {nonCodeArtifacts.length > 0 && (
+            <div className="mt-2 space-y-1.5">
+              {nonCodeArtifacts.map((art) => (
                 <ArtifactCard artifact={art} key={art.id} />
               ))}
             </div>
           )}
 
-          {/* Assistant Action Toolbar (Thumbs, Regenerate, Copy, Speech) */}
+          {/* Assistant Action Toolbar (Thumbs, Regenerate, Copy, Speech) - No harsh horizontal line */}
           {!message.isPartial && message.content && (
-            <div className="flex items-center gap-1 sm:gap-2 pt-2 text-xs text-[var(--dsw-alias-label-tertiary)] border-t border-[var(--dsw-alias-border-l3)]/40 mt-4">
+            <div className="flex items-center gap-1 sm:gap-2 pt-1 text-xs text-[var(--dsw-alias-label-tertiary)] mt-2">
               <button
                 aria-label="Copier"
                 className="grid min-h-[34px] min-w-[34px] place-items-center rounded-lg hover:text-[var(--dsw-alias-label-primary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] transition-all duration-150 active:scale-95"

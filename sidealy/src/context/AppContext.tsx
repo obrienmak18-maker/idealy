@@ -95,6 +95,7 @@ interface AppContextValue {
       webSearch?: boolean;
       agents?: string[];
       connectors?: string[];
+      replaceMessageId?: string;
     }
   ) => Promise<void>;
   setActiveConversationId: (id: string) => void;
@@ -124,6 +125,11 @@ interface AppContextValue {
   theme: Theme;
   toggleArchiveConversation: (id: string) => void;
   togglePinConversation: (id: string) => void;
+  updateMissionFile: (
+    conversationId: string,
+    missionId: string,
+    file: MissionWorkspaceFile
+  ) => void;
   updateArtifactContent: (
     conversationId: string,
     path: string,
@@ -161,13 +167,13 @@ const pagePaths: Record<AppPage, string> = {
   agents: "/studio/agents",
   authAction: "/auth/action",
   chat: "/studio",
-  connectors: "/connectors",
+  connectors: "/studio/connectors",
   docs: "/docs",
   eula: "/eula",
   library: "/studio/library",
   login: "/login",
   onboarding: "/onboarding",
-  plugins: "/connectors",
+  plugins: "/studio/connectors",
   pricing: "/pricing",
   privacy: "/privacy",
   register: "/register",
@@ -182,6 +188,14 @@ function pageFromPath(pathname: string): AppPage {
   if (path === "/register") {
     return "register";
   }
+  const routeAliases: Partial<Record<string, AppPage>> = {
+    "/agents": "agents",
+    "/auth/action": "authAction",
+    "/library": "library",
+    "/settings": "settings",
+  };
+  const alias = routeAliases[path];
+  if (alias) return alias;
   const match = (Object.entries(pagePaths) as [AppPage, string][]).find(
     ([, route]) => route === path
   );
@@ -427,6 +441,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     setLanguageState(nextLang);
   }, []);
 
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
   // Synchronize authenticated user profile preferences (way and preferredLanguage) from authoritative backend
   useEffect(() => {
     let cancelled = false;
@@ -451,15 +469,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
             profile.preferredLanguage === "en" ||
             profile.preferredLanguage === "es")
         ) {
-          setLanguageState(profile.preferredLanguage);
-          try {
-            window.localStorage.setItem(
-              "idealy_language",
-              profile.preferredLanguage
-            );
-            document.cookie = `NEXT_LOCALE=${profile.preferredLanguage}; path=/; max-age=31536000; SameSite=Lax`;
-            document.cookie = `idealy_lang=${profile.preferredLanguage}; path=/; max-age=31536000; SameSite=Lax`;
-          } catch {}
+          const savedLanguage = window.localStorage.getItem("idealy_language");
+          const hasLocalLanguage =
+            savedLanguage === "fr" || savedLanguage === "en" || savedLanguage === "es";
+          if (!hasLocalLanguage) {
+            setLanguageState(profile.preferredLanguage);
+            try {
+              window.localStorage.setItem(
+                "idealy_language",
+                profile.preferredLanguage
+              );
+              document.cookie = `NEXT_LOCALE=${profile.preferredLanguage}; path=/; max-age=31536000; SameSite=Lax`;
+              document.cookie = `idealy_lang=${profile.preferredLanguage}; path=/; max-age=31536000; SameSite=Lax`;
+            } catch {}
+          }
         }
         if (
           profile.way &&
@@ -1034,6 +1057,47 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     []
   );
 
+  const updateMissionFile = useCallback(
+    (
+      conversationId: string,
+      missionId: string,
+      file: MissionWorkspaceFile
+    ) => {
+      const normalizedPath = file.path.replaceAll("\\", "/").replace(/^\/+/, "");
+      setMessages((current) => {
+        let targetIndex = -1;
+        for (let index = current.length - 1; index >= 0; index -= 1) {
+          const message = current[index];
+          if (
+            message.conversationId === conversationId &&
+            message.mission?.id === missionId
+          ) {
+            targetIndex = index;
+            break;
+          }
+        }
+        if (targetIndex < 0) return current;
+
+        const target = current[targetIndex];
+        const missionFiles = target.mission?.files ?? [];
+        const existingIndex = missionFiles.findIndex(
+          (item) => item.path.replaceAll("\\", "/").replace(/^\/+/, "") === normalizedPath
+        );
+        const nextFiles = [...missionFiles];
+        if (existingIndex >= 0) nextFiles[existingIndex] = file;
+        else nextFiles.push(file);
+        const next = current.map((message, index) =>
+          index === targetIndex && message.mission
+            ? { ...message, mission: { ...message.mission, files: nextFiles } }
+            : message
+        );
+        StorageService.saveMessages(next);
+        return next;
+      });
+    },
+    []
+  );
+
   const closeArtifact = () => {
     setActiveArtifactId(null);
   };
@@ -1047,6 +1111,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       webSearch?: boolean;
       agents?: string[];
       connectors?: string[];
+      replaceMessageId?: string;
     }
   ) => {
     if (
@@ -1063,24 +1128,71 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     const currentSpace = activeSpace;
     const useDeepThink = sendOpts?.deepThink ?? deepThink;
     const useWebSearch = sendOpts?.webSearch ?? webSearch;
+    const conversationMessages = messages.filter(
+      (message) => message.conversationId === currentConvId
+    );
+    const replaceIndex = sendOpts?.replaceMessageId
+      ? conversationMessages.findIndex(
+          (message) => message.id === sendOpts.replaceMessageId
+        )
+      : -1;
+    const replacedMessage = replaceIndex >= 0 ? conversationMessages[replaceIndex] : undefined;
+    const messagesAfterReplacement =
+      replaceIndex >= 0 ? conversationMessages.slice(replaceIndex + 1) : [];
+    const retainedMessageIds = new Set(
+      replaceIndex >= 0
+        ? conversationMessages.slice(0, replaceIndex).map((message) => message.id)
+        : conversationMessages.map((message) => message.id)
+    );
+    const retainedMessages = replacedMessage
+      ? messages.filter(
+          (message) =>
+            message.conversationId !== currentConvId ||
+            retainedMessageIds.has(message.id)
+        )
+      : messages;
+    const messageAttachments = attachments ?? replacedMessage?.attachments;
 
     // 1. Create and add user message
     const userMessage: Message = {
       attachments:
-        attachments && attachments.length > 0 ? attachments : undefined,
+        messageAttachments && messageAttachments.length > 0
+          ? messageAttachments
+          : undefined,
       content: content.trim(),
       conversationId: currentConvId,
       createdAt: Date.now(),
-      id: `msg-${Date.now()}`,
+      id: crypto.randomUUID(),
       mode: currentMode,
       role: "user",
     };
+
+    if (replacedMessage) {
+      const discardedArtifactIds = new Set(
+        messagesAfterReplacement.flatMap((message) => message.artifactIds ?? [])
+      );
+      if (discardedArtifactIds.size > 0) {
+        setArtifacts((current) => {
+          const next = current.filter(
+            (artifact) => !discardedArtifactIds.has(artifact.id)
+          );
+          StorageService.saveArtifacts(next);
+          return next;
+        });
+        if (
+          activeArtifactId &&
+          discardedArtifactIds.has(activeArtifactId)
+        ) {
+          setActiveArtifactId(null);
+        }
+      }
+    }
 
     // Clear draft immediately
     setDraft("");
 
     // Update conversation title if first message
-    const convMsgCount = messages.filter(
+    const convMsgCount = retainedMessages.filter(
       (m) => m.conversationId === currentConvId
     ).length;
     const isDefaultTitle =
@@ -1101,7 +1213,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       mode: currentMode,
       wayId: userWay,
     });
-    const assistantMessageId = `msg-${Date.now() + 1}`;
+    const assistantMessageId = crypto.randomUUID();
     const initialAssistantMessage: Message = {
       content: "",
       conversationId: currentConvId,
@@ -1114,7 +1226,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       run: initialRun,
     };
 
-    const nextMessages = [...messages, userMessage, initialAssistantMessage];
+    const nextMessages = [...retainedMessages, userMessage, initialAssistantMessage];
     setMessages(nextMessages);
     StorageService.saveMessages(nextMessages);
 
@@ -1130,7 +1242,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       setGenerationStatus("receiving");
       await AssistantRemoteService.streamResponse({
         agents: sendOpts?.agents,
-        attachments,
+        attachments: messageAttachments,
         callbacks: {
           onArtifact: (newArt) => {
             const artifact: Artifact = {
@@ -1338,6 +1450,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         conversationId: currentConvId,
         conversationTitle: activeConversation.title,
         deepThink: useDeepThink,
+        messageId: userMessage.id,
+        editTarget: replacedMessage
+          ? {
+              id: replacedMessage.id.startsWith("backend-")
+                ? replacedMessage.id.slice("backend-".length)
+                : replacedMessage.id,
+              content: replacedMessage.content,
+              createdAt: replacedMessage.createdAt,
+            }
+          : undefined,
         mode: currentMode,
         signal: abortController.signal,
         spaceInstructions: currentSpace?.instructions,
@@ -1435,6 +1557,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
           command?: unknown;
           durationMs?: unknown;
           error?: unknown;
+          runtime?: unknown;
           status?: unknown;
           stderr?: unknown;
           stdout?: unknown;
@@ -1489,9 +1612,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       const build = result?.buildVerification;
       const buildVerification =
         build &&
-        ["passed", "failed", "not-configured"].includes(String(build.status))
+        ["passed", "failed", "not-configured", "unsupported"].includes(String(build.status))
           ? {
               status: build.status as MissionBuildVerification["status"],
+              ...(typeof build.runtime === "string"
+                ? { runtime: build.runtime as MissionBuildVerification["runtime"] }
+                : {}),
               ...(typeof build.command === "string"
                 ? { command: build.command }
                 : {}),
@@ -1669,6 +1795,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         theme,
         toggleArchiveConversation,
         togglePinConversation,
+        updateMissionFile,
         updateArtifactContent,
         updateSpace,
         userWay,

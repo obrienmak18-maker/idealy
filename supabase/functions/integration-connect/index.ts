@@ -105,8 +105,8 @@ function getProviderConfig(provider: string): ProviderConfig | null {
     case "google-drive":
       return {
         storageProvider: "google",
-        clientId: env("GOOGLE_OAUTH_CLIENT_ID") || env("GOOGLE_CLIENT_ID"),
-        clientSecret: env("GOOGLE_OAUTH_CLIENT_SECRET") || env("GOOGLE_CLIENT_SECRET"),
+        clientId: env("GOOGLE_OAUTH_CLIENT_ID") || env("GOOGLE_CLIENT_ID") || env("GOOGLE_CLOUD_CLIENT_ID"),
+        clientSecret: env("GOOGLE_OAUTH_CLIENT_SECRET") || env("GOOGLE_CLIENT_SECRET") || env("GOOGLE_CLOUD_CLIENT_SECRET"),
         authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth",
         scopes: "openid email profile https://www.googleapis.com/auth/drive.metadata.readonly",
         usePkce: true,
