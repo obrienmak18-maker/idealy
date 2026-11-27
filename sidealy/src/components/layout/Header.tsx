@@ -1,10 +1,9 @@
 import { ChevronDown, Download, FileArchive, Menu, PanelRight, Pencil, Pin, SquarePen, Trash2 } from "lucide-react";
 import type React from "react";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApp } from "../../context/AppContext";
 import { useTranslation } from "../../services/i18n";
 import { hasConversationWorkspace } from "../../services/conversationWorkspace";
-import { StudioMobileSurfaceContext, StudioViewportContext } from "../studio/studio-layout";
 
 interface HeaderProps {
   /** When true (inside StudioWorkspace), suppress the duplicate project title dropdown — StudioTopBar owns the title */
@@ -12,8 +11,6 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({ inStudio = false }) => {
-  const viewportMode = useContext(StudioViewportContext);
-  const mobileSurface = useContext(StudioMobileSurfaceContext);
   const { t, ti } = useTranslation();
   const {
     setIsMobileDrawerOpen,
