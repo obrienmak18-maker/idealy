@@ -39,7 +39,8 @@
     "typescript": "^5.8.2",
     "vite": "^6.2.0",
     "vitest": "^3.0.7",
-    "undici": "^5.28.5"
+    "undici": "^5.28.5",
+    "@fastify/busboy": "^2.1.1"
   },
   "engines": {
     "node": ">=20"
