@@ -18,13 +18,12 @@ import {
   signInWithSupabasePassword,
   type SupabasePasswordAuthResult,
 } from "@/lib/idealy/supabase-auth";
-import { generateUUID } from "@/lib/utils";
-import { verifyFirebaseToken } from "@/lib/firebase/admin";
 import {
   isTurnstileRequired,
   verifyTurnstileProof,
   verifyTurnstileToken,
 } from "@/lib/security/turnstile";
+import { generateUUID } from "@/lib/utils";
 import { authConfig } from "./auth.config";
 
 export type UserType = "guest" | "regular";
@@ -134,7 +133,9 @@ export const {
       if (token.supabaseAccessToken && !token.supabaseUserId) {
         try {
           const supabaseUser = await getSupabaseUserWithAccessToken(token.supabaseAccessToken);
-          if (supabaseUser?.id) token.supabaseUserId = supabaseUser.id;
+          if (supabaseUser?.id) {
+            token.supabaseUserId = supabaseUser.id;
+          }
         } catch (err) {
           console.error("Supabase user id recovery failed in JWT callback:", err);
         }
@@ -224,7 +225,7 @@ export const {
           }
 
           if (supabaseAuth.status === "invalid_credentials") {
-            let foundUser = null;
+            let foundUser: Awaited<ReturnType<typeof getUser>>[number] | null = null;
             try {
               const [found] = await getUser(email);
               foundUser = found ?? null;
