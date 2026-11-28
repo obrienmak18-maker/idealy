@@ -11,12 +11,12 @@ test.describe("Authentication Pages", () => {
     await setLocale(page, "en");
     await page.goto("/login");
     await expect(
-      page.getByRole("heading", { name: "Welcome back to Idealy" })
+      page.getByRole("heading", { name: "Welcome back" })
     ).toBeVisible();
     await expect(page.getByLabel("Email address")).toBeVisible();
-    await expect(page.getByLabel("Password")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Sign In" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Create My Account" })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Password" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Create an account" })).toBeVisible();
   });
 
   test("register page renders correctly", async ({ page }) => {
@@ -27,8 +27,8 @@ test.describe("Authentication Pages", () => {
     ).toBeVisible();
     await expect(page.getByLabel("Email address")).toBeVisible();
     await expect(page.getByLabel("Password")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Create My Account" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Sign In" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Create account" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
   });
 
   test("can navigate from login to register", async ({ page }) => {
@@ -45,7 +45,7 @@ test.describe("Authentication Pages", () => {
     await expect(page).toHaveURL("/login");
   });
 
-  test("shows a visible error when Google redirects back without a credential", async ({ page }) => {
+  test("explains when Google sign-in is not configured", async ({ page }) => {
     await page.addInitScript(() => {
       try {
         window.sessionStorage.setItem("idealy:google-redirect-pending", "1");
@@ -59,7 +59,7 @@ test.describe("Authentication Pages", () => {
 
     await expect(
       page.getByRole("alert").filter({
-        hasText: "Google n’a pas terminé la connexion.",
+        hasText: "Google n’est pas encore configuré pour cet environnement.",
       }).first()
     ).toBeVisible({ timeout: 10_000 });
   });
