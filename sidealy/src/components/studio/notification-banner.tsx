@@ -3,7 +3,18 @@ import { useEffect, useRef } from "react";
 import { useApp } from "../../context/AppContext";
 import { useTranslation } from "../../services/i18n";
 
-const BUILD_NOTIFICATION_PREFERENCE = "idealy_build_notifications_enabled";
+const NOTIFICATION_PREFERENCES_KEY = "idealy-notification-preferences";
+
+function desktopNotificationsEnabled(): boolean {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(NOTIFICATION_PREFERENCES_KEY) ?? "null") as
+      | { desktop?: unknown }
+      | null;
+    return saved?.desktop === true;
+  } catch {
+    return false;
+  }
+}
 
 export const NotificationBanner: React.FC = () => {
   const { generationStatus, artifacts } = useApp();
@@ -20,16 +31,25 @@ export const NotificationBanner: React.FC = () => {
       (artifact) => !previousArtifactIdsRef.current.has(artifact.id),
     );
 
-    if (isGenerating && newArtifacts.length > 0) {
+    if (generationStatus === "sending" && previousStatus !== "sending") {
+      pendingArtifactTitleRef.current = null;
+    }
+
+    // A file may arrive on the same render as completion or just after it.
+    // Keep its title until the completion notification has been considered.
+    if ((isGenerating || generationStatus === "completed") && newArtifacts.length > 0) {
       pendingArtifactTitleRef.current = newArtifacts[newArtifacts.length - 1].title;
     }
 
-    if (wasGenerating && generationStatus === "idle") {
+    if (wasGenerating && generationStatus === "error") {
+      pendingArtifactTitleRef.current = null;
+    }
+
+    if (generationStatus === "completed") {
       const completedTitle =
         pendingArtifactTitleRef.current ?? newArtifacts[newArtifacts.length - 1]?.title;
       const notificationsEnabled =
-        typeof window !== "undefined" &&
-        window.localStorage.getItem(BUILD_NOTIFICATION_PREFERENCE) === "true";
+        typeof window !== "undefined" && desktopNotificationsEnabled();
 
       if (
         completedTitle &&
@@ -47,7 +67,11 @@ export const NotificationBanner: React.FC = () => {
           window.location.assign("/studio");
           notification.close();
         };
+        pendingArtifactTitleRef.current = null;
       }
+    }
+
+    if (generationStatus === "idle" || generationStatus === "aborted" || generationStatus === "error") {
       pendingArtifactTitleRef.current = null;
     }
 
