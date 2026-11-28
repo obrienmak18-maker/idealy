@@ -25,7 +25,7 @@ trap cleanup EXIT
 if command -v supabase >/dev/null 2>&1; then
   SUPABASE_CMD=(supabase)
 elif command -v pnpm >/dev/null 2>&1; then
-  SUPABASE_CMD=(pnpm dlx supabase@latest)
+  SUPABASE_CMD=(pnpm dlx supabase@2.116.0)
 else
   echo 'Supabase CLI or pnpm is required.' >&2
   exit 1
@@ -58,7 +58,7 @@ STRIPE_CREDIT_PACKS_JSON={"test-credits-25":25}
 APP_ORIGIN=http://127.0.0.1:3000
 EOF
 
-"${SUPABASE_CMD[@]}" functions serve \
+"${SUPABASE_CMD[@]}" functions serve stripe-webhook \
   --env-file "$FUNCTION_ENV" \
   --no-verify-jwt >"$FUNCTION_LOG" 2>&1 &
 FUNCTION_PID=$!
