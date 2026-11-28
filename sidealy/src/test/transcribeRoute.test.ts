@@ -12,12 +12,31 @@ vi.mock("@/lib/ratelimit", () => ({ checkIpRateLimit: mockCheckIpRateLimit }));
 
 import { GET, POST } from "../../../app/api/idealy/transcribe/route";
 
+class FormDataFixture {
+  private readonly values = new Map<string, unknown>();
+
+  append(name: string, value: unknown) {
+    this.values.set(name, value);
+  }
+
+  get(name: string) {
+    return this.values.get(name) ?? null;
+  }
+}
+
 const originalApiKey = process.env.OPENAI_API_KEY;
 const originalModel = process.env.OPENAI_TRANSCRIBE_MODEL;
 
 function requestWithAudio(file: { bytes: Uint8Array; name: string; type: string }, extraHeaders: HeadersInit = {}) {
-  const audio = new Blob([file.bytes], { type: file.type }) as Blob & { name: string };
-  Object.defineProperty(audio, "name", { value: file.name, configurable: false });
+  const audio = {
+    name: file.name,
+    size: file.bytes.byteLength,
+    type: file.type,
+    arrayBuffer: async () => file.bytes.buffer.slice(
+      file.bytes.byteOffset,
+      file.bytes.byteOffset + file.bytes.byteLength,
+    ),
+  };
   const form = {
     get: (name: string) => name === "audio" ? audio : null,
   };
@@ -34,7 +53,7 @@ describe("Idealy transcription route", () => {
     mockCheckIpRateLimit.mockReset().mockResolvedValue(undefined);
     mockFetch.mockReset();
     vi.stubGlobal("fetch", mockFetch);
-    vi.stubGlobal("FormData", FormData);
+    vi.stubGlobal("FormData", FormDataFixture);
     process.env.OPENAI_API_KEY = "test-only-key";
     delete process.env.OPENAI_TRANSCRIBE_MODEL;
   });
