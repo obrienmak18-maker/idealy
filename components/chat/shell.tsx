@@ -113,7 +113,16 @@ export function ChatShell({ initialPrompt }: { initialPrompt?: string }) {
     null
   );
   const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const isArtifactVisible = useArtifactSelector(chatId, (state) => state.isVisible);
+  const isArtifactVisibleInStore = useArtifactSelector(chatId, (state) => state.isVisible);
+  const [isArtifactHydrated, setIsArtifactHydrated] = useState(false);
+
+  useEffect(() => {
+    setIsArtifactHydrated(true);
+  }, []);
+
+  // SWR may have a client-side artifact cache before hydration. Keep the first
+  // server and client render identical, then reveal the cached artifact.
+  const isArtifactVisible = isArtifactHydrated && isArtifactVisibleInStore;
   const [chatPaneWidth, setChatPaneWidth] = useState(42);
   const [isResizing, setIsResizing] = useState(false);
   const [isMobileCanvasOpen, setIsMobileCanvasOpen] = useState(false);
