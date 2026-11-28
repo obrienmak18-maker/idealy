@@ -107,3 +107,10 @@ The following remain unverified and must not be treated as PASS until actual CI/
 - Corrected the folder-ignore syntax to Biome's required `!.agents` form and excluded the generated `public/sidealy/assets` bundle directory from source linting. The generated bundles are build output, not maintained source.
 - Applied only the reported safe formatting/import/key-order corrections in `app/(auth)/actions.ts`, `app/(auth)/auth.ts`, `app/(auth)/layout.tsx`, `tests/e2e/auth.test.ts`, and `tests/e2e/chat.test.ts`. No assertions or test timeouts were weakened.
 - Awaiting a fresh CI run to verify that the diagnostics are resolved.
+
+
+## Lint follow-up 2 — 2026-11-28
+
+- CI run `46176442431` confirmed the source diagnostics remaining after the previous pass. It also showed 43,873 suppressed diagnostics in generated output; the repository tree contains committed root `dist/` and `sidealy/dist/` bundles. These are generated artifacts, so they are excluded from source lint alongside `public/sidealy/assets`.
+- Corrected the reported Auth callback typing, import ordering, object-key ordering, block statements, and formatter changes. Error wrapping now retains the original caught error as `cause`; removed the unused Firebase UID variable rather than suppressing the diagnostic.
+- The next CI run is required to verify both the generated-output exclusion and the source corrections.
