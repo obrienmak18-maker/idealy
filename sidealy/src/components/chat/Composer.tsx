@@ -255,27 +255,56 @@ export const Composer: React.FC<ComposerProps> = ({
 
   useEffect(() => {
     let active = true;
-    authenticatedFetch("/api/idealy/connectors/status", { cache: "no-store", credentials: "same-origin" })
-      .then(async (res: Response) => {
-        if (!res.ok) return;
-        const data = await res.json().catch(() => null);
-        if (data?.integrations && Array.isArray(data.integrations) && active) {
-          const connected = new Set<string>();
-          for (const item of data.integrations) {
-            const connectionType = item.connectionType ?? item.connection_type;
-            if (
-              item.serverReady &&
-              connectionType === "oauth" &&
-              ["active", "connected"].includes(item.status)
-            ) {
-              connected.add(item.provider);
-              if (item.provider === "google-drive") connected.add("google");
-            }
+    Promise.all([
+      authenticatedFetch("/api/idealy/connectors/status", {
+        cache: "no-store",
+        credentials: "same-origin",
+      }),
+      authenticatedFetch("/api/idealy/plugins", {
+        cache: "no-store",
+        credentials: "same-origin",
+      }),
+    ])
+      .then(async ([integrationsResponse, pluginsResponse]) => {
+        if (!active || !integrationsResponse.ok || !pluginsResponse.ok) return;
+        const [integrationsPayload, pluginsPayload] = await Promise.all([
+          integrationsResponse.json().catch(() => null),
+          pluginsResponse.json().catch(() => null),
+        ]);
+        if (
+          !Array.isArray(integrationsPayload?.integrations) ||
+          !Array.isArray(pluginsPayload?.plugins)
+        ) return;
+
+        // A connector is selectable only when OAuth is active AND its plugin
+        // permissions have been installed/approved. OAuth alone is not tool access.
+        const availablePlugins = new Set<string>(
+          pluginsPayload.plugins
+            .filter((plugin: { available?: unknown }) => plugin.available === true)
+            .map((plugin: { id?: unknown }) => typeof plugin.id === "string" ? plugin.id : "")
+            .filter(Boolean)
+        );
+        const ready = new Set<string>();
+        for (const integration of integrationsPayload.integrations) {
+          const provider = typeof integration.provider === "string" ? integration.provider : "";
+          const connectionType = integration.connectionType ?? integration.connection_type;
+          const pluginId = provider === "google" || provider === "google-drive"
+            ? "google-drive"
+            : provider;
+          if (
+            integration.serverReady === true &&
+            connectionType === "oauth" &&
+            ["active", "connected"].includes(integration.status) &&
+            availablePlugins.has(pluginId)
+          ) {
+            ready.add(pluginId === "google-drive" ? "google" : pluginId);
           }
-          setVerifiedConnectorIds(connected);
         }
+        if (active) setVerifiedConnectorIds(ready);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) setVerifiedConnectorIds(new Set());
+      });
     return () => { active = false; };
   }, []);
 
@@ -1248,10 +1277,7 @@ export const Composer: React.FC<ComposerProps> = ({
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className="font-semibold text-text-main">
-                          /{connector.id}
-                        </span>
-                        <span className="text-[10px] text-text-muted">
-                          · {connector.name}
+                          {connector.name}
                         </span>
                       </div>
                       <p className="text-[10.5px] text-text-muted truncate mt-0.5">
@@ -1427,7 +1453,7 @@ export const Composer: React.FC<ComposerProps> = ({
                       </div>
 
                       <div className="space-y-1 px-0.5">
-                        {DEFAULT_CONNECTORS_CATALOG.slice(0, 5).map(
+                        {availableConnectors.map(
                           (connector) => {
                             const isAttached = attachedConnectors.includes(
                               connector.id
