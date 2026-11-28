@@ -171,7 +171,8 @@ export const register = async (
       process.env.DEMO_MODE === "true" && isDevelopmentEnvironment;
 
     if (!demoMode) {
-      let existingUser: Awaited<ReturnType<typeof getUser>>[number] | null = null;
+      let existingUser: Awaited<ReturnType<typeof getUser>>[number] | null =
+        null;
       try {
         const [user] = await getUser(validatedData.email);
         existingUser = user ?? null;
@@ -183,7 +184,9 @@ export const register = async (
         return { status: "user_exists" };
       }
 
-      let supabaseAuth: Awaited<ReturnType<typeof signUpWithSupabasePassword>> | null = null;
+      let supabaseAuth: Awaited<
+        ReturnType<typeof signUpWithSupabasePassword>
+      > | null = null;
       try {
         supabaseAuth = await signUpWithSupabasePassword(
           validatedData.email,
