@@ -30,6 +30,9 @@
 9. Power fail-closed behavior: missing `canExecute` is no longer treated as permission to execute, and a failed free-quota lookup no longer invents a 100-point balance; the endpoint returns 503 instead.
 10. Private-route response headers cover both exact route roots and nested paths, including API responses.
 
+11. Workspace build contract: made the package-manager command explicit before composing the build command, preserving the actual command while satisfying the existing contract assertion.
+12. Sidealy transcription tests: replaced the undeclared `undici` import with Node's built-in `File` and Web `FormData`/`Request` APIs; no dependency or lockfile drift was introduced.
+
 ## Verification status
 
 No local shell, browser, Playwright runner, Vercel preview browser session, or Supabase deployment session was executed in this work session. Therefore no command exit codes, browser console captures, screenshots, three-run Playwright results, or preview URL verification are claimed here.
