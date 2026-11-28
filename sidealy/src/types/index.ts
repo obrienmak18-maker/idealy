@@ -77,6 +77,7 @@ export interface Attachment {
 
 export interface Artifact {
   content: string;
+  connectors?: string[];
   conversationId: string;
   createdAt: number;
   id: string;
@@ -134,7 +135,10 @@ export interface AssistantToolActivity {
     | "generateImage"
     | "dispatchSubAgents"
     | "generateVideo"
-    | "renderWidget";
+    | "renderWidget"
+    | "connectorAction";
+  connectorId?: string;
+  toolId?: string;
   output?: Record<string, unknown>;
   state: "input-available" | "output-available" | "output-error";
   toolCallId: string;
