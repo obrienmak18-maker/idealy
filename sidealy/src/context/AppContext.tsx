@@ -1015,15 +1015,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     URL.revokeObjectURL(url);
   };
 
-  // Artifact management
+  // Open a deliverable in the conversation that owns it, regardless of the
+  // currently selected conversation (notifications, Library and mobile drawer).
   const openArtifact = (id: string) => {
-    const belongsToActiveConversation = artifacts.some(
-      (artifact) =>
-        artifact.id === id && artifact.conversationId === activeConversation?.id
-    );
-    if (belongsToActiveConversation) {
-      setActiveArtifactId(id);
-    }
+    const artifact = artifacts.find((candidate) => candidate.id === id);
+    if (!artifact) return;
+
+    setActiveConversationIdState(artifact.conversationId);
+    StorageService.saveActiveConversationId(artifact.conversationId);
+    setActiveArtifactId(artifact.id);
+    setActivePage("chat");
+    setIsMobileDrawerOpen(false);
   };
 
   const updateArtifactContent = useCallback(
