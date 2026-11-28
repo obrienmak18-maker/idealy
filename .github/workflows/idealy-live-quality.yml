@@ -55,6 +55,12 @@ jobs:
       - name: Connector registry contract
         run: pnpm test:connectors
 
+      - name: Chat connector integration contract
+        run: pnpm test:chat-connectors
+
+      - name: Notification center and session-state contract
+        run: node scripts/test-notification-center-contract.mjs
+
       - name: Authentication outcome contract
         run: pnpm test:auth-outcome
 
@@ -159,6 +165,10 @@ jobs:
 
   webhook-test:
     name: Local Stripe webhook contract
+    # Payments are intentionally paused. Keep the contract available, but run
+    # the local Stripe integration only when the repository explicitly enables
+    # billing tests with IDEALY_PAYMENTS_ENABLED=true.
+    if: ${{ vars.IDEALY_PAYMENTS_ENABLED == 'true' }}
     needs: backend-and-next
     runs-on: ubuntu-latest
     timeout-minutes: 20

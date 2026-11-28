@@ -108,7 +108,7 @@ export const Composer: React.FC<ComposerProps> = ({
         return [
           "Message Idealy...",
           "Ask Natsu to forge blazing React components...",
-          "Type @ to summon a mage or / for an arcane connector...",
+          "Use @ to summon a mage or choose a connected service from the + menu...",
           "Ask Erza to orchestrate the magic architecture...",
           "Upload an image or screenshot to transmute into code...",
           "Cast security and performance audits with Mirajane...",
@@ -118,7 +118,7 @@ export const Composer: React.FC<ComposerProps> = ({
         return [
           "Mensaje a Idealy...",
           "Pide a Natsu crear componentes React ardientes...",
-          "Escribe @ para invocar un mago o / para un conector...",
+          "Usa @ para invocar un mago o elige un servicio conectado desde el menú +...",
           "Pide a Erza diseñar la arquitectura mágica...",
           "Arrastra un diseño para transmutarlo en código...",
           "Optimiza el rendimiento y la seguridad con Mirajane...",
@@ -127,7 +127,7 @@ export const Composer: React.FC<ComposerProps> = ({
       return [
         "Message à Idealy...",
         "Demandez à Natsu d'enflammer vos composants React...",
-        "Tapez @ pour invoquer un mage ou / pour un connecteur...",
+        "Tapez @ pour invoquer un mage ou choisissez un service connecté dans le menu +...",
         "Demandez à Erza d'orchestrer l'architecture magique...",
         "Importez une maquette à transmuter en code...",
         "Purifiez la sécurité et la vitesse avec Mirajane...",
@@ -139,7 +139,7 @@ export const Composer: React.FC<ComposerProps> = ({
         return [
           "Message Idealy...",
           "Ask Gon to craft direct and punchy UI modules...",
-          "Type @ to target a hunter or / for a specialized tool...",
+          "Use @ to target a hunter or choose an approved service from the + menu...",
           "Ask Netero to establish the core project structure...",
           "Upload a mockup to analyze and construct with Nen...",
           "Lock down precision and vulnerability tests with Kurapika...",
@@ -149,7 +149,7 @@ export const Composer: React.FC<ComposerProps> = ({
         return [
           "Mensaje a Idealy...",
           "Pide a Gon construir módulos UI directos y eficaces...",
-          "Escribe @ para apuntar a un hunter o / para una herramienta...",
+          "Usa @ para elegir un hunter o selecciona un servicio aprobado desde el menú +...",
           "Pide a Netero estructurar la arquitectura del proyecto...",
           "Arrastra un diseño para analizarlo con Nen...",
           "Asegura la precisión y el rendimiento con Kurapika...",
@@ -158,7 +158,7 @@ export const Composer: React.FC<ComposerProps> = ({
       return [
         "Message à Idealy...",
         "Demandez à Gon de forger des modules UI percutants...",
-        "Tapez @ pour désigner un hunter ou / pour un outil...",
+        "Tapez @ pour désigner un hunter ou choisissez un service autorisé dans le menu +...",
         "Demandez à Netero d'établir la structure fondamentale...",
         "Importez une maquette à analyser avec le Nen...",
         "Verrouillez la sécurité et la précision avec Kurapika...",
@@ -170,7 +170,7 @@ export const Composer: React.FC<ComposerProps> = ({
         return [
           "Message Idealy...",
           "Ask Kevin to build production-grade full-stack features...",
-          "Type @ to assign an engineer or / for an integration...",
+          "Use @ to assign an engineer or choose an integration from the + menu...",
           "Ask Daniel to architect scalable distributed systems...",
           "Upload wireframes or specs to convert into clean code...",
           "Run rigorous security, testing and QA with Maya...",
@@ -180,7 +180,7 @@ export const Composer: React.FC<ComposerProps> = ({
         return [
           "Mensaje a Idealy...",
           "Pide a Kevin desarrollar funciones de nivel de producción...",
-          "Escribe @ para asignar un ingeniero o / para una integración...",
+          "Usa @ para asignar un ingeniero o elige una integración desde el menú +...",
           "Pide a Daniel diseñar una arquitectura escalable...",
           "Arrastra especificaciones o diseños para generar código limpio...",
           "Ejecuta auditorías de seguridad y pruebas con Maya...",
@@ -189,7 +189,7 @@ export const Composer: React.FC<ComposerProps> = ({
       return [
         "Message à Idealy...",
         "Demandez à Kevin de développer des fonctionnalités de production...",
-        "Tapez @ pour assigner un ingénieur ou / pour une intégration...",
+        "Tapez @ pour assigner un ingénieur ou choisissez une intégration dans le menu +...",
         "Demandez à Daniel de concevoir une architecture scalable...",
         "Importez des spécifications ou maquettes pour coder...",
         "Exécutez des audits de sécurité et tests rigoureux avec Maya...",
@@ -201,7 +201,7 @@ export const Composer: React.FC<ComposerProps> = ({
       return [
         "Message Idealy...",
         "Ask Naruto to build a responsive React UI...",
-        "Type @ to mention an agent or / for a connector...",
+        "Use @ to mention an agent or choose a connected service from the + menu...",
         "Ask Minato to design the system architecture...",
         "Upload an image or screenshot to convert into code...",
         "Optimize performance and security with Shikamaru...",
@@ -211,7 +211,7 @@ export const Composer: React.FC<ComposerProps> = ({
       return [
         "Mensaje a Idealy...",
         "Pide a Naruto crear una interfaz en React...",
-        "Escribe @ para mencionar un agente o / para un conector...",
+        "Usa @ para mencionar a un agente o elige un servicio conectado desde el menú +...",
         "Pide a Minato diseñar la arquitectura...",
         "Arrastra una imagen o diseño para convertirlo en código...",
         "Optimiza el rendimiento con Shikamaru...",
@@ -220,7 +220,7 @@ export const Composer: React.FC<ComposerProps> = ({
     return [
       "Message à Idealy...",
       "Demandez à Naruto de coder un composant React...",
-      "Tapez @ pour mentionner un agent ou / pour un connecteur...",
+      "Tapez @ pour mentionner un agent ou choisissez un service connecté dans le menu +...",
       "Demandez à Minato de concevoir l'architecture...",
       "Importez une maquette ou capture pour la coder...",
       "Optimisez la sécurité et la vitesse avec Shikamaru...",
@@ -255,27 +255,56 @@ export const Composer: React.FC<ComposerProps> = ({
 
   useEffect(() => {
     let active = true;
-    authenticatedFetch("/api/idealy/connectors/status", { cache: "no-store", credentials: "same-origin" })
-      .then(async (res: Response) => {
-        if (!res.ok) return;
-        const data = await res.json().catch(() => null);
-        if (data?.integrations && Array.isArray(data.integrations) && active) {
-          const connected = new Set<string>();
-          for (const item of data.integrations) {
-            const connectionType = item.connectionType ?? item.connection_type;
-            if (
-              item.serverReady &&
-              connectionType === "oauth" &&
-              ["active", "connected"].includes(item.status)
-            ) {
-              connected.add(item.provider);
-              if (item.provider === "google-drive") connected.add("google");
-            }
+    Promise.all([
+      authenticatedFetch("/api/idealy/connectors/status", {
+        cache: "no-store",
+        credentials: "same-origin",
+      }),
+      authenticatedFetch("/api/idealy/plugins", {
+        cache: "no-store",
+        credentials: "same-origin",
+      }),
+    ])
+      .then(async ([integrationsResponse, pluginsResponse]) => {
+        if (!active || !integrationsResponse.ok || !pluginsResponse.ok) return;
+        const [integrationsPayload, pluginsPayload] = await Promise.all([
+          integrationsResponse.json().catch(() => null),
+          pluginsResponse.json().catch(() => null),
+        ]);
+        if (
+          !Array.isArray(integrationsPayload?.integrations) ||
+          !Array.isArray(pluginsPayload?.plugins)
+        ) return;
+
+        // A connector is selectable only when OAuth is active AND its plugin
+        // permissions have been installed/approved. OAuth alone is not tool access.
+        const availablePlugins = new Set<string>(
+          pluginsPayload.plugins
+            .filter((plugin: { available?: unknown }) => plugin.available === true)
+            .map((plugin: { id?: unknown }) => typeof plugin.id === "string" ? plugin.id : "")
+            .filter(Boolean)
+        );
+        const ready = new Set<string>();
+        for (const integration of integrationsPayload.integrations) {
+          const provider = typeof integration.provider === "string" ? integration.provider : "";
+          const connectionType = integration.connectionType ?? integration.connection_type;
+          const pluginId = provider === "google" || provider === "google-drive"
+            ? "google-drive"
+            : provider;
+          if (
+            integration.serverReady === true &&
+            connectionType === "oauth" &&
+            ["active", "connected"].includes(integration.status) &&
+            availablePlugins.has(pluginId)
+          ) {
+            ready.add(pluginId === "google-drive" ? "google" : pluginId);
           }
-          setVerifiedConnectorIds(connected);
         }
+        if (active) setVerifiedConnectorIds(ready);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) setVerifiedConnectorIds(new Set());
+      });
     return () => { active = false; };
   }, []);
 
@@ -538,15 +567,6 @@ export const Composer: React.FC<ComposerProps> = ({
     }
     promptToSend = promptToSend.replace(/[ \t]{2,}/g, " ").trim();
 
-    if (attachedConnectors.length > 0) {
-      const names = attachedConnectors
-        .map(
-          (id) =>
-            DEFAULT_CONNECTORS_CATALOG.find((c) => c.id === id)?.name || id
-        )
-        .join(", ");
-      promptToSend = `[Active connectors: ${names}]\n${promptToSend}`;
-    }
     sendMessage(promptToSend, attachments, {
       agents: agentsList,
       connectors: attachedConnectors,
@@ -1257,10 +1277,7 @@ export const Composer: React.FC<ComposerProps> = ({
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className="font-semibold text-text-main">
-                          /{connector.id}
-                        </span>
-                        <span className="text-[10px] text-text-muted">
-                          · {connector.name}
+                          {connector.name}
                         </span>
                       </div>
                       <p className="text-[10.5px] text-text-muted truncate mt-0.5">
@@ -1436,7 +1453,7 @@ export const Composer: React.FC<ComposerProps> = ({
                       </div>
 
                       <div className="space-y-1 px-0.5">
-                        {DEFAULT_CONNECTORS_CATALOG.slice(0, 5).map(
+                        {availableConnectors.map(
                           (connector) => {
                             const isAttached = attachedConnectors.includes(
                               connector.id

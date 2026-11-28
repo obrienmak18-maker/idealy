@@ -225,9 +225,13 @@ async function responseError(response: Response): Promise<Error> {
         : "";
 
   if (response.status === 401 || response.status === 403) {
-    return new Error(
-      `${serverMessage || "An Idealy session is required to use the AI engine."} Sign in and return to the chat: /login?callbackUrl=%2F`
-    );
+    const fallback =
+      typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("fr")
+        ? "Le serveur n’a pas pu vérifier l’accès associé à votre session. Votre connexion locale n’est pas automatiquement déconnectée ; si l’erreur persiste, le pont d’identité Firebase–Supabase doit être vérifié côté serveur."
+        : typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("es")
+          ? "El servidor no pudo verificar el acceso asociado a tu sesión. Esto no significa que la sesión local se haya cerrado; si el error persiste, debe revisarse el puente de identidad Firebase–Supabase en el servidor."
+          : "The server could not verify the access token associated with this session. This does not automatically mean your local sign-in has ended; if it persists, the Firebase–Supabase identity bridge needs a server-side check.";
+    return new Error(serverMessage || fallback);
   }
 
   return new Error(
@@ -478,6 +482,7 @@ export const AssistantRemoteService = {
             "dispatchSubAgents",
             "generateVideo",
             "renderWidget",
+            "connectorAction",
           ].includes(activity.kind) &&
           ["input-available", "output-available", "output-error"].includes(
             activity.state
@@ -489,6 +494,8 @@ export const AssistantRemoteService = {
                 ? activity.input
                 : {},
             kind: activity.kind,
+            ...(typeof activity.connectorId === "string" ? { connectorId: activity.connectorId } : {}),
+            ...(typeof activity.toolId === "string" ? { toolId: activity.toolId } : {}),
             output:
               activity.output && typeof activity.output === "object"
                 ? activity.output

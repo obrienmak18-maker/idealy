@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { File as UndiciFile, FormData as UndiciFormData, Request as UndiciRequest } from "undici";
 import { ChatbotError } from "@/lib/errors";
 
 const { mockGetSafeToken, mockCheckIpRateLimit, mockFetch } = vi.hoisted(() => ({
@@ -13,17 +12,39 @@ vi.mock("@/lib/ratelimit", () => ({ checkIpRateLimit: mockCheckIpRateLimit }));
 
 import { GET, POST } from "../../../app/api/idealy/transcribe/route";
 
+class FormDataFixture {
+  private readonly values = new Map<string, unknown>();
+
+  append(name: string, value: unknown) {
+    this.values.set(name, value);
+  }
+
+  get(name: string) {
+    return this.values.get(name) ?? null;
+  }
+}
+
 const originalApiKey = process.env.OPENAI_API_KEY;
 const originalModel = process.env.OPENAI_TRANSCRIBE_MODEL;
 
 function requestWithAudio(file: { bytes: Uint8Array; name: string; type: string }, extraHeaders: HeadersInit = {}) {
-  const body = new UndiciFormData();
-  body.append("audio", new UndiciFile([file.bytes], file.name, { type: file.type }));
-  return new UndiciRequest("http://localhost/api/idealy/transcribe", {
-    body,
-    headers: extraHeaders,
-    method: "POST",
-  }) as unknown as Request;
+  const audio = {
+    name: file.name,
+    size: file.bytes.byteLength,
+    type: file.type,
+    arrayBuffer: async () => file.bytes.buffer.slice(
+      file.bytes.byteOffset,
+      file.bytes.byteOffset + file.bytes.byteLength,
+    ),
+  };
+  const form = {
+    get: (name: string) => name === "audio" ? audio : null,
+  };
+
+  return {
+    headers: new Headers(extraHeaders),
+    formData: async () => form,
+  } as unknown as Request;
 }
 
 describe("Idealy transcription route", () => {
@@ -32,7 +53,7 @@ describe("Idealy transcription route", () => {
     mockCheckIpRateLimit.mockReset().mockResolvedValue(undefined);
     mockFetch.mockReset();
     vi.stubGlobal("fetch", mockFetch);
-    vi.stubGlobal("FormData", UndiciFormData);
+    vi.stubGlobal("FormData", FormDataFixture);
     process.env.OPENAI_API_KEY = "test-only-key";
     delete process.env.OPENAI_TRANSCRIBE_MODEL;
   });

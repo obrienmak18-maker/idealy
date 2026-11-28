@@ -7,11 +7,13 @@ export type ChatToolName = "webSearch" | "searchImages" | "generateImage" | "dis
 
 export type ChatToolActivity = {
   toolCallId: string;
-  kind: ChatToolName;
+  kind: ChatToolName | "connectorAction";
   state: "input-available" | "output-available" | "output-error";
   input: Record<string, unknown>;
   output?: Record<string, unknown>;
   errorText?: string | null;
+  connectorId?: string;
+  toolId?: string;
 };
 
 type JsonRecord = Record<string, unknown>;

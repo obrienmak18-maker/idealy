@@ -1,5 +1,6 @@
 import {
   Archive,
+  Bell,
   Bot,
   ChevronDown,
   Download,
@@ -23,9 +24,10 @@ import { hasConversationActivity } from "../../services/conversationVisibility";
 import { AccountChip } from "./AccountChip";
 import { CreditsPill } from "../credits/CreditsPill";
 import { IdealyLogo } from "../branding/IdealyLogo";
+import { useUnreadNotificationCount } from "../../services/notificationCenter";
 
 export const MobileDrawer: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, ti } = useTranslation();
   const {
     isMobileDrawerOpen,
     setIsMobileDrawerOpen,
@@ -51,6 +53,7 @@ export const MobileDrawer: React.FC = () => {
     activePage,
     setActivePage,
   } = useApp();
+  const notificationCount = useUnreadNotificationCount(messages, artifacts);
 
   const drawerRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
@@ -158,7 +161,7 @@ export const MobileDrawer: React.FC = () => {
             <span className="flex min-w-0 items-center gap-2">
               {conversation.isPinned ? (
                 <Pin
-                  aria-label="Épinglée"
+                  aria-label={t("sidebar.pinnedConversation")}
                   className="h-3 w-3 shrink-0 text-[var(--idealy-teal-petrol)]"
                 />
               ) : (
@@ -171,7 +174,7 @@ export const MobileDrawer: React.FC = () => {
             </span>
             {hasDraft && (
               <Edit3
-                aria-label="Brouillon conservé"
+                aria-label={t("sidebar.draftSaved")}
                 className="h-2.5 w-2.5 shrink-0 text-[var(--idealy-teal-petrol)]"
               />
             )}
@@ -180,7 +183,7 @@ export const MobileDrawer: React.FC = () => {
             <button
               aria-expanded={menuOpen}
               aria-controls={`mobile-conversation-actions-${conversation.id}`}
-              aria-label={`Options de ${conversation.title}`}
+              aria-label={ti("sidebar.conversationOptions", { title: conversation.title })}
               className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[var(--dsw-alias-label-tertiary)] transition-colors hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)] focus-ring ${menuOpen ? "bg-[var(--dsw-alias-interactive-bg-hover)] text-[var(--dsw-alias-label-primary)]" : ""}`}
               onClick={() => setOpenActionsId(menuOpen ? null : conversation.id)}
               ref={menuOpen ? actionsTriggerRef : undefined}
@@ -194,7 +197,7 @@ export const MobileDrawer: React.FC = () => {
           <div
             id={`mobile-conversation-actions-${conversation.id}`}
             className="ml-2 mt-0.5 rounded-lg border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-1)] p-0.5 shadow-[var(--dsw-elevation-panel)]"
-            aria-label={`Actions pour ${conversation.title}`}
+            aria-label={ti("sidebar.actionsForConversation", { title: conversation.title })}
             role="group"
           >
             <button
@@ -218,7 +221,7 @@ export const MobileDrawer: React.FC = () => {
               type="button"
             >
               <Download aria-hidden="true" className="h-3 w-3" />
-              Exporter
+              {t("sidebar.export")}
             </button>
             <button
               className="flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[11px] text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)] focus-ring"
@@ -238,7 +241,7 @@ export const MobileDrawer: React.FC = () => {
               type="button"
             >
               <Trash2 aria-hidden="true" className="h-3 w-3" />
-              Supprimer
+              {t("sidebar.delete")}
             </button>
           </div>
         )}
@@ -248,13 +251,13 @@ export const MobileDrawer: React.FC = () => {
 
   return (
     <div
-      aria-label="Navigation"
+      aria-label={t("sidebar.drawerLabel")}
       aria-modal="true"
       className="fixed inset-0 z-50 flex md:hidden"
       role="dialog"
     >
       <button
-        aria-label="Fermer la navigation"
+        aria-label={t("sidebar.closeNavigation")}
         className="fixed inset-0 bg-black/55 backdrop-blur-sm"
         onClick={() => setIsMobileDrawerOpen(false)}
         type="button"
@@ -306,6 +309,12 @@ export const MobileDrawer: React.FC = () => {
             </div>
           </button>
 
+          <button aria-current={activePage==="notifications"?"page":undefined}
+            className={`flex h-8 w-full items-center justify-between rounded-lg px-2.5 text-xs transition-colors focus-ring ${activePage==="notifications"?"sidebar-item-active text-[var(--dsw-alias-label-primary)] font-medium":"text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)]"}`}
+            onClick={()=>navigateTo("notifications")} type="button">
+            <span className="flex items-center gap-2"><Bell aria-hidden="true" className="h-3.5 w-3.5"/><span>{t("sidebar.notifications")}</span></span>
+            {notificationCount>0&&<span className="rounded-full bg-[var(--idealy-indigo)]/15 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-[var(--idealy-indigo)]">{notificationCount>99?"99+":notificationCount}</span>}
+          </button>
           <button
             aria-current={activePage === "library" ? "page" : undefined}
             className={`flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-xs transition-colors focus-ring ${activePage === "library" ? "sidebar-item-active text-[var(--dsw-alias-label-primary)] font-medium" : "text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)]"}`}
@@ -349,7 +358,7 @@ export const MobileDrawer: React.FC = () => {
         {spaces.length > 1 && (
           <div className="shrink-0 px-2.5 pb-2">
             <label className="sr-only" htmlFor="mobile-space-select">
-              Espace de travail
+              {t("sidebar.workspace")}
             </label>
             <div className="relative">
               <select
@@ -374,13 +383,13 @@ export const MobileDrawer: React.FC = () => {
 
         <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
           {artifacts.length > 0 && (
-            <section aria-label="Bibliothèque" className="mb-2">
+            <section aria-label={t("sidebar.library")} className="mb-2">
               <h2 className="sidebar-section-heading flex items-center gap-1.5 px-2.5 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--dsw-alias-label-tertiary)]">
                 <LayoutGrid aria-hidden="true" className="h-3 w-3" />
-                <span>Bibliothèque</span>
+                <span>{t("sidebar.library")}</span>
               </h2>
               <nav
-                aria-label="Artefacts de la bibliothèque"
+                aria-label={t("sidebar.artifacts")}
                 className="space-y-px"
               >
                 {artifacts.map((artifact) => (
@@ -405,11 +414,11 @@ export const MobileDrawer: React.FC = () => {
             </section>
           )}
           {(spaceConversations.length > 0 || conversationsHasMore) && (
-            <section aria-label="Toutes les conversations">
+            <section aria-label={t("sidebar.allConversations")}>
               <h2 className="sidebar-section-heading px-2.5 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--dsw-alias-label-tertiary)]">
-                Conversations
+                {t("sidebar.conversations")}
               </h2>
-              <nav aria-label="Conversations" className="space-y-px">
+              <nav aria-label={t("sidebar.conversations")} className="space-y-px">
                 {visibleConversations.map((conversation) =>
                   renderConversation(conversation),
                 )}
@@ -426,10 +435,10 @@ export const MobileDrawer: React.FC = () => {
                 >
                   <span>
                     {isLoadingConversations
-                      ? "Chargement…"
+                      ? t("sidebar.loading")
                       : showAllRecent
-                        ? "Moins"
-                        : "Plus"}
+                        ? t("sidebar.less")
+                        : t("sidebar.more")}
                   </span>
                   <ChevronDown
                     aria-hidden="true"

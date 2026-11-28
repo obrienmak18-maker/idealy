@@ -81,11 +81,15 @@ export function LiveVoiceDialog({
     resolveEffectiveVoice(wayName, getStoredVoicePreference())
   );
   const clientRef = useRef<LiveAudioClient | null>(null);
+  const initializedForOpenRef = useRef(false);
 
   useEffect(() => {
     if (isOpen) {
-      setErrorMessage(null);
-      setTranscripts([]);
+      if (!initializedForOpenRef.current) {
+        setErrorMessage(null);
+        setTranscripts([]);
+        initializedForOpenRef.current = true;
+      }
       const pref = getStoredVoicePreference();
       setSelectedVoicePref(pref);
       setActiveVoiceName(resolveEffectiveVoice(wayName, pref));
@@ -106,6 +110,7 @@ export function LiveVoiceDialog({
         clientRef.current = null;
       };
     } else {
+      initializedForOpenRef.current = false;
       clientRef.current?.disconnect();
       clientRef.current = null;
     }

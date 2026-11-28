@@ -11,11 +11,13 @@ vi.mock("../services/firebase", () => ({
 
 let mockLanguage: "fr" | "en" | "es" = "fr";
 const mockSetActivePage = vi.fn();
+const mockSetUserWay = vi.fn();
 
 vi.mock("../context/AppContext", () => ({
   useApp: () => ({
     language: mockLanguage,
     setActivePage: mockSetActivePage,
+    setUserWay: mockSetUserWay,
   }),
 }));
 
@@ -81,6 +83,7 @@ describe("OnboardingPage i18n & Submission Suite", () => {
     });
     const nameInput = screen.getByPlaceholderText("Your first name or nickname");
     fireEvent.change(nameInput, { target: { value: "Alice" } });
+    fireEvent.change(screen.getByLabelText("Your Idealy Live voice"), { target: { value: "Zephyr" } });
 
     fireEvent.click(screen.getByRole("button", { name: "Enter Idealy ✦" }));
 
@@ -94,6 +97,11 @@ describe("OnboardingPage i18n & Submission Suite", () => {
     expect(body.preferredLanguage).toBe("en");
     expect(body.firstName).toBe("Alice");
     expect(body.primaryGoal).toBe("Build an invoice tracker");
+    expect(localStorage.getItem("idealy_live_voice_v1")).toBe("Zephyr");
+    expect(mockSetUserWay).toHaveBeenCalledWith("mage");
+    expect(screen.getByText("Your creative space is ready.")).toBeInTheDocument();
+    expect(mockSetActivePage).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Open my workspace" }));
     expect(mockSetActivePage).toHaveBeenCalledWith("chat");
   }, 15000);
 });

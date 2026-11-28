@@ -13,18 +13,17 @@ import {
 
 type PermissionState = NotificationPermission | "unsupported";
 type LocalPreference = Exclude<keyof IdealyNotificationPreferences, "desktop">;
-
 const copy = {
   fr: {
     title: "Notifications",
-    description: "Choisissez les alertes utiles pendant vos missions Idealy.",
+    description: "Choisissez les alertes de mission, de Power et de fin de livrable.",
     inApp: "Dans Idealy",
     squad: "Résultat d’une mission",
-    squadDescription: "Un message apparaît lorsque l’escouade termine ou rencontre un problème.",
+    squadDescription: "Affiche une alerte quand une mission se termine ou nécessite une intervention.",
     credit: "Solde Power bas",
-    creditDescription: "Une alerte apparaît lorsque votre réserve passe sous 10 % de sa capacité.",
+    creditDescription: "Affiche une alerte lorsque votre réserve passe sous 10 % de sa capacité.",
     desktop: "Notifications du navigateur",
-    desktopDescription: "Recevez les alertes de mission et de Power dans les notifications de votre ordinateur.",
+    desktopDescription: "Idealy peut afficher une alerte sur cet appareil lorsqu’un nouveau livrable est terminé.",
     enable: "Activer les notifications",
     enabled: "Notifications activées",
     denied: "Autorisez les notifications dans les paramètres de votre navigateur pour les activer.",
@@ -35,14 +34,14 @@ const copy = {
   },
   en: {
     title: "Notifications",
-    description: "Choose the alerts that help while you work in Idealy.",
+    description: "Choose alerts for mission results, low Power balance and completed deliverables.",
     inApp: "In Idealy",
     squad: "Mission result",
-    squadDescription: "See a message when the squad finishes or encounters a problem.",
+    squadDescription: "Show an alert when a mission finishes or needs attention.",
     credit: "Low Power balance",
-    creditDescription: "Get an alert when your balance drops below 10% of its capacity.",
+    creditDescription: "Show an alert when your balance drops below 10% of its capacity.",
     desktop: "Browser notifications",
-    desktopDescription: "Receive mission and Power alerts in your computer’s notifications.",
+    desktopDescription: "Idealy can show an alert on this device when a new deliverable is complete.",
     enable: "Enable notifications",
     enabled: "Notifications enabled",
     denied: "Allow notifications in your browser settings to enable them here.",
@@ -53,14 +52,14 @@ const copy = {
   },
   es: {
     title: "Notificaciones",
-    description: "Elige las alertas útiles mientras trabajas en Idealy.",
+    description: "Elige alertas para resultados de misión, saldo bajo de Power y entregables terminados.",
     inApp: "En Idealy",
     squad: "Resultado de una misión",
-    squadDescription: "Recibe un aviso cuando el equipo termine o encuentre un problema.",
+    squadDescription: "Muestra un aviso cuando una misión termina o necesita atención.",
     credit: "Saldo bajo de Power",
-    creditDescription: "Recibe una alerta cuando tu saldo baje del 10 % de su capacidad.",
+    creditDescription: "Muestra un aviso cuando el saldo baja del 10 % de su capacidad.",
     desktop: "Notificaciones del navegador",
-    desktopDescription: "Recibe alertas de misión y Power en las notificaciones de tu ordenador.",
+    desktopDescription: "Idealy puede mostrar una alerta en este dispositivo cuando termina un nuevo entregable.",
     enable: "Activar notificaciones",
     enabled: "Notificaciones activadas",
     denied: "Permite las notificaciones en los ajustes del navegador para activarlas aquí.",
@@ -124,11 +123,6 @@ export default function NotificationsPage() {
     }
   };
 
-  const rows: { id: LocalPreference; title: string; description: string }[] = [
-    { id: "squad", title: text.squad, description: text.squadDescription },
-    { id: "credit", title: text.credit, description: text.creditDescription },
-  ];
-
   return (
     <div aria-busy={!ready} className="space-y-7">
       <header>
@@ -138,7 +132,10 @@ export default function NotificationsPage() {
 
       <section aria-labelledby="idealy-notifications-heading" className="space-y-3">
         <h2 className="text-xs font-semibold uppercase tracking-[.12em] text-muted-foreground" id="idealy-notifications-heading">{text.inApp}</h2>
-        {rows.map(({ id, title, description }) => (
+        {([
+          { id: "squad", title: text.squad, description: text.squadDescription },
+          { id: "credit", title: text.credit, description: text.creditDescription },
+        ] as const).map(({ id, title, description }) => (
           <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-outline-variant/70 bg-surface-container-low px-4 py-4 transition-colors hover:bg-surface-container-high sm:px-5" key={id}>
             <span className="min-w-0">
               <span className="block text-sm font-medium">{title}</span>

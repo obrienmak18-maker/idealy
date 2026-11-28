@@ -44,6 +44,7 @@ const LibraryPage = lazy(() =>
     default: module.LibraryPage,
   }))
 );
+const NotificationCenterPage = lazy(() => import("./components/pages/NotificationCenterPage").then((module) => ({ default: module.NotificationCenterPage })));
 const SettingsPage = lazy(() =>
   import("./components/pages/SettingsPage").then((module) => ({
     default: module.SettingsPage,
@@ -104,6 +105,7 @@ const PROTECTED_PAGES = new Set([
   "settings",
   "plugins",
   "onboarding",
+  "notifications",
 ]);
 
 const StudioLayoutSkeleton: React.FC = () => (
@@ -165,6 +167,7 @@ const AppContent: React.FC = () => {
     artifacts,
     activeArtifact,
     setActivePage,
+    sendMessage,
     userWay,
     language,
   } = useApp();
@@ -463,6 +466,7 @@ const AppContent: React.FC = () => {
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-bg-base text-text-main font-sans selection:bg-brand-primary/20">
+      <NotificationBanner />
       <a className="idealy-skip-link" href="#main-content">
         {t("common.skipToMain")}
       </a>
@@ -482,6 +486,8 @@ const AppContent: React.FC = () => {
             <AgentsPage />
           ) : activePage === "library" ? (
             <LibraryPage />
+          ) : activePage === "notifications" ? (
+            <NotificationCenterPage />
           ) : activePage === "settings" ? (
             <SettingsPage />
           ) : activePage === "about" ||
@@ -498,7 +504,6 @@ const AppContent: React.FC = () => {
                 id="main-content"
               >
                 <MessageList />
-                <NotificationBanner />
                 <ClarifyingQuestionsCard />
                 {activeMessages.length > 0 && <Composer />}
               </main>
@@ -517,6 +522,7 @@ const AppContent: React.FC = () => {
         isOpen={isLiveVoiceOpen}
         onClose={handleCloseLiveVoice}
         wayName={userWay}
+        onSendTranscript={(transcript) => { void sendMessage(transcript); }}
       />
     </div>
   );

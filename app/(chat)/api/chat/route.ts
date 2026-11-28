@@ -336,6 +336,7 @@ async function streamIdealyEdgeResponse({
   language,
   requestedAgent,
   requestedAgents,
+  connectors,
   provider,
   model,
 }: {
@@ -352,13 +353,14 @@ async function streamIdealyEdgeResponse({
   language?: string | null;
   requestedAgent?: string | null;
   requestedAgents?: string[];
+  connectors?: string[];
   provider?: string;
   model?: string;
 }) {
   const supabaseAccessToken = await getSupabaseAccessToken(request);
   if (!supabaseAccessToken) {
     throw new Error(
-      "La session Supabase n’est pas disponible. Reconnectez-vous pour continuer."
+      "Votre identité Idealy a été reconnue, mais le jeton Supabase associé n’est pas disponible pour le moteur IA. Le pont d’identité Firebase–Supabase doit être vérifié côté serveur ; ne relancez pas une connexion en boucle."
     );
   }
 
@@ -366,6 +368,7 @@ async function streamIdealyEdgeResponse({
     body: JSON.stringify({
       idempotencyKey,
       intentCategory,
+      ...(connectors?.length ? { connectors } : {}),
       ...(missionId ? { missionId, workspaceStream: true } : {}),
       maxTokens: missionId ? 32000 : 8000,
       mode: "auto",
@@ -666,6 +669,11 @@ export async function POST(request: Request) {
       .filter((name): name is string => !!name);
     const requestedAgents = resolvedAgents.slice(0, 3);
     const requestedAgent = requestedAgents[0] ?? null;
+    const supportedConnectorIds = new Set(["github", "google", "google-drive", "vercel", "canva", "figma", "notion", "slack"]);
+    const selectedConnectors = [...new Set(
+      (Array.isArray(requestBody.connectors) ? requestBody.connectors : [])
+        .filter((id): id is string => typeof id === "string" && supportedConnectorIds.has(id))
+    )].slice(0, 8);
 
     // Fast, resilient interceptor for conversational greetings across all environments
     if (lastUserPrompt && isSimpleGreeting(lastUserPrompt)) {
@@ -1087,6 +1095,7 @@ export async function POST(request: Request) {
                   language: userLanguage,
                   requestedAgent,
                   requestedAgents,
+                  connectors: selectedConnectors,
                   provider: modelConfig?.edgeProvider ?? modelConfig?.provider,
                   model: modelConfig?.edgeModel,
                 });
@@ -1402,7 +1411,8 @@ export async function POST(request: Request) {
         "AI Gateway requires a valid credit card on file to service requests"
       )
     ) {
-      return new ChatbotError("bad_request:activate_gateway").toResponse();
+      // The product uses direct provider keys; never send users to a Gateway billing flow.
+      return new ChatbotError("offline:chat").toResponse();
     }
 
     console.error("Unhandled error in chat API:", error, { vercelId });

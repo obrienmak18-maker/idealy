@@ -35,6 +35,41 @@ export function getVoiceForWay(way?: string | null): string {
   return WAY_VOICE_MAP[normalized] || "Puck";
 }
 
+export function getLiveVoiceSessionErrorMessage(input: {
+  status: number;
+  hasBearerToken: boolean;
+  language: string;
+  serverMessage?: string;
+}): string {
+  const language = input.language.toLowerCase();
+  const isFr = language.startsWith("fr");
+  const isEs = language.startsWith("es");
+
+  if (input.status === 401 && !input.hasBearerToken) {
+    return isFr
+      ? "Connectez-vous à Idealy pour utiliser le mode vocal Live."
+      : isEs
+        ? "Inicia sesión en Idealy para usar el modo de voz en vivo."
+        : "Sign in to Idealy to use Live voice mode.";
+  }
+
+  if (input.status === 401) {
+    return isFr
+      ? "Le serveur n’a pas pu vérifier le jeton Firebase de cette session. Votre connexion locale peut rester active ; vérifiez la configuration Firebase côté serveur si le problème persiste."
+      : isEs
+        ? "El servidor no pudo verificar el token Firebase de esta sesión. Tu sesión local puede seguir activa; revisa la configuración Firebase del servidor si el problema persiste."
+        : "The server could not verify this session's Firebase token. Your local sign-in may still be active; check the server-side Firebase configuration if the problem persists.";
+  }
+
+  if (input.serverMessage?.trim()) return input.serverMessage.trim();
+
+  return isFr
+    ? "Impossible de préparer la session vocale Live. Vérifiez la configuration Gemini et réessayez."
+    : isEs
+      ? "No se pudo preparar la sesión de voz Live. Revisa la configuración de Gemini e inténtalo de nuevo."
+      : "Unable to prepare the Live voice session. Check the Gemini configuration and try again.";
+}
+
 const PCM_CHUNK_SAMPLES = 2048;
 
 export class LiveAudioClient {
@@ -115,20 +150,22 @@ export class LiveAudioClient {
         }
       );
       if (!response.ok) {
-        const isFr = lang.startsWith("fr");
-        const isEs = lang.startsWith("es");
+        const payload = (await response.json().catch(() => null)) as
+          | { error?: unknown; message?: unknown }
+          | null;
+        const serverMessage =
+          typeof payload?.error === "string"
+            ? payload.error
+            : typeof payload?.message === "string"
+              ? payload.message
+              : undefined;
         throw new Error(
-          response.status === 401
-            ? isFr
-              ? "Reconnectez-vous à Idealy pour utiliser le mode vocal Live."
-              : isEs
-                ? "Inicia sesión en Idealy para usar el modo de voz en vivo."
-                : "Sign in to Idealy to use Live voice mode."
-            : isFr
-              ? "Impossible de préparer la session vocale Live."
-              : isEs
-                ? "No se pudo preparar la sesión de voz en vivo."
-                : "Unable to prepare the Live voice session."
+          getLiveVoiceSessionErrorMessage({
+            status: response.status,
+            hasBearerToken: Boolean(bearer),
+            language: lang,
+            serverMessage,
+          })
         );
       }
       const config = (await response.json()) as {

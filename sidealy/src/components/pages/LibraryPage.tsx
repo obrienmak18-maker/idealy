@@ -22,7 +22,7 @@ import { PageFrame } from "../layout/PageFrame";
 type LibraryFilter = "all" | "chats" | "artifacts" | "pinned";
 
 export const LibraryPage: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, ti, language } = useTranslation();
   const {
     artifacts,
     conversations,
@@ -126,7 +126,7 @@ export const LibraryPage: React.FC = () => {
   };
 
   const handleLaunchWithPrompt = (prompt: string, title?: string) => {
-    createConversation(undefined, title ?? "Nouvelle création");
+    createConversation(undefined, title ?? t("library.defaultCreationTitle"));
     setDraft(prompt);
     setActivePage("chat");
   };
@@ -139,7 +139,7 @@ export const LibraryPage: React.FC = () => {
     }`;
 
   const formatDate = (ts: number) =>
-    new Date(ts).toLocaleDateString("fr-FR", {
+    new Date(ts).toLocaleDateString(language === "fr" ? "fr-FR" : language === "es" ? "es-ES" : "en-US", {
       day: "numeric",
       month: "short",
       hour: "2-digit",
@@ -147,13 +147,13 @@ export const LibraryPage: React.FC = () => {
     });
 
   return (
-    <PageFrame label="Bibliothèque">
+    <PageFrame label={t("library.title")}>
       <div className="idealy-page-enter mx-auto max-w-4xl px-4 py-8 pb-14">
         {/* ─── En-tête épuré sans top bar robotique ───────────────────────── */}
         <div className="flex items-center justify-between pb-5">
           <div>
             <h1 className="text-xl font-bold tracking-tight text-[var(--dsw-alias-label-primary)]">
-              Bibliothèque
+              {t("library.title")}
             </h1>
             <p className="text-xs text-[var(--dsw-alias-label-secondary)] mt-0.5">
               {t("library.subtitle")}
@@ -168,7 +168,7 @@ export const LibraryPage: React.FC = () => {
             type="button"
           >
             <Plus aria-hidden="true" className="h-3.5 w-3.5" />
-            Nouvelle discussion
+            {t("library.newDiscussion")}
           </button>
         </div>
 
@@ -195,19 +195,19 @@ export const LibraryPage: React.FC = () => {
         {/* ─── Filter pills ───────────────────────────────────────────── */}
         <div className="flex items-center gap-1.5 mt-3 overflow-x-auto pb-1 scrollbar-none">
           <button className={filterPillClass(filter === "all")} onClick={() => setFilter("all")} type="button">
-            Tout
+            {t("library.filterAll")}
           </button>
           <button className={filterPillClass(filter === "chats")} onClick={() => setFilter("chats")} type="button">
             <MessageSquare className="h-3 w-3" />
-            Discussions ({activeConversationsCount})
+            {ti("library.filterDiscussions", { count: activeConversationsCount })}
           </button>
           <button className={filterPillClass(filter === "artifacts")} onClick={() => setFilter("artifacts")} type="button">
             <Code2 className="h-3 w-3" />
-            Livrables ({artifacts.length})
+            {ti("library.filterDeliverables", { count: artifacts.length })}
           </button>
           <button className={filterPillClass(filter === "pinned")} onClick={() => setFilter("pinned")} type="button">
             <Pin className="h-3 w-3" />
-            Épinglés
+            {t("library.filterPinned")}
           </button>
         </div>
 
@@ -215,11 +215,11 @@ export const LibraryPage: React.FC = () => {
         <div className="mt-4 flex items-center gap-4 text-[11px] text-[var(--dsw-alias-label-tertiary)]">
           <span className="flex items-center gap-1">
             <MessageSquare className="h-3 w-3 text-[var(--idealy-teal-petrol)]" />
-            {activeConversationsCount} discussions
+            {ti("library.statsDiscussions", { count: activeConversationsCount })}
           </span>
           <span className="flex items-center gap-1">
             <Code2 className="h-3 w-3 text-[var(--idealy-indigo)]" />
-            {artifacts.length} livrables de code
+            {ti("library.statsDeliverables", { count: artifacts.length })}
           </span>
         </div>
 
@@ -228,16 +228,16 @@ export const LibraryPage: React.FC = () => {
           <section className="mt-6">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--dsw-alias-label-tertiary)] mb-2 flex items-center gap-1.5">
               <MessageSquare className="h-3.5 w-3.5 text-[var(--idealy-teal-petrol)]" />
-              Discussions
+              {t("library.sectionDiscussions")}
             </h3>
 
             {matchingConversations.length > 0 ? (
               <div className="space-y-6">
                 {[
-                  ["Aujourd'hui", groupedConversations.today],
-                  ["Hier", groupedConversations.yesterday],
-                  ["7 derniers jours", groupedConversations.lastWeek],
-                  ["Plus ancien", groupedConversations.older],
+                  [t("library.today"), groupedConversations.today],
+                  [t("library.yesterday"), groupedConversations.yesterday],
+                  [t("library.last7Days"), groupedConversations.lastWeek],
+                  [t("library.older"), groupedConversations.older],
                 ].map(([label, items]) => {
                   const list = items as typeof matchingConversations;
                   if (list.length === 0) return null;
@@ -274,7 +274,7 @@ export const LibraryPage: React.FC = () => {
                                   e.stopPropagation();
                                   togglePinConversation(conv.id);
                                 }}
-                                title={conv.isPinned ? "Désépingler" : "Épingler"}
+                                title={conv.isPinned ? t("library.unpin") : t("library.pin")}
                                 type="button"
                               >
                                 <Pin className="h-3 w-3" />
@@ -284,14 +284,14 @@ export const LibraryPage: React.FC = () => {
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   openConfirmModal({
-                                    title: "Supprimer cette discussion ?",
-                                    confirmLabel: "Supprimer",
+                                    title: t("library.deleteTitle"),
+                                    confirmLabel: t("library.deleteConfirm"),
                                     isDestructive: true,
-                                    message: `Supprimer « ${conv.title} » ?`,
+                                    message: ti("library.deleteMessage", { title: conv.title }),
                                     onConfirm: () => deleteConversation(conv.id),
                                   });
                                 }}
-                                title="Supprimer"
+                                title={t("library.deleteConfirm")}
                                 type="button"
                               >
                                 <Trash2 className="h-3 w-3" />
@@ -306,7 +306,7 @@ export const LibraryPage: React.FC = () => {
               </div>
             ) : (filter === "chats" || filter === "pinned") ? (
               <div className="rounded-xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)]/40 p-6 text-center text-xs text-[var(--dsw-alias-label-secondary)]">
-                Aucune discussion ne correspond à vos critères.
+                {t("library.noMatchingDiscussions")}
               </div>
             ) : null}
           </section>
@@ -317,7 +317,7 @@ export const LibraryPage: React.FC = () => {
           <section className="mt-7">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--dsw-alias-label-tertiary)] mb-2 flex items-center gap-1.5">
               <Code2 className="h-3.5 w-3.5 text-[var(--idealy-indigo)]" />
-              Livrables de Code
+              {t("library.sectionDeliverables")}
             </h3>
 
             {matchingArtifacts.length > 0 ? (
@@ -356,7 +356,7 @@ export const LibraryPage: React.FC = () => {
               </div>
             ) : filter === "artifacts" ? (
               <div className="rounded-xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)]/40 p-6 text-center text-xs text-[var(--dsw-alias-label-secondary)]">
-                Aucun livrable généré pour le moment.
+                {t("library.noDeliverables")}
               </div>
             ) : null}
           </section>
@@ -367,7 +367,7 @@ export const LibraryPage: React.FC = () => {
           <div className="mt-8 rounded-xl border border-[var(--idealy-teal-petrol)]/20 bg-[var(--idealy-teal-bg)]/10 p-4">
             <h3 className="text-xs font-bold text-[var(--dsw-alias-label-primary)] flex items-center gap-1.5">
               <Sparkles className="h-3.5 w-3.5 text-[var(--idealy-teal-petrol)]" />
-              Projets recommandés pour débuter votre bibliothèque
+              {t("library.recommendedTitle")}
             </h3>
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
               <button
@@ -375,7 +375,7 @@ export const LibraryPage: React.FC = () => {
                 onClick={() =>
                   handleLaunchWithPrompt(
                     "Construis une application web React avec Tailwind CSS et dashboard interactif.",
-                    "Application Dashboard React",
+                    t("library.webAppProjectTitle"),
                   )
                 }
                 type="button"
@@ -385,10 +385,10 @@ export const LibraryPage: React.FC = () => {
                 </div>
                 <div>
                   <h4 className="text-xs font-bold text-[var(--dsw-alias-label-primary)]">
-                    Application Web Complète
+                    {t("library.webAppTitle")}
                   </h4>
                   <p className="text-[11px] text-[var(--dsw-alias-label-secondary)] mt-0.5">
-                    Dashboard modulaire avec React et Tailwind.
+                    {t("library.webAppDescription")}
                   </p>
                 </div>
               </button>
@@ -397,7 +397,7 @@ export const LibraryPage: React.FC = () => {
                 onClick={() =>
                   handleLaunchWithPrompt(
                     "Conçois une architecture d'API sécurisée avec schéma de base de données PostgreSQL.",
-                    "Architecture Backend & Schéma",
+                    t("library.backendProjectTitle"),
                   )
                 }
                 type="button"
@@ -407,10 +407,10 @@ export const LibraryPage: React.FC = () => {
                 </div>
                 <div>
                   <h4 className="text-xs font-bold text-[var(--dsw-alias-label-primary)]">
-                    Architecture & Données
+                    {t("library.backendTitle")}
                   </h4>
                   <p className="text-[11px] text-[var(--dsw-alias-label-secondary)] mt-0.5">
-                    API sécurisée avec schéma PostgreSQL.
+                    {t("library.backendDescription")}
                   </p>
                 </div>
               </button>

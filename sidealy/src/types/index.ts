@@ -134,7 +134,10 @@ export interface AssistantToolActivity {
     | "generateImage"
     | "dispatchSubAgents"
     | "generateVideo"
-    | "renderWidget";
+    | "renderWidget"
+    | "connectorAction";
+  connectorId?: string;
+  toolId?: string;
   output?: Record<string, unknown>;
   state: "input-available" | "output-available" | "output-error";
   toolCallId: string;
@@ -214,6 +217,7 @@ export interface Message {
   artifactIds?: string[];
   attachments?: Attachment[];
   content: string;
+  connectors?: string[];
   conversationId: string;
   createdAt: number;
   fileEvents?: MissionFileActivity[];

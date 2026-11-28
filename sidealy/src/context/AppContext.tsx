@@ -146,6 +146,7 @@ export type AppPage =
   | "chat"
   | "connectors"
   | "library"
+  | "notifications"
   | "agents"
   | "settings"
   | "welcome"
@@ -171,6 +172,7 @@ const pagePaths: Record<AppPage, string> = {
   docs: "/docs",
   eula: "/eula",
   library: "/studio/library",
+  notifications: "/studio/notifications",
   login: "/login",
   onboarding: "/onboarding",
   plugins: "/studio/connectors",
@@ -192,6 +194,7 @@ function pageFromPath(pathname: string): AppPage {
     "/agents": "agents",
     "/auth/action": "authAction",
     "/library": "library",
+    "/notifications": "notifications",
     "/settings": "settings",
   };
   const alias = routeAliases[path];
@@ -1012,15 +1015,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     URL.revokeObjectURL(url);
   };
 
-  // Artifact management
+  // Open a deliverable in the conversation that owns it, regardless of the
+  // currently selected conversation (notifications, Library and mobile drawer).
   const openArtifact = (id: string) => {
-    const belongsToActiveConversation = artifacts.some(
-      (artifact) =>
-        artifact.id === id && artifact.conversationId === activeConversation?.id
-    );
-    if (belongsToActiveConversation) {
-      setActiveArtifactId(id);
-    }
+    const artifact = artifacts.find((candidate) => candidate.id === id);
+    if (!artifact) return;
+
+    setActiveConversationIdState(artifact.conversationId);
+    StorageService.saveActiveConversationId(artifact.conversationId);
+    setActiveArtifactId(artifact.id);
+    setActivePage("chat");
+    setIsMobileDrawerOpen(false);
   };
 
   const updateArtifactContent = useCallback(
@@ -1152,6 +1157,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         )
       : messages;
     const messageAttachments = attachments ?? replacedMessage?.attachments;
+    const selectedConnectors = sendOpts?.connectors ?? replacedMessage?.connectors;
 
     // 1. Create and add user message
     const userMessage: Message = {
@@ -1160,6 +1166,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
           ? messageAttachments
           : undefined,
       content: content.trim(),
+      ...(selectedConnectors?.length ? { connectors: [...new Set(selectedConnectors)] } : {}),
       conversationId: currentConvId,
       createdAt: Date.now(),
       id: crypto.randomUUID(),
@@ -1558,7 +1565,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
             });
           },
         },
-        connectors: sendOpts?.connectors,
+        connectors: selectedConnectors,
         content: content.trim(),
         conversationId: currentConvId,
         conversationTitle: activeConversation.title,
