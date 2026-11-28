@@ -245,13 +245,12 @@ export async function executeConnectorTool(input: {
   spec: ConnectorToolSpec;
   arguments: Record<string, unknown>;
   accessToken: string;
+  supabaseUrl: string;
+  apiKey: string;
   signal: AbortSignal;
 }) {
-  const supabaseUrl = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/+$/, "");
-  const apiKey =
-    Deno.env.get("SUPABASE_ANON_KEY")?.trim() ||
-    Deno.env.get("SUPABASE_PUBLISHABLE_KEY")?.trim() ||
-    "";
+  const supabaseUrl = input.supabaseUrl.trim().replace(/\/+$/, "");
+  const apiKey = input.apiKey.trim();
 
   if (!supabaseUrl || !apiKey || !input.accessToken) {
     return {
