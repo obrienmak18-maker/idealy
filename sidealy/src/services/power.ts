@@ -96,7 +96,7 @@ export async function fetchPower(signal?: AbortSignal): Promise<PowerResult> {
       "Mana";
     const power: PowerStatus = {
       balance,
-      canExecute: data.canExecute !== false,
+      canExecute: data.canExecute === true,
       periodKey:
         typeof data.lastMonthlyAllocationAt === "string"
           ? data.lastMonthlyAllocationAt
