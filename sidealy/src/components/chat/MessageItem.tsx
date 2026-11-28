@@ -23,6 +23,8 @@ import { ProjectSummaryCard } from "./ProjectSummaryCard";
 import { CodeBlock } from "./CodeBlock";
 import { MissionPlanCard } from "./MissionPlanCard";
 import { RunStage } from "./RunStage";
+import { getConnectorBrandLogo } from "../connectors/brand-logos";
+import { DEFAULT_CONNECTORS_CATALOG } from "../connectors/default-connectors";
 
 export const MessageItem: React.FC<{ message: Message }> = ({ message }) => {
   const { activeMessages, artifacts, openConfirmModal, sendMessage, userWay, language } = useApp();
@@ -142,6 +144,9 @@ export const MessageItem: React.FC<{ message: Message }> = ({ message }) => {
   const nonCodeArtifacts = useMemo(
     () => messageArtifacts.filter((a) => a.type !== "code"),
     [messageArtifacts]
+  );
+  const connectorActivities = (message.activities ?? []).filter(
+    (activity) => activity.kind === "connectorAction"
   );
 
   // Parse inline elements (bold, code)
@@ -327,6 +332,32 @@ export const MessageItem: React.FC<{ message: Message }> = ({ message }) => {
       {/* User Bubble with Prompt Actions (Copy + Pencil Edit) */}
       {isUser ? (
         <div className="group/user flex flex-col items-end gap-1.5 max-w-full">
+          {/* Connector selections travel as metadata, not as slash commands or prompt text. */}
+          {message.connectors && message.connectors.length > 0 && (
+            <div
+              aria-label={language === "en" ? "Connectors used" : language === "es" ? "Conectores utilizados" : "Connecteurs utilisés"}
+              className="flex items-center justify-end gap-1.5 mb-1"
+            >
+              {message.connectors.map((connectorId) => {
+                const connector = DEFAULT_CONNECTORS_CATALOG.find(
+                  (item) => item.id === connectorId
+                );
+                const label = connector?.name ?? connectorId;
+                return (
+                  <span
+                    aria-label={label}
+                    className="grid h-7 w-7 place-items-center rounded-lg border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-1)] text-[var(--dsw-alias-label-secondary)]"
+                    data-connector-id={connectorId}
+                    key={connectorId}
+                    title={label}
+                  >
+                    {getConnectorBrandLogo(connectorId, "h-4 w-4", 16)}
+                  </span>
+                );
+              })}
+            </div>
+          )}
+
           {/* Attachments preview */}
           {message.attachments && message.attachments.length > 0 && (
             <div className="flex flex-wrap gap-2 justify-end mb-1">
@@ -456,6 +487,62 @@ export const MessageItem: React.FC<{ message: Message }> = ({ message }) => {
             renderFormattedContent={renderFormattedContent}
             run={resolvedRun}
           />
+
+          {connectorActivities.length > 0 && (
+            <div
+              aria-label={language === "en" ? "Connector actions" : language === "es" ? "Acciones de conectores" : "Actions des connecteurs"}
+              className="space-y-1.5"
+            >
+              {connectorActivities.map((activity) => {
+                const connector = DEFAULT_CONNECTORS_CATALOG.find(
+                  (item) => item.id === activity.connectorId
+                );
+                const connectorName = connector?.name ?? activity.connectorId ?? "Connector";
+                const toolLabels: Record<string, { fr: string; en: string; es: string }> = {
+                  "github-list-repositories": { fr: "Liste des dépôts", en: "Repository list", es: "Lista de repositorios" },
+                  "github-read-repository": { fr: "Lecture du dépôt", en: "Repository details", es: "Detalles del repositorio" },
+                  "google-drive-list-drive-files": { fr: "Recherche Drive", en: "Drive file search", es: "Búsqueda en Drive" },
+                  "google-drive-read-drive-metadata": { fr: "Lecture des métadonnées", en: "File metadata", es: "Metadatos del archivo" },
+                  "vercel-list-projects": { fr: "Liste des projets", en: "Project list", es: "Lista de proyectos" },
+                  "vercel-get-deployment": { fr: "État du déploiement", en: "Deployment status", es: "Estado del despliegue" },
+                  "canva-list-designs": { fr: "Liste des designs", en: "Design list", es: "Lista de diseños" },
+                  "canva-get-design": { fr: "Lecture du design", en: "Design details", es: "Detalles del diseño" },
+                  "figma-read-file": { fr: "Lecture du fichier", en: "File details", es: "Detalles del archivo" },
+                  "figma-export-assets": { fr: "Export des éléments", en: "Asset export", es: "Exportación de recursos" },
+                  "notion-search-pages": { fr: "Recherche de pages", en: "Page search", es: "Búsqueda de páginas" },
+                  "notion-read-page": { fr: "Lecture de la page", en: "Page details", es: "Detalles de página" },
+                  "slack-list-channels": { fr: "Liste des canaux", en: "Channel list", es: "Lista de canales" },
+                };
+                const toolLabel = activity.toolId
+                  ? toolLabels[activity.toolId]?.[language] ?? activity.toolId.replaceAll("-", " ")
+                  : language === "en" ? "Connector action" : language === "es" ? "Acción del conector" : "Action du connecteur";
+                const statusLabel = activity.state === "input-available"
+                  ? language === "en" ? "Running" : language === "es" ? "En curso" : "En cours"
+                  : activity.state === "output-available"
+                    ? language === "en" ? "Completed" : language === "es" ? "Completado" : "Terminé"
+                    : language === "en" ? "Not completed" : language === "es" ? "No completado" : "Non terminée";
+                return (
+                  <div
+                    className="flex items-center gap-2 rounded-xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-1)] px-3 py-2 text-xs text-[var(--dsw-alias-label-secondary)]"
+                    key={activity.toolCallId}
+                  >
+                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-[var(--dsw-alias-bg-base)]">
+                      {getConnectorBrandLogo(activity.connectorId ?? "", "h-4 w-4", 16)}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">
+                      <span className="font-medium text-[var(--dsw-alias-label-primary)]">{connectorName}</span>
+                      <span className="mx-1.5 text-[var(--dsw-alias-label-tertiary)]">·</span>
+                      {toolLabel}
+                    </span>
+                    <span className={activity.state === "output-error" ? "text-amber-600 dark:text-amber-400" : "text-[var(--dsw-alias-label-tertiary)]"}>
+                      {activity.state === "output-available" ? <Check className="h-3.5 w-3.5" /> : activity.state === "output-error" ? <AlertTriangle className="h-3.5 w-3.5" /> : "…"}
+                    </span>
+                    <span className="shrink-0">{statusLabel}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
           {message.mission && (
             <MissionPlanCard messageId={message.id} mission={message.mission} />
