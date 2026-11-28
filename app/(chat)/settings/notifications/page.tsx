@@ -8,6 +8,7 @@ import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   readIdealyNotificationPreferences,
   writeIdealyNotificationPreferences,
+  type IdealyNotificationPreferences,
 } from "@/lib/client-notifications";
 
 type PermissionState = NotificationPermission | "unsupported";
