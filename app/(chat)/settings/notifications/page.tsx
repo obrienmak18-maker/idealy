@@ -8,7 +8,6 @@ import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   readIdealyNotificationPreferences,
   writeIdealyNotificationPreferences,
-  type IdealyNotificationPreferences,
 } from "@/lib/client-notifications";
 
 type PermissionState = NotificationPermission | "unsupported";
@@ -16,7 +15,6 @@ const copy = {
   fr: {
     title: "Notifications",
     description: "Recevez une alerte de navigateur lorsque votre livrable Idealy est terminé.",
-    
     desktop: "Notifications du navigateur",
     desktopDescription: "Idealy peut afficher une alerte sur cet appareil lorsqu’un nouveau livrable est terminé.",
     enable: "Activer les notifications",
@@ -24,13 +22,10 @@ const copy = {
     denied: "Autorisez les notifications dans les paramètres de votre navigateur pour les activer.",
     unsupported: "Ce navigateur ne prend pas en charge les notifications système.",
     permissionDenied: "Le navigateur a refusé les notifications. Modifiez cette autorisation dans ses paramètres.",
-    saved: "Préférence enregistrée sur cet appareil.",
-    saveError: "Impossible d’enregistrer cette préférence sur cet appareil.",
   },
   en: {
     title: "Notifications",
     description: "Receive a browser alert when an Idealy deliverable is complete.",
-    
     desktop: "Browser notifications",
     desktopDescription: "Idealy can show an alert on this device when a new deliverable is complete.",
     enable: "Enable notifications",
@@ -38,13 +33,10 @@ const copy = {
     denied: "Allow notifications in your browser settings to enable them here.",
     unsupported: "This browser does not support system notifications.",
     permissionDenied: "Your browser blocked notifications. Change this permission in its settings.",
-    saved: "Preference saved on this device.",
-    saveError: "This preference could not be saved on this device.",
   },
   es: {
     title: "Notificaciones",
     description: "Recibe una alerta del navegador cuando termine un entregable de Idealy.",
-    
     desktop: "Notificaciones del navegador",
     desktopDescription: "Idealy puede mostrar una alerta en este dispositivo cuando termina un nuevo entregable.",
     enable: "Activar notificaciones",
@@ -52,8 +44,6 @@ const copy = {
     denied: "Permite las notificaciones en los ajustes del navegador para activarlas aquí.",
     unsupported: "Este navegador no admite notificaciones del sistema.",
     permissionDenied: "El navegador bloqueó las notificaciones. Cambia este permiso en sus ajustes.",
-    saved: "Preferencia guardada en este dispositivo.",
-    saveError: "No se pudo guardar esta preferencia en este dispositivo.",
   },
 } as const;
 
