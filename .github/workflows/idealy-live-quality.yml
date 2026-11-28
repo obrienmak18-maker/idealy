@@ -55,6 +55,9 @@ jobs:
       - name: Connector registry contract
         run: pnpm test:connectors
 
+      - name: Chat connector integration contract
+        run: pnpm test:chat-connectors
+
       - name: Authentication outcome contract
         run: pnpm test:auth-outcome
 
