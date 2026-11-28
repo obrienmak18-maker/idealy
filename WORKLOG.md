@@ -1,0 +1,46 @@
+# Idealy production-readiness worklog
+
+## Scope and branch
+
+- Base: `feat/idealy-live-backend`
+- Work branch: `fix/idealy-production-readiness-final`
+- Repository: `obrienmak18-maker/idealy`
+- No secrets or credentials were read or changed.
+
+## Changes committed
+
+1. Stop control: render the same Stop button for both AI SDK `submitted` and `streaming` states. Previously it was rendered only for `submitted`, so the transition to `streaming` removed the DOM node while generation was still active.
+2. Hydration: defer cached artifact visibility until after mount. The artifact selector can read a client SWR cache that is not present during server rendering; the first server/client render now uses the same hidden state.
+3. Canonical origin: added `lib/seo/site-url.ts` and reused it for the root metadata, robots and sitemap.
+4. Crawlers: `robots.ts` now explicitly permits Googlebot, Bingbot and OAI-SearchBot on public paths, blocks only `/api/`, and disallows GPTBot separately because it is the training crawler rather than the search crawler.
+5. Sitemap: removed the root duplicate because production's root canonical was previously observed to resolve to `/welcome`; added the public support and legal URLs.
+6. Private surfaces: added noindex metadata to the auth layout, a noindex meta tag to the Sidealy studio shell, and `X-Robots-Tag: noindex, nofollow` headers for studio, chat, settings, connectors, plugins, onboarding, library and API paths.
+7. Connector key handling: removed fallback encryption secrets and the hard-coded seed. Connector encryption now requires `INTEGRATION_ENCRYPTION_KEY` to be valid base64 decoding to exactly 32 bytes.
+8. Connector status: removed the Supabase anon-key fallback from the direct admin client; it now uses only `SUPABASE_SERVICE_ROLE_KEY`.
+
+## Evidence collected from source
+
+- `components/chat/multimodal-input.tsx`: the prior conditional was `status === "submitted"`; it now keeps the same component mounted for `submitted || streaming`.
+- `components/chat/shell.tsx`: artifact visibility is now gated on a mount effect to prevent a client-only SWR cache value changing the first hydrated markup.
+- `hooks/use-artifact.ts`: `initialArtifactData.isVisible` is false and SWR is configured with a null fetcher plus fallback data; gating the selector avoids exposing an already-populated browser cache during hydration.
+- `lib/security/connector-encryption.ts`: no alternative secrets or development seed remain in key derivation.
+- `app/api/idealy/connectors/status/route.ts`: direct Supabase admin client uses the service-role key only.
+
+## Verification status
+
+No local shell, browser, Playwright runner, Vercel preview browser session, or Supabase deployment session was executed in this work session. Therefore no command exit codes, browser console captures, screenshots, three-run Playwright results, or preview URL verification are claimed here.
+
+The following remain unverified and must not be treated as PASS until actual CI/browser evidence is attached:
+- Stop-button Playwright matrix on desktop Chrome, tablet, Chrome mobile and Safari mobile for three consecutive runs.
+- Hydration console warnings and the origin of ECONNRESET.
+- typecheck, lint, build, unit tests and full E2E suite.
+- SEO response headers, rendered metadata, canonical tags and sitemap on a deployed preview.
+- All launch-blocker families in section F, including Way/profile fallback, plans/credits consistency, auth oscillation/timer cleanup, composer structured connector payloads, localization coverage, preview module graph/bundling, and generation quality.
+- Real-browser sign-in/out, locale persistence, generation, file list, live preview, stop and project restore at 1440/820/390 px.
+
+## Owner actions
+
+- Before connector credentials can be decrypted after removal of legacy fallback keys, set the existing production `INTEGRATION_ENCRYPTION_KEY` value to the same dedicated key previously used for encryption. If credentials were encrypted with a fallback secret or seed, reconnect or migrate those credentials using a controlled migration; do not guess or regenerate the key.
+- Run the repository CI and browser matrix, then deploy and verify a preview. Do not merge until all required gates pass.
+- Approve the draft EULA/privacy/terms and confirm the support mailbox before treating legal/support content as final.
+- Confirm whether GPTBot should remain disallowed; this branch keeps training-crawler access disabled while allowing OAI-SearchBot.
