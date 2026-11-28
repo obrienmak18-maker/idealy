@@ -16,13 +16,16 @@ const originalApiKey = process.env.OPENAI_API_KEY;
 const originalModel = process.env.OPENAI_TRANSCRIBE_MODEL;
 
 function requestWithAudio(file: { bytes: Uint8Array; name: string; type: string }, extraHeaders: HeadersInit = {}) {
-  const body = new FormData();
-  body.append("audio", new File([file.bytes], file.name, { type: file.type }));
-  return new Request("http://localhost/api/idealy/transcribe", {
-    body,
-    headers: extraHeaders,
-    method: "POST",
-  }) as unknown as Request;
+  const audio = new Blob([file.bytes], { type: file.type }) as Blob & { name: string };
+  Object.defineProperty(audio, "name", { value: file.name, configurable: false });
+  const form = {
+    get: (name: string) => name === "audio" ? audio : null,
+  };
+
+  return {
+    headers: new Headers(extraHeaders),
+    formData: async () => form,
+  } as unknown as Request;
 }
 
 describe("Idealy transcription route", () => {
