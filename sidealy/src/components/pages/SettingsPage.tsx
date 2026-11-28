@@ -39,6 +39,12 @@ import {
   resolveIdealyServiceState,
   type IdealyServiceState,
 } from "../../services/serviceHealth";
+import {
+  DEFAULT_NOTIFICATION_PREFERENCES,
+  readIdealyNotificationPreferences,
+  writeIdealyNotificationPreferences,
+  type IdealyNotificationPreferences,
+} from "../../../../lib/client-notifications";
 
 type Preferences = {
   accountEmail: string | null;
@@ -162,15 +168,14 @@ export const SettingsPage: React.FC = () => {
   const [notificationSupported, setNotificationSupported] = useState(false);
   const [notificationPermission, setNotificationPermission] =
     useState<NotificationPermission>("default");
-  const [buildNotificationsEnabled, setBuildNotificationsEnabled] = useState(false);
+  const [notificationPreferences, setNotificationPreferences] =
+    useState<IdealyNotificationPreferences>(DEFAULT_NOTIFICATION_PREFERENCES);
 
   useEffect(() => {
+    setNotificationPreferences(readIdealyNotificationPreferences());
     if (!("Notification" in window)) return;
     setNotificationSupported(true);
     setNotificationPermission(Notification.permission);
-    setBuildNotificationsEnabled(
-      window.localStorage.getItem("idealy_build_notifications_enabled") === "true"
-    );
   }, []);
 
   useEffect(() => {
@@ -271,11 +276,26 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
+  const updateNotificationPreference = (
+    key: "squad" | "credit",
+    value: boolean
+  ) => {
+    const next = { ...notificationPreferences, [key]: value };
+    setNotificationPreferences(next);
+    try {
+      writeIdealyNotificationPreferences(next);
+    } catch {
+      setNotificationPreferences(notificationPreferences);
+      setNotice(t("settings.notificationsPermissionNotGranted"));
+    }
+  };
+
   const toggleBuildNotifications = async () => {
     if (!notificationSupported) return;
-    if (buildNotificationsEnabled) {
-      window.localStorage.setItem("idealy_build_notifications_enabled", "false");
-      setBuildNotificationsEnabled(false);
+    if (notificationPreferences.desktop) {
+      const next = { ...notificationPreferences, desktop: false };
+      setNotificationPreferences(next);
+      writeIdealyNotificationPreferences(next);
       setNotice(t("settings.notificationsDisabled"));
       return;
     }
@@ -286,13 +306,15 @@ export const SettingsPage: React.FC = () => {
           ? await Notification.requestPermission()
           : Notification.permission;
       setNotificationPermission(permission);
+      const next = {
+        ...notificationPreferences,
+        desktop: permission === "granted",
+      };
+      setNotificationPreferences(next);
+      writeIdealyNotificationPreferences(next);
       if (permission === "granted") {
-        window.localStorage.setItem("idealy_build_notifications_enabled", "true");
-        setBuildNotificationsEnabled(true);
         setNotice(t("settings.notificationsEnabled"));
       } else {
-        window.localStorage.setItem("idealy_build_notifications_enabled", "false");
-        setBuildNotificationsEnabled(false);
         setNotice(
           permission === "denied"
             ? t("settings.notificationsBlocked")
@@ -1038,6 +1060,43 @@ export const SettingsPage: React.FC = () => {
             <p className="mt-2 text-sm leading-6 text-text-muted">
               {t("settings.notificationsDesc")}
             </p>
+            <div className="mt-5 space-y-3">
+              {([
+                {
+                  id: "squad",
+                  title: t("settings.missionNotifications"),
+                  description: t("settings.missionNotificationsDescription"),
+                },
+                {
+                  id: "credit",
+                  title: t("settings.lowPowerNotifications"),
+                  description: t("settings.lowPowerNotificationsDescription"),
+                },
+              ] as const).map(({ id, title, description }) => (
+                <div
+                  className="flex items-center justify-between gap-4 rounded-xl border border-border-subtle bg-bg-base p-4"
+                  key={id}
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-text-main">{title}</p>
+                    <p className="mt-1 text-xs leading-5 text-text-muted">{description}</p>
+                  </div>
+                  <button
+                    aria-checked={notificationPreferences[id]}
+                    aria-label={title}
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-ring ${notificationPreferences[id] ? "bg-brand-primary" : "bg-bg-subtle border border-border-subtle"}`}
+                    onClick={() => updateNotificationPreference(id, !notificationPreferences[id])}
+                    role="switch"
+                    type="button"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${notificationPreferences[id] ? "translate-x-5" : "translate-x-0.5"}`}
+                    />
+                  </button>
+                </div>
+              ))}
+            </div>
             <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border-subtle bg-bg-base p-4">
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-text-main">
@@ -1047,7 +1106,7 @@ export const SettingsPage: React.FC = () => {
                   {notificationSupported
                     ? notificationPermission === "denied"
                       ? t("settings.notificationsBlocked")
-                      : buildNotificationsEnabled
+                      : notificationPreferences.desktop
                         ? t("settings.notificationsEnabled")
                         : t("settings.buildNotificationsDescription")
                     : t("settings.notificationsUnsupported")}
@@ -1059,7 +1118,7 @@ export const SettingsPage: React.FC = () => {
                 onClick={() => void toggleBuildNotifications()}
                 type="button"
               >
-                {buildNotificationsEnabled
+                {notificationPreferences.desktop
                   ? t("settings.disableBuildNotifications")
                   : t("settings.enableBuildNotifications")}
               </button>
