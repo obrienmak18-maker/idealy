@@ -26,7 +26,7 @@ test.describe("Authentication Pages", () => {
       page.getByRole("heading", { name: "Create your Idealy workspace" })
     ).toBeVisible();
     await expect(page.getByLabel("Email address")).toBeVisible();
-    await expect(page.getByLabel("Password")).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Password" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Create account" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
   });
@@ -34,21 +34,21 @@ test.describe("Authentication Pages", () => {
   test("can navigate from login to register", async ({ page }) => {
     await setLocale(page, "en");
     await page.goto("/login");
-    await page.getByRole("link", { name: "Create My Account" }).click();
+    await page.getByRole("link", { name: "Create an account" }).click();
     await expect(page).toHaveURL("/register");
   });
 
   test("can navigate from register to login", async ({ page }) => {
     await setLocale(page, "en");
     await page.goto("/register");
-    await page.getByRole("link", { name: "Sign In" }).click();
+    await page.getByRole("link", { name: "Sign in" }).click();
     await expect(page).toHaveURL("/login");
   });
 
   test("explains when Google sign-in is not configured", async ({ page }) => {
     await page.addInitScript(() => {
       try {
-        window.sessionStorage.setItem("idealy:google-redirect-pending", "1");
+        window.sessionStorage.setItem("idealy.google.redirect.pending", "1");
       } catch {
         // The test still exercises the page even if browser storage is blocked.
       }
@@ -59,7 +59,7 @@ test.describe("Authentication Pages", () => {
 
     await expect(
       page.getByRole("alert").filter({
-        hasText: "Google n’est pas encore configuré pour cet environnement.",
+        hasText: "Google n’a pas terminé la connexion. Réessayez ou utilisez votre adresse e-mail.",
       }).first()
     ).toBeVisible({ timeout: 10_000 });
   });
