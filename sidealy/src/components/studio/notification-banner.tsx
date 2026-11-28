@@ -22,6 +22,7 @@ export const NotificationBanner: React.FC = () => {
   const previousStatusRef = useRef(generationStatus);
   const previousArtifactIdsRef = useRef(new Set(artifacts.map((artifact) => artifact.id)));
   const pendingArtifactTitleRef = useRef<string | null>(null);
+  const notificationSentRef = useRef(false);
 
   useEffect(() => {
     const previousStatus = previousStatusRef.current;
@@ -33,6 +34,7 @@ export const NotificationBanner: React.FC = () => {
 
     if (generationStatus === "sending" && previousStatus !== "sending") {
       pendingArtifactTitleRef.current = null;
+      notificationSentRef.current = false;
     }
 
     // A file may arrive on the same render as completion or just after it.
@@ -45,28 +47,31 @@ export const NotificationBanner: React.FC = () => {
       pendingArtifactTitleRef.current = null;
     }
 
-    if (generationStatus === "completed") {
+    if (generationStatus === "completed" && !notificationSentRef.current) {
       const completedTitle =
         pendingArtifactTitleRef.current ?? newArtifacts[newArtifacts.length - 1]?.title;
-      const notificationsEnabled =
-        typeof window !== "undefined" && desktopNotificationsEnabled();
 
-      if (
-        completedTitle &&
-        notificationsEnabled &&
-        "Notification" in window &&
-        Notification.permission === "granted"
-      ) {
-        const notification = new Notification("Idealy", {
-          body: ti("notification.buildComplete", { title: completedTitle }),
-          icon: "/favicon.ico",
-          tag: `idealy-build-${completedTitle.slice(0, 80)}`,
-        });
-        notification.onclick = () => {
-          window.focus();
-          window.location.assign("/studio");
-          notification.close();
-        };
+      if (completedTitle) {
+        notificationSentRef.current = true;
+        const notificationsEnabled =
+          typeof window !== "undefined" && desktopNotificationsEnabled();
+
+        if (
+          notificationsEnabled &&
+          "Notification" in window &&
+          Notification.permission === "granted"
+        ) {
+          const notification = new Notification("Idealy", {
+            body: ti("notification.buildComplete", { title: completedTitle }),
+            icon: "/favicon.ico",
+            tag: `idealy-build-${completedTitle.slice(0, 80)}`,
+          });
+          notification.onclick = () => {
+            window.focus();
+            window.location.assign("/studio");
+            notification.close();
+          };
+        }
         pendingArtifactTitleRef.current = null;
       }
     }
