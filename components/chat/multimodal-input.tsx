@@ -919,7 +919,7 @@ function PureMultimodalInput({
             >
               {voiceSupported ? <MicIcon className="size-3.5" /> : <MicOffIcon className="size-3.5" />}
             </Button>
-            {status === "submitted" ? (
+            {status === "submitted" || status === "streaming" ? (
               <StopButton setMessages={setMessages} stop={stop} />
             ) : (
               <PromptInputSubmit
