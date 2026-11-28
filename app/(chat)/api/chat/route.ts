@@ -1402,7 +1402,8 @@ export async function POST(request: Request) {
         "AI Gateway requires a valid credit card on file to service requests"
       )
     ) {
-      return new ChatbotError("bad_request:activate_gateway").toResponse();
+      // The product uses direct provider keys; never send users to a Gateway billing flow.
+      return new ChatbotError("offline:chat").toResponse();
     }
 
     console.error("Unhandled error in chat API:", error, { vercelId });
