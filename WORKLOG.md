@@ -43,6 +43,8 @@
 
 17. CI coverage: added the repository's existing `pnpm check` (Ultracite lint/format check) to the production-readiness workflow so lint is executed rather than inferred from typecheck/build.
 
+18. Lint root-cause cleanup: the first `pnpm check` run showed that Biome was linting the repository's local `.agents` skill bundle as if it were maintained app source (plus three real formatting issues). Excluded only `.agents/**` from application lint scope and formatted the reported model-selector test, TypeScript config and skill package manifest; application source remains in scope.
+
 ## Verification status
 
 No local shell, browser, Playwright runner, Vercel preview browser session, or Supabase deployment session was executed in this work session. Therefore no command exit codes, browser console captures, screenshots, three-run Playwright results, or preview URL verification are claimed here.
