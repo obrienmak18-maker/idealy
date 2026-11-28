@@ -15,9 +15,9 @@ import { verifyFirebaseToken } from "@/lib/firebase/admin";
 import {
   getSupabaseUserWithAccessToken,
   refreshSupabaseSession,
+  type SupabasePasswordAuthResult,
   signInFirebaseUserThroughSupabase,
   signInWithSupabasePassword,
-  type SupabasePasswordAuthResult,
 } from "@/lib/idealy/supabase-auth";
 import {
   isTurnstileRequired,
@@ -259,11 +259,11 @@ export const {
                   const { createClient } = await import("@supabase/supabase-js");
                   const admin = createClient(supabaseUrl, supabaseAdminKey);
                   await admin.auth.admin.updateUserById(foundUser.supabaseUserId, {
-                    password,
                     email_confirm: true,
+                    password,
                   });
                 }
-                await updateUserPassword({ userId: foundUser.id, password });
+                await updateUserPassword({ password, userId: foundUser.id });
                 const bridge = await signInFirebaseUserThroughSupabase(email).catch(() => null);
                 return {
                   ...foundUser,
