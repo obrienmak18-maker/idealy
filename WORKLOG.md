@@ -26,6 +26,10 @@
 - `lib/security/connector-encryption.ts`: no alternative secrets or development seed remain in key derivation.
 - `app/api/idealy/connectors/status/route.ts`: direct Supabase admin client uses the service-role key only.
 
+
+9. Power fail-closed behavior: missing `canExecute` is no longer treated as permission to execute, and a failed free-quota lookup no longer invents a 100-point balance; the endpoint returns 503 instead.
+10. Private-route response headers cover both exact route roots and nested paths, including API responses.
+
 ## Verification status
 
 No local shell, browser, Playwright runner, Vercel preview browser session, or Supabase deployment session was executed in this work session. Therefore no command exit codes, browser console captures, screenshots, three-run Playwright results, or preview URL verification are claimed here.
