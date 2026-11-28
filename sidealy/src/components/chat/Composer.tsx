@@ -538,15 +538,6 @@ export const Composer: React.FC<ComposerProps> = ({
     }
     promptToSend = promptToSend.replace(/[ \t]{2,}/g, " ").trim();
 
-    if (attachedConnectors.length > 0) {
-      const names = attachedConnectors
-        .map(
-          (id) =>
-            DEFAULT_CONNECTORS_CATALOG.find((c) => c.id === id)?.name || id
-        )
-        .join(", ");
-      promptToSend = `[Active connectors: ${names}]\n${promptToSend}`;
-    }
     sendMessage(promptToSend, attachments, {
       agents: agentsList,
       connectors: attachedConnectors,
