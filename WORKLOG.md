@@ -35,6 +35,8 @@
 
 13. Sidealy request fixtures: native Node FormData and Request did not preserve the multipart File behavior expected by the route tests (the endpoint returned 400); restored the compatible Undici request fixtures and declared/locked `undici@5.28.5` as a Sidealy dev dependency.
 
+14. Sidealy multipart test runtime: Undici 5.28.5 also requires `@fastify/busboy`; added and locked its compatible 2.1.1 dependency after CI exposed the missing transitive parser.
+
 ## Verification status
 
 No local shell, browser, Playwright runner, Vercel preview browser session, or Supabase deployment session was executed in this work session. Therefore no command exit codes, browser console captures, screenshots, three-run Playwright results, or preview URL verification are claimed here.
