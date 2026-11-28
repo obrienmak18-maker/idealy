@@ -464,6 +464,7 @@ const AppContent: React.FC = () => {
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-bg-base text-text-main font-sans selection:bg-brand-primary/20">
+      <NotificationBanner />
       <a className="idealy-skip-link" href="#main-content">
         {t("common.skipToMain")}
       </a>
@@ -499,7 +500,6 @@ const AppContent: React.FC = () => {
                 id="main-content"
               >
                 <MessageList />
-                <NotificationBanner />
                 <ClarifyingQuestionsCard />
                 {activeMessages.length > 0 && <Composer />}
               </main>

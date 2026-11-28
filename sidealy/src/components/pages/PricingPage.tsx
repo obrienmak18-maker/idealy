@@ -11,7 +11,7 @@ const euro = (n: number) =>
       })} €`;
 
 export const PricingPage: React.FC = () => {
-  const { setActivePage, userWay } = useApp();
+  const { setActivePage, userWay, language } = useApp();
   const [pending, setPending] = useState("");
   const [yearly, setYearly] = useState(true);
   const [error, setError] = useState("");
@@ -84,7 +84,7 @@ export const PricingPage: React.FC = () => {
       rgb: wayDetails.rgb,
       description: "Pour construire des applications réelles avec régularité et contrôle.",
       features: [
-        `1 000 ${wayDetails.resource} (Power Points) / mois`,
+        `2 500 ${wayDetails.resource} (Power Points) / mois`,
         "Projets et dépôts illimités",
         "Jusqu'à 5 missions actives et 300 fichiers par mission",
         "Intégration GitHub OAuth & sync de branches",
@@ -111,9 +111,9 @@ export const PricingPage: React.FC = () => {
     {
       id: "enterprise",
       name: wayDetails.kage,
-      monthly: 199,
-      yearly: 159,
-      yearlyTotal: 1908,
+      monthly: null,
+      yearly: null,
+      yearlyTotal: null,
       rgb: "245,158,11",
       description: "L'excellence absolue sans contraintes de ressource, avec support dédié 24/7.",
       features: [
@@ -129,6 +129,10 @@ export const PricingPage: React.FC = () => {
   const choosePlan = async (planId: string) => {
     if (planId === "free") {
       setActivePage("chat");
+      return;
+    }
+    if (planId === "enterprise") {
+      setActivePage("support");
       return;
     }
     setPending(planId);
@@ -282,7 +286,9 @@ export const PricingPage: React.FC = () => {
 
                 <div className="mt-6 flex items-baseline gap-1.5">
                   <span className="text-4xl font-extrabold tracking-tight text-white">
-                    {euro(price)}
+                    {price === null
+              ? language === "fr" ? "Sur devis" : language === "es" ? "A medida" : "Custom quote"
+              : euro(price)}
                   </span>
                   <span className="text-xs text-zinc-400">
                     {plan.id === "free" ? "gratuit" : "/ mois"}
@@ -290,11 +296,13 @@ export const PricingPage: React.FC = () => {
                 </div>
 
                 <p className="mt-1 min-h-[30px] text-[11px] leading-4 text-zinc-500">
-                  {plan.id !== "free" && yearly
-                    ? `Soit ${euro(plan.yearlyTotal)} facturés par an`
-                    : plan.id === "free"
-                      ? "Sans frais et sans engagement"
-                      : "Facturation mensuelle"}
+                  {plan.id === "enterprise"
+                    ? language === "fr" ? "Tarification adaptée à votre organisation" : language === "es" ? "Precio adaptado a tu organización" : "Pricing tailored to your organization"
+                    : plan.id !== "free" && yearly
+                      ? `Soit ${euro(plan.yearlyTotal as number)} facturés par an`
+                      : plan.id === "free"
+                        ? "Sans frais et sans engagement"
+                        : "Facturation mensuelle"}
                 </p>
 
                 <p className="mt-4 min-h-[44px] text-xs md:text-[13px] leading-snug text-zinc-300">
@@ -335,7 +343,9 @@ export const PricingPage: React.FC = () => {
                   )}
                   {plan.id === "free"
                     ? "Continuer gratuitement"
-                    : `Passer à ${plan.name}`}
+                    : plan.id === "enterprise"
+                      ? language === "fr" ? "Contacter l’équipe" : language === "es" ? "Contactar al equipo" : "Contact the team"
+                      : `Passer à ${plan.name}`}
                 </button>
               </article>
             );

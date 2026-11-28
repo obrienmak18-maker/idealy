@@ -159,6 +159,19 @@ export const SettingsPage: React.FC = () => {
     getStoredAutoInsertTranscript()
   );
   const [liveVoiceTestOpen, setLiveVoiceTestOpen] = useState(false);
+  const [notificationSupported, setNotificationSupported] = useState(false);
+  const [notificationPermission, setNotificationPermission] =
+    useState<NotificationPermission>("default");
+  const [buildNotificationsEnabled, setBuildNotificationsEnabled] = useState(false);
+
+  useEffect(() => {
+    if (!("Notification" in window)) return;
+    setNotificationSupported(true);
+    setNotificationPermission(Notification.permission);
+    setBuildNotificationsEnabled(
+      window.localStorage.getItem("idealy_build_notifications_enabled") === "true"
+    );
+  }, []);
 
   useEffect(() => {
     const syncSection = () => setSection(currentSection());
@@ -255,6 +268,39 @@ export const SettingsPage: React.FC = () => {
       );
     } finally {
       setPortalLoading(false);
+    }
+  };
+
+  const toggleBuildNotifications = async () => {
+    if (!notificationSupported) return;
+    if (buildNotificationsEnabled) {
+      window.localStorage.setItem("idealy_build_notifications_enabled", "false");
+      setBuildNotificationsEnabled(false);
+      setNotice(t("settings.notificationsDisabled"));
+      return;
+    }
+
+    try {
+      const permission =
+        Notification.permission === "default"
+          ? await Notification.requestPermission()
+          : Notification.permission;
+      setNotificationPermission(permission);
+      if (permission === "granted") {
+        window.localStorage.setItem("idealy_build_notifications_enabled", "true");
+        setBuildNotificationsEnabled(true);
+        setNotice(t("settings.notificationsEnabled"));
+      } else {
+        window.localStorage.setItem("idealy_build_notifications_enabled", "false");
+        setBuildNotificationsEnabled(false);
+        setNotice(
+          permission === "denied"
+            ? t("settings.notificationsBlocked")
+            : t("settings.notificationsPermissionNotGranted")
+        );
+      }
+    } catch {
+      setNotice(t("settings.notificationsPermissionNotGranted"));
     }
   };
 
@@ -887,7 +933,7 @@ export const SettingsPage: React.FC = () => {
                               {tiers.max}
                             </p>
                             <p className="text-[11px] text-text-muted">
-                              199 € {t("settings.month")}
+                              {language === "fr" ? "Sur devis" : language === "es" ? "A medida" : "Custom quote"}
                             </p>
                           </div>
                         </div>
@@ -992,6 +1038,32 @@ export const SettingsPage: React.FC = () => {
             <p className="mt-2 text-sm leading-6 text-text-muted">
               {t("settings.notificationsDesc")}
             </p>
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border-subtle bg-bg-base p-4">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-text-main">
+                  {t("settings.buildNotifications")}
+                </p>
+                <p className="mt-1 text-xs leading-5 text-text-muted">
+                  {notificationSupported
+                    ? notificationPermission === "denied"
+                      ? t("settings.notificationsBlocked")
+                      : buildNotificationsEnabled
+                        ? t("settings.notificationsEnabled")
+                        : t("settings.buildNotificationsDescription")
+                    : t("settings.notificationsUnsupported")}
+                </p>
+              </div>
+              <button
+                className="inline-flex min-h-10 items-center justify-center rounded-xl border border-border-subtle px-4 text-sm font-medium text-text-main transition hover:bg-bg-subtle focus-ring disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={!notificationSupported || notificationPermission === "denied"}
+                onClick={() => void toggleBuildNotifications()}
+                type="button"
+              >
+                {buildNotificationsEnabled
+                  ? t("settings.disableBuildNotifications")
+                  : t("settings.enableBuildNotifications")}
+              </button>
+            </div>
           </section>
         )}
         {section === "privacy" && (
