@@ -1,4 +1,5 @@
 name: Playwright Tests
+
 on:
   push:
     branches: [main, master, feat/idealy-live-backend]
@@ -9,22 +10,21 @@ concurrency:
   group: idealy-playwright-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   test:
     timeout-minutes: 30
     runs-on: ubuntu-latest
     env:
-      # These should be the same ones as used in production
-      # Use a non-production secret only when the repository secret is unavailable.
       AUTH_SECRET: ${{ secrets.AUTH_SECRET || 'idealy-playwright-only-secret-change-me-32chars' }}
       POSTGRES_URL: ${{ secrets.POSTGRES_URL }}
       BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
       REDIS_URL: ${{ secrets.REDIS_URL }}
-      # E2E only: exercise the real workspace UI with the local test stream
-      # and bypass login/database setup. This workflow variable is never used in production.
+      # E2E only: use the real workspace UI with the local test stream.
+      # This setting is never used by production deployments.
       DEMO_MODE: "true"
-      # Keep normal client interactions (URL updates, controls); only server-side
-      # authentication/database/AI calls use the local test mode.
       NEXT_PUBLIC_DEMO_MODE: "false"
 
     steps:
@@ -32,46 +32,31 @@ jobs:
         with:
           fetch-depth: 1
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: lts/*
-
       - name: Install pnpm
-        uses: pnpm/action-setup@v2
+        uses: pnpm/action-setup@v4
         with:
-          version: latest
+          version: 10.32.1
           run_install: false
 
-      - name: Get pnpm store directory
-        id: pnpm-cache
-        shell: bash
-        run: |
-          echo "STORE_PATH=$(pnpm store path)" >> $GITHUB_OUTPUT
-
-      - uses: actions/cache@v3
-        with:
-          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
-
-      - uses: actions/setup-node@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
         with:
           node-version: lts/*
+          cache: pnpm
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Cache Playwright browsers
-        uses: actions/cache@v3
-        id: playwright-cache
+        uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('**/pnpm-lock.yaml') }}
+          key: ${{ runner.os }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
 
-      - name: Install Playwright Browsers
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: pnpm exec playwright install --with-deps chromium
+      # Keep the install unconditional: a restored cache can contain Chromium
+      # but omit WebKit, and system libraries must exist on every fresh runner.
+      - name: Install Playwright browsers and Linux dependencies
+        run: pnpm exec playwright install --with-deps chromium webkit
 
       - name: Run Playwright tests
         run: pnpm test
@@ -90,5 +75,7 @@ jobs:
         if: always() && !cancelled()
         with:
           name: playwright-report
-          path: playwright-report/
+          path: |
+            playwright-report/
+            test-results/
           retention-days: 7

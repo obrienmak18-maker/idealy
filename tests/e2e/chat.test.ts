@@ -36,13 +36,11 @@ test.describe("Chat Page", () => {
     await page.getByTestId("multimodal-input").fill("Hello");
     await page.getByTestId("send-button").click();
 
-    // Stop button should appear during generation
+    // Require the actual stop state: a missing control is a test failure.
     const stopButton = page.getByTestId("stop-button");
-    // If generation starts, stop button appears
-    // This is a best-effort check since timing depends on API
-    await stopButton.click({ timeout: 5000 }).catch(() => {
-      // Generation may have finished before we could click
-    });
+    await expect(stopButton).toBeVisible({ timeout: 5_000 });
+    await stopButton.click();
+    await expect(page.getByTestId("send-button")).toBeVisible();
   });
 });
 
