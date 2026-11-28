@@ -360,7 +360,7 @@ async function streamIdealyEdgeResponse({
   const supabaseAccessToken = await getSupabaseAccessToken(request);
   if (!supabaseAccessToken) {
     throw new Error(
-      "La session Supabase n’est pas disponible. Reconnectez-vous pour continuer."
+      "Votre identité Idealy a été reconnue, mais le jeton Supabase associé n’est pas disponible pour le moteur IA. Le pont d’identité Firebase–Supabase doit être vérifié côté serveur ; ne relancez pas une connexion en boucle."
     );
   }
 
