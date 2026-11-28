@@ -37,6 +37,8 @@
 
 14. Sidealy multipart test runtime: Undici 5.28.5 also requires `@fastify/busboy`; added and locked its compatible 2.1.1 dependency after CI exposed the missing transitive parser.
 
+15. Welcome metadata: the structured application entity now uses `SoftwareApplication` and reads the canonical origin from the shared site URL module; no ratings, offers or unsupported claims were added.
+
 ## Verification status
 
 No local shell, browser, Playwright runner, Vercel preview browser session, or Supabase deployment session was executed in this work session. Therefore no command exit codes, browser console captures, screenshots, three-run Playwright results, or preview URL verification are claimed here.
