@@ -10,7 +10,7 @@ on:
       functions:
         description: "Fonctions Edge à déployer, séparées par des espaces"
         required: false
-        default: "integration-connect integration-callback integration-status github-export process-ai-request orchestrate-mission mission-action-confirmation plugin-engine stripe-webhook check-subscription create-billing-portal create-checkout-session cancel-subscription refund-ai-credit designer-tools vercel-connect vercel-callback vercel-deploy vercel-status"
+        default: "ai-proxy cancel-subscription check-subscription create-billing-portal create-checkout-session designer-tools github-export github-sync integration-callback integration-connect integration-status mission-action-confirmation orchestrate-mission plugin-engine process-ai-request refund-ai-credit save-mission-file stripe-webhook vercel-callback vercel-connect vercel-deploy vercel-status vercel-webhook"
         type: string
 
 permissions:
@@ -42,19 +42,28 @@ jobs:
           test -f supabase/migrations/20261012070000_oauth_state_metadata.sql
           test -f supabase/migrations/20261012091000_missions_contract_alignment.sql
           test -f supabase/migrations/20261012092000_realtime_presence_authorization.sql
+
       - name: Deploy selected Edge functions
         env:
-          FUNCTIONS: ${{ inputs.functions || 'integration-connect integration-callback integration-status github-export process-ai-request orchestrate-mission mission-action-confirmation plugin-engine stripe-webhook check-subscription create-billing-portal create-checkout-session cancel-subscription refund-ai-credit designer-tools vercel-deploy vercel-status' }}
+          FUNCTIONS: ${{ inputs.functions || 'ai-proxy cancel-subscription check-subscription create-billing-portal create-checkout-session designer-tools github-export github-sync integration-callback integration-connect integration-status mission-action-confirmation orchestrate-mission plugin-engine process-ai-request refund-ai-credit save-mission-file stripe-webhook vercel-callback vercel-connect vercel-deploy vercel-status vercel-webhook' }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
         run: |
+          set -euo pipefail
+
           if [ -z "$SUPABASE_ACCESS_TOKEN" ] || [ -z "$SUPABASE_PROJECT_ID" ]; then
             echo "Supabase deployment blocked: GitHub secrets are not configured." >&2
             exit 1
           fi
+
           for function in $FUNCTIONS; do
+            if [ ! -f "supabase/functions/$function/index.ts" ]; then
+              echo "Missing Edge Function entrypoint: supabase/functions/$function/index.ts" >&2
+              exit 1
+            fi
+
             case "$function" in
-              integration-callback|stripe-webhook)
+              integration-callback|orchestrate-mission|process-ai-request|stripe-webhook|vercel-callback|vercel-webhook)
                 supabase functions deploy "$function" --project-ref "$SUPABASE_PROJECT_ID" --no-verify-jwt
                 ;;
               *)
