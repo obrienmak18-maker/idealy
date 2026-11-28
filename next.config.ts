@@ -138,8 +138,21 @@ const nextConfig: NextConfig = {
         headers: [
           { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
           { key: "Cross-Origin-Embedder-Policy", value: "credentialless" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],
       },
+      ...[
+        "/studio",
+        "/settings/:path*",
+        "/connectors/:path*",
+        "/plugins/:path*",
+        "/chat/:path*",
+        "/onboarding/:path*",
+        "/library/:path*",
+      ].map((source) => ({
+        source,
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      })),
     ];
   },
   async rewrites() {
