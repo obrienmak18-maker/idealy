@@ -1,13 +1,9 @@
 export type IdealyNotificationPreferences = {
-  squad: boolean;
-  credit: boolean;
   desktop: boolean;
 };
 
 export const DEFAULT_NOTIFICATION_PREFERENCES: IdealyNotificationPreferences = {
-  credit: true,
   desktop: false,
-  squad: true,
 };
 
 const STORAGE_KEY = "idealy-notification-preferences";
@@ -19,11 +15,7 @@ export function readIdealyNotificationPreferences(): IdealyNotificationPreferenc
     const saved: unknown = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "null");
     if (!saved || typeof saved !== "object") return DEFAULT_NOTIFICATION_PREFERENCES;
     const value = saved as Record<string, unknown>;
-    return {
-      credit: typeof value.credit === "boolean" ? value.credit : DEFAULT_NOTIFICATION_PREFERENCES.credit,
-      desktop: value.desktop === true,
-      squad: typeof value.squad === "boolean" ? value.squad : DEFAULT_NOTIFICATION_PREFERENCES.squad,
-    };
+    return { desktop: value.desktop === true };
   } catch {
     return DEFAULT_NOTIFICATION_PREFERENCES;
   }
