@@ -11,6 +11,7 @@ import {
   linkUserToSupabaseUser,
   updateUserPassword,
 } from "@/lib/db/queries";
+import { verifyFirebaseToken } from "@/lib/firebase/admin";
 import {
   getSupabaseUserWithAccessToken,
   refreshSupabaseSession,
