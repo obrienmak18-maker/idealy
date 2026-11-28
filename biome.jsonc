@@ -12,7 +12,8 @@
   "files": {
     "includes": [
       "**/*",
-      "!.agents/**",
+      "!.agents",
+      "!public/sidealy/assets",
       "!components/ai-elements",
       "!components/elements",
       "!components/ui",
