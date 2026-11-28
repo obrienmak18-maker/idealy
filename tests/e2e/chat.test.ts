@@ -78,8 +78,11 @@ test.describe("Chat Page", () => {
 
     const stopButton = page.getByTestId("stop-button");
     await expect(stopButton).toBeVisible({ timeout: 5000 });
-    const abortedChatRequest = page.waitForEvent("requestfailed", (request) =>
-      request.url().includes("/api/chat") && Boolean(request.failure()?.errorText)
+    const abortedChatRequest = page.waitForEvent(
+      "requestfailed",
+      (request) =>
+        request.url().includes("/api/chat") &&
+        Boolean(request.failure()?.errorText)
     );
     await stopButton.click();
     await abortedChatRequest;
