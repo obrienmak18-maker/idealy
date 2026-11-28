@@ -1,58 +1,37 @@
 import type { MetadataRoute } from "next";
+import { SITE_URL } from "@/lib/seo/site-url";
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl =
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    (process.env.VERCEL_PROJECT_PRODUCTION_URL
-      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-      : "https://idealy-ai.vercel.app");
-
   return {
-    host: baseUrl,
+    host: SITE_URL,
     rules: [
       {
         userAgent: "*",
-        allow: [
-          "/",
-          "/welcome",
-          "/pricing",
-          "/about",
-          "/docs",
-          "/terms",
-          "/privacy",
-        ],
-        disallow: [
-          "/api/",
-          "/chat/",
-          "/settings/",
-          "/onboarding",
-          "/demo-flow",
-          "/library/",
-          "/login",
-          "/register",
-          "/plugins/",
-          "/reference-layout",
-        ],
+        allow: "/",
+        disallow: ["/api/"],
       },
       {
-        userAgent: ["Googlebot", "Bingbot", "msnbot"],
-        allow: [
-          "/",
-          "/welcome",
-          "/pricing",
-          "/about",
-          "/docs",
-          "/terms",
-          "/privacy",
-        ],
-        disallow: [
-          "/api/",
-          "/chat/",
-          "/settings/",
-          "/onboarding",
-        ],
+        userAgent: "Googlebot",
+        allow: "/",
+        disallow: ["/api/"],
+      },
+      {
+        userAgent: "Bingbot",
+        allow: "/",
+        disallow: ["/api/"],
+      },
+      {
+        userAgent: "OAI-SearchBot",
+        allow: "/",
+        disallow: ["/api/"],
+      },
+      {
+        // GPTBot is the separate OpenAI training crawler, not the search crawler.
+        // Search visibility remains available through OAI-SearchBot.
+        userAgent: "GPTBot",
+        disallow: "/",
       },
     ],
-    sitemap: `${baseUrl}/sitemap.xml`,
+    sitemap: `${SITE_URL}/sitemap.xml`,
   };
 }
