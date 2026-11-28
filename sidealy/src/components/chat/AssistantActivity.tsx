@@ -4,6 +4,7 @@ import {
   FileCode2,
   Image,
   LoaderCircle,
+  Plug,
   Search,
   Users,
   Video,
@@ -23,6 +24,7 @@ const TOOL_LABELS_MAP: Record<string, Record<AssistantToolActivity["kind"], stri
     generateImage: "Generating visual asset",
     generateVideo: "Generating video asset",
     renderWidget: "Preparing interactive preview",
+    connectorAction: "Using connected service",
     searchImages: "Searching image references",
     webSearch: "Web search",
   },
@@ -31,6 +33,7 @@ const TOOL_LABELS_MAP: Record<string, Record<AssistantToolActivity["kind"], stri
     generateImage: "Génération d’image",
     generateVideo: "Génération vidéo",
     renderWidget: "Préparation de l’aperçu",
+    connectorAction: "Utilisation d’un service connecté",
     searchImages: "Recherche d’images",
     webSearch: "Recherche sur le web",
   },
@@ -39,6 +42,7 @@ const TOOL_LABELS_MAP: Record<string, Record<AssistantToolActivity["kind"], stri
     generateImage: "Generación de imagen",
     generateVideo: "Generación de video",
     renderWidget: "Preparación de vista previa",
+    connectorAction: "Usando un servicio conectado",
     searchImages: "Búsqueda de imágenes",
     webSearch: "Búsqueda web",
   },
@@ -97,6 +101,9 @@ const ToolIcon: React.FC<{ kind: AssistantToolActivity["kind"] }> = ({
   }
   if (kind === "dispatchSubAgents") {
     return <Users aria-hidden="true" className="h-3.5 w-3.5" />;
+  }
+  if (kind === "connectorAction") {
+    return <Plug aria-hidden="true" className="h-3.5 w-3.5" />;
   }
   return <FileCode2 aria-hidden="true" className="h-3.5 w-3.5" />;
 };
