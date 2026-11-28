@@ -44,6 +44,7 @@ const LibraryPage = lazy(() =>
     default: module.LibraryPage,
   }))
 );
+const NotificationCenterPage = lazy(() => import("./components/pages/NotificationCenterPage").then((module) => ({ default: module.NotificationCenterPage })));
 const SettingsPage = lazy(() =>
   import("./components/pages/SettingsPage").then((module) => ({
     default: module.SettingsPage,
@@ -104,6 +105,7 @@ const PROTECTED_PAGES = new Set([
   "settings",
   "plugins",
   "onboarding",
+  "notifications",
 ]);
 
 const StudioLayoutSkeleton: React.FC = () => (
@@ -484,6 +486,8 @@ const AppContent: React.FC = () => {
             <AgentsPage />
           ) : activePage === "library" ? (
             <LibraryPage />
+          ) : activePage === "notifications" ? (
+            <NotificationCenterPage />
           ) : activePage === "settings" ? (
             <SettingsPage />
           ) : activePage === "about" ||

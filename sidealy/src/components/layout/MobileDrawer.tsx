@@ -1,5 +1,6 @@
 import {
   Archive,
+  Bell,
   Bot,
   ChevronDown,
   Download,
@@ -23,9 +24,11 @@ import { hasConversationActivity } from "../../services/conversationVisibility";
 import { AccountChip } from "./AccountChip";
 import { CreditsPill } from "../credits/CreditsPill";
 import { IdealyLogo } from "../branding/IdealyLogo";
+import { useUnreadNotificationCount } from "../../services/notificationCenter";
 
 export const MobileDrawer: React.FC = () => {
   const { t } = useTranslation();
+  const notificationCount = useUnreadNotificationCount(messages, artifacts);
   const {
     isMobileDrawerOpen,
     setIsMobileDrawerOpen,
@@ -306,6 +309,12 @@ export const MobileDrawer: React.FC = () => {
             </div>
           </button>
 
+          <button aria-current={activePage==="notifications"?"page":undefined}
+            className={`flex h-8 w-full items-center justify-between rounded-lg px-2.5 text-xs transition-colors focus-ring ${activePage==="notifications"?"sidebar-item-active text-[var(--dsw-alias-label-primary)] font-medium":"text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)]"}`}
+            onClick={()=>navigateTo("notifications")} type="button">
+            <span className="flex items-center gap-2"><Bell aria-hidden="true" className="h-3.5 w-3.5"/><span>{t("sidebar.notifications")}</span></span>
+            {notificationCount>0&&<span className="rounded-full bg-[var(--idealy-indigo)]/15 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-[var(--idealy-indigo)]">{notificationCount>99?"99+":notificationCount}</span>}
+          </button>
           <button
             aria-current={activePage === "library" ? "page" : undefined}
             className={`flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-xs transition-colors focus-ring ${activePage === "library" ? "sidebar-item-active text-[var(--dsw-alias-label-primary)] font-medium" : "text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)]"}`}

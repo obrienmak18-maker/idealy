@@ -146,6 +146,7 @@ export type AppPage =
   | "chat"
   | "connectors"
   | "library"
+  | "notifications"
   | "agents"
   | "settings"
   | "welcome"
@@ -171,6 +172,7 @@ const pagePaths: Record<AppPage, string> = {
   docs: "/docs",
   eula: "/eula",
   library: "/studio/library",
+  notifications: "/studio/notifications",
   login: "/login",
   onboarding: "/onboarding",
   plugins: "/studio/connectors",
@@ -192,6 +194,7 @@ function pageFromPath(pathname: string): AppPage {
     "/agents": "agents",
     "/auth/action": "authAction",
     "/library": "library",
+    "/notifications": "notifications",
     "/settings": "settings",
   };
   const alias = routeAliases[path];

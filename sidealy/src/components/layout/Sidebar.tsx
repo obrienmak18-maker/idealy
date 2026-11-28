@@ -1,4 +1,5 @@
 import {
+  Bell,
   Download,
   LayoutGrid,
   MoreHorizontal,
@@ -20,6 +21,7 @@ import { AccountChip } from "./AccountChip";
 import { CreditsPill } from "../credits/CreditsPill";
 import { IdealyLogo } from "../branding/IdealyLogo";
 import { useTranslation } from "../../services/i18n";
+import { useUnreadNotificationCount } from "../../services/notificationCenter";
 
 export const Sidebar: React.FC = () => {
   const {
@@ -39,6 +41,7 @@ export const Sidebar: React.FC = () => {
     setIsCommandPaletteOpen,
   } = useApp();
   const { t } = useTranslation();
+  const notificationCount = useUnreadNotificationCount(messages, artifacts);
 
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -133,6 +136,7 @@ export const Sidebar: React.FC = () => {
       label: t("sidebar.library"),
       icon: LayoutGrid,
     },
+    { key: "notifications" as const, label: t("sidebar.notifications"), icon: Bell },
     {
       key: "connectors" as const,
       label: t("sidebar.connectors"),
@@ -399,7 +403,7 @@ export const Sidebar: React.FC = () => {
             <button
               key={item.key}
               aria-current={isActive ? "page" : undefined}
-              className={`flex h-8 w-full items-center rounded-lg transition-colors focus-ring ${
+              className={`relative flex h-8 w-full items-center rounded-lg transition-colors focus-ring ${
                 collapsed ? "mx-auto w-8 justify-center" : "gap-2 px-2"
               } ${
                 isActive
@@ -411,9 +415,7 @@ export const Sidebar: React.FC = () => {
               type="button"
             >
               <Icon className="h-4 w-4 shrink-0 text-[var(--dsw-alias-label-secondary)]" strokeWidth={1.8} />
-              {!collapsed && (
-                <span className="text-xs truncate">{item.label}</span>
-              )}
+              {!collapsed ? (<><span className="min-w-0 flex-1 truncate text-xs">{item.label}</span>{item.key==="notifications"&&notificationCount>0&&<span className="min-w-4 rounded-full bg-[var(--idealy-indigo)]/15 px-1.5 py-0.5 text-center text-[9px] font-semibold tabular-nums text-[var(--idealy-indigo)]">{notificationCount>99?"99+":notificationCount}</span>}</>) : item.key==="notifications"&&notificationCount>0 ? <span aria-label={t("notifications.unread")} className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[var(--idealy-indigo)]"/> : null}
             </button>
           );
         })}

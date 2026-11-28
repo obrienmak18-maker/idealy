@@ -1,16 +1,20 @@
 import {
   Check,
+  CheckCircle2,
   Compass,
   Database,
   Globe,
   Layout,
   Rocket,
   ShoppingBag,
+  Sparkles,
+  Volume2,
 } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
 import { useApp } from "../../context/AppContext";
 import { getBearerToken } from "../../services/firebase";
+import { GEMINI_LIVE_VOICES,getStoredVoicePreference,previewVoiceSample,resolveEffectiveVoice,setStoredVoicePreference,type GeminiLiveVoiceId } from "../../services/liveVoices";
 import { voiesCatalog } from "../../services/voies-catalog";
 import {
   AuthShell,
@@ -165,6 +169,7 @@ const ONBOARDING_I18N = {
     busySubmitting: "Preparing your universe…",
     continueButton: "Continue",
     enterApp: "Enter Idealy ✦",
+    voiceLabel:"Your Idealy Live voice",voiceAuto:"Automatic — follows your Energy Way",voicePreview:"Preview voice",voiceTip:"This preview uses your browser's local speech voice. Your Gemini Live voice preference is saved for your next session.",successTitle:"Your creative space is ready.",successSubtitle:"Your profile is saved. Idealy is ready to work with you.",successWay:"Your Energy Way",successVoice:"Your Live voice",successProject:"Your first creation",successButton:"Open my workspace",
     errorConfirm: "Idealy could not confirm your profile registration. Please try again.",
     errorSave: "Unable to save your profile with Idealy. Please try again.",
     experienceLabel: "Your development experience",
@@ -194,6 +199,7 @@ const ONBOARDING_I18N = {
     busySubmitting: "Preparando su universo…",
     continueButton: "Continuar",
     enterApp: "Entrar en Idealy ✦",
+    voiceLabel:"Su voz de Idealy Live",voiceAuto:"Automática — sigue su Vía de energía",voicePreview:"Escuchar voz",voiceTip:"Esta vista previa usa la voz local del navegador. La preferencia de voz de Gemini Live se guarda para su próxima sesión.",successTitle:"Su espacio creativo está listo.",successSubtitle:"Su perfil está guardado. Idealy está listo para trabajar con usted.",successWay:"Su Vía de energía",successVoice:"Su voz Live",successProject:"Su primera creación",successButton:"Abrir mi espacio de trabajo",
     errorConfirm: "Idealy no pudo confirmar el registro de su perfil. Vuelva a intentarlo.",
     errorSave: "No se pudo guardar su perfil en Idealy. Vuelva a intentarlo.",
     experienceLabel: "Su experiencia en desarrollo",
@@ -223,6 +229,7 @@ const ONBOARDING_I18N = {
     busySubmitting: "Préparation de votre univers…",
     continueButton: "Continuer",
     enterApp: "Entrer dans Idealy ✦",
+    voiceLabel:"Votre voix Idealy Live",voiceAuto:"Automatique — suit votre Voie d’énergie",voicePreview:"Écouter la voix",voiceTip:"Cet aperçu utilise la voix locale du navigateur. Votre préférence Gemini Live sera enregistrée pour votre prochaine session.",successTitle:"Votre espace de création est prêt.",successSubtitle:"Votre profil est enregistré. Idealy est prêt à travailler avec vous.",successWay:"Votre Voie d’énergie",successVoice:"Votre voix Live",successProject:"Votre première création",successButton:"Ouvrir mon espace de travail",
     errorConfirm: "Idealy n’a pas pu confirmer l’enregistrement de votre profil. Réessayez.",
     errorSave: "Impossible d’enregistrer votre profil auprès d’Idealy. Réessayez.",
     experienceLabel: "Votre expérience en développement",
@@ -250,7 +257,7 @@ const ONBOARDING_I18N = {
 };
 
 export const OnboardingPage: React.FC = () => {
-  const { setActivePage, language } = useApp();
+  const { setActivePage, setUserWay, language } = useApp();
   const currentLang: "fr" | "en" | "es" =
     language === "fr" || language === "es" ? language : "en";
   const i18n = ONBOARDING_I18N[currentLang];
@@ -289,7 +296,9 @@ export const OnboardingPage: React.FC = () => {
   const [source, setSource] = useState<string | null>(null);
   const [firstName, setFirstName] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error,setError]=useState<string|null>(null);
+  const [preferredVoice,setPreferredVoice]=useState<GeminiLiveVoiceId>(()=>{try{return getStoredVoicePreference();}catch{return "auto";}});
+  const [completed,setCompleted]=useState(false);
 
   const canNext = [
     !!projectType && goal.trim().length > 0,
@@ -341,10 +350,15 @@ export const OnboardingPage: React.FC = () => {
       }
 
       // Local storage is only a fast UI cache; the saved profile is authoritative.
-      localStorage.setItem("idealy_profile", JSON.stringify(profileData));
-      localStorage.setItem("idealy_user_way", way);
-      localStorage.removeItem("idealy_preferred_way");
-      setActivePage("chat");
+      try {
+        localStorage.setItem("idealy_profile",JSON.stringify(profileData));
+        localStorage.setItem("idealy_user_way",way);
+        localStorage.setItem("idealy_onboarding_completed","true");
+        localStorage.removeItem("idealy_preferred_way");
+        setStoredVoicePreference(preferredVoice);
+      } catch { /* Server profile remains authoritative if local storage is unavailable. */ }
+      setUserWay(way);
+      setCompleted(true);
     } catch (err) {
       setError(
         err instanceof Error
@@ -358,7 +372,21 @@ export const OnboardingPage: React.FC = () => {
 
   const next = () => (step < 2 ? setStep(step + 1) : void submit());
 
-  const currentTitles = i18n.titles[step];
+  const currentTitles=i18n.titles[step];
+  const effectiveVoice=resolveEffectiveVoice(way,preferredVoice);
+  const selectedVoice=GEMINI_LIVE_VOICES.find(v=>v.id===effectiveVoice)??GEMINI_LIVE_VOICES[0];
+  if(completed)return <AuthShell ambient={WAY_RGB[way]} subtitle={i18n.successSubtitle} title={i18n.successTitle} width={620}>
+    <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#10131c] p-6 sm:p-8">
+      <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full blur-3xl opacity-20" style={{background:`rgb(${WAY_RGB[way]})`}}/>
+      <div className="relative mx-auto grid h-16 w-16 place-items-center rounded-2xl border border-emerald-300/25 bg-emerald-400/10 text-emerald-300 shadow-[0_0_45px_rgba(52,211,153,0.18)]"><CheckCircle2 className="h-8 w-8" strokeWidth={1.8}/><Sparkles aria-hidden="true" className="absolute -right-2 -top-2 h-5 w-5 text-amber-200"/></div>
+      <div className="relative mt-6 grid gap-3 sm:grid-cols-3">
+        <div className="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-3"><p className="text-[10px] uppercase tracking-wider text-zinc-500">{i18n.successProject}</p><p className="mt-1 text-sm font-semibold text-white">{projects.find(p=>p.id===projectType)?.label}</p></div>
+        <div className="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-3"><p className="text-[10px] uppercase tracking-wider text-zinc-500">{i18n.successWay}</p><p className="mt-1 text-sm font-semibold text-white">{voiesCatalog[way].label}</p></div>
+        <div className="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-3"><p className="text-[10px] uppercase tracking-wider text-zinc-500">{i18n.successVoice}</p><p className="mt-1 text-sm font-semibold text-white">{selectedVoice.id}</p></div>
+      </div>
+      <button className={`${authPrimary} relative mt-6 min-h-14`} onClick={()=>setActivePage("chat")} type="button">{i18n.successButton}</button>
+    </div>
+  </AuthShell>;
 
   return (
     <AuthShell
@@ -587,6 +615,15 @@ export const OnboardingPage: React.FC = () => {
                 </button>
               ))}
             </div>
+          </div>
+          <div className="rounded-2xl border border-white/[0.08] bg-[#0c0d12] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2"><label className="text-xs font-semibold text-zinc-200" htmlFor="onboarding-live-voice">{i18n.voiceLabel}</label><span className="rounded-full bg-white/[0.06] px-2 py-1 text-[10px] text-zinc-400">{selectedVoice.toneTag[currentLang]}</span></div>
+            <select className="mt-3 h-11 w-full rounded-xl border border-white/[0.10] bg-[#242730] px-3 text-sm text-white outline-none transition focus:border-[#858bf8] focus:ring-4 focus:ring-[#7b83f5]/10" id="onboarding-live-voice" onChange={e=>setPreferredVoice(e.target.value as GeminiLiveVoiceId)} value={preferredVoice}>
+              <option value="auto">{i18n.voiceAuto}</option>{GEMINI_LIVE_VOICES.map(v=><option key={v.id} value={v.id}>{v.id} · {v.toneTag[currentLang]}</option>)}
+            </select>
+            <p className="mt-2 text-[11px] leading-relaxed text-zinc-400">{selectedVoice.description[currentLang]}</p>
+            <button className="mt-3 inline-flex h-9 items-center gap-2 rounded-xl border border-white/[0.10] px-3 text-xs font-medium text-zinc-200 transition hover:bg-white/[0.06] focus-ring" onClick={()=>previewVoiceSample(effectiveVoice,currentLang,voiesCatalog[way].label)} type="button"><Volume2 aria-hidden="true" className="h-3.5 w-3.5"/>{i18n.voicePreview}</button>
+            <p className="mt-2 text-[10px] leading-relaxed text-zinc-500">{i18n.voiceTip}</p>
           </div>
         </div>
       )}

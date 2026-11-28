@@ -94,6 +94,9 @@ describe("OnboardingPage i18n & Submission Suite", () => {
     expect(body.preferredLanguage).toBe("en");
     expect(body.firstName).toBe("Alice");
     expect(body.primaryGoal).toBe("Build an invoice tracker");
+    expect(screen.getByText("Your creative space is ready.")).toBeInTheDocument();
+    expect(mockSetActivePage).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Open my workspace" }));
     expect(mockSetActivePage).toHaveBeenCalledWith("chat");
   }, 15000);
 });

@@ -58,6 +58,9 @@ jobs:
       - name: Chat connector integration contract
         run: pnpm test:chat-connectors
 
+      - name: Notification center and session-state contract
+        run: node scripts/test-notification-center-contract.mjs
+
       - name: Authentication outcome contract
         run: pnpm test:auth-outcome
 
