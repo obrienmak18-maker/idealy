@@ -93,3 +93,9 @@ The following remain unverified and must not be treated as PASS until actual CI/
 - Stop/cancellation: both production `streamText()` paths now receive the incoming `request.signal` as `abortSignal`, so the server-side model stream is cancelled when the browser calls Stop. The local demo stream now yields between chunks and checks `request.signal.aborted` before writing more data; previously it synchronously emitted every chunk and completed before a user could reliably click Stop. The Playwright test now waits for the actual `/api/chat` request to be aborted after clicking Stop, rather than checking only that the button disappears.
 - Hydration: `components/chat/artifact.tsx` now calls `useWindowSize({ initializeWithValue: false })`. The failing browser trace showed the mismatch originated in the artifact subtree. The old default initialized width from the browser before hydration on mobile, while the server rendered with width 0; this changed the mobile placeholder branch on the first client render. The new option keeps the initial server/client width snapshot identical and updates after mount.
 - These source changes are committed for CI verification. They are not marked PASS until the relevant workflows complete successfully.
+
+
+## CI correction — 2026-11-28
+
+- The first rerun after the lint cleanup failed at TypeScript typecheck, before lint: `app/(auth)/auth.ts(387,33): error TS2304: Cannot find name 'verifyFirebaseToken'`.
+- Root cause: the import-order edit accidentally removed the Firebase verifier import. Restored the import; no behavior change intended. CI must rerun against the new commit.
