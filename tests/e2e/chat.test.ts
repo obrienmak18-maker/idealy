@@ -3,11 +3,16 @@ import { expect, test } from "@playwright/test";
 test.describe("Chat Page", () => {
   test("home page loads with input field", async ({ page }) => {
     await page.goto("/", { waitUntil: "commit" });
-    await expect(page.getByTestId("multimodal-input")).toHaveAttribute("data-hydrated", "true");
+    await expect(page.getByTestId("multimodal-input")).toHaveAttribute(
+      "data-hydrated",
+      "true"
+    );
     await expect(page.getByTestId("multimodal-input")).toBeVisible();
   });
 
-  test("chat page hydrates without React hydration warnings", async ({ page }) => {
+  test("chat page hydrates without React hydration warnings", async ({
+    page,
+  }) => {
     const hydrationErrors: string[] = [];
     const isHydrationError = (message: string) =>
       /hydration|did not match|server rendered html/i.test(message);
@@ -24,12 +29,19 @@ test.describe("Chat Page", () => {
     });
 
     await page.goto("/", { waitUntil: "commit" });
-    await expect(page.getByTestId("multimodal-input")).toHaveAttribute("data-hydrated", "true");
+    await expect(page.getByTestId("multimodal-input")).toHaveAttribute(
+      "data-hydrated",
+      "true"
+    );
     expect(hydrationErrors).toEqual([]);
   });
+
   test("can type in the input field", async ({ page }) => {
     await page.goto("/", { waitUntil: "commit" });
-    await expect(page.getByTestId("multimodal-input")).toHaveAttribute("data-hydrated", "true");
+    await expect(page.getByTestId("multimodal-input")).toHaveAttribute(
+      "data-hydrated",
+      "true"
+    );
     const input = page.getByTestId("multimodal-input");
     await input.fill("Hello world");
     await expect(input).toHaveValue("Hello world");
@@ -37,28 +49,35 @@ test.describe("Chat Page", () => {
 
   test("submit button is visible", async ({ page }) => {
     await page.goto("/", { waitUntil: "commit" });
-    await expect(page.getByTestId("multimodal-input")).toHaveAttribute("data-hydrated", "true");
+    await expect(page.getByTestId("multimodal-input")).toHaveAttribute(
+      "data-hydrated",
+      "true"
+    );
     await expect(page.getByTestId("send-button")).toBeVisible();
   });
 
   test("suggested actions are visible on empty chat", async ({ page }) => {
     await page.goto("/", { waitUntil: "commit" });
-    await expect(page.getByTestId("multimodal-input")).toHaveAttribute("data-hydrated", "true");
+    await expect(page.getByTestId("multimodal-input")).toHaveAttribute(
+      "data-hydrated",
+      "true"
+    );
     const suggestions = page.locator("[data-testid='suggested-actions']");
     await expect(suggestions).toBeVisible();
   });
 
   test("can stop generation with stop button", async ({ page }) => {
     await page.goto("/", { waitUntil: "commit" });
-    await expect(page.getByTestId("multimodal-input")).toHaveAttribute("data-hydrated", "true");
+    await expect(page.getByTestId("multimodal-input")).toHaveAttribute(
+      "data-hydrated",
+      "true"
+    );
 
-    // Type and send a message
     await page.getByTestId("multimodal-input").fill("Hello");
     await page.getByTestId("send-button").click();
 
-    // Require the actual stop state: a missing control is a test failure.
     const stopButton = page.getByTestId("stop-button");
-    await expect(stopButton).toBeVisible({ timeout: 5_000 });
+    await expect(stopButton).toBeVisible({ timeout: 5000 });
     await stopButton.click();
     await expect(page.getByTestId("send-button")).toBeVisible();
   });
@@ -67,18 +86,23 @@ test.describe("Chat Page", () => {
 test.describe("Chat Input Features", () => {
   test("input clears after sending", async ({ page }) => {
     await page.goto("/", { waitUntil: "commit" });
-    await expect(page.getByTestId("multimodal-input")).toHaveAttribute("data-hydrated", "true");
+    await expect(page.getByTestId("multimodal-input")).toHaveAttribute(
+      "data-hydrated",
+      "true"
+    );
     const input = page.getByTestId("multimodal-input");
     await input.fill("Test message");
     await page.getByTestId("send-button").click();
 
-    // Input should clear after sending
     await expect(input).toHaveValue("");
   });
 
   test("input supports multiline text", async ({ page }) => {
     await page.goto("/", { waitUntil: "commit" });
-    await expect(page.getByTestId("multimodal-input")).toHaveAttribute("data-hydrated", "true");
+    await expect(page.getByTestId("multimodal-input")).toHaveAttribute(
+      "data-hydrated",
+      "true"
+    );
     const input = page.getByTestId("multimodal-input");
     await input.fill("Line 1\nLine 2\nLine 3");
     await expect(input).toHaveValue("Line 1\nLine 2\nLine 3");
