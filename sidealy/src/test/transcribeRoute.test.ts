@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { File as NodeFile } from "node:buffer";
+import { File as UndiciFile, FormData as UndiciFormData, Request as UndiciRequest } from "undici";
 import { ChatbotError } from "@/lib/errors";
 
 const { mockGetSafeToken, mockCheckIpRateLimit, mockFetch } = vi.hoisted(() => ({
@@ -17,9 +17,9 @@ const originalApiKey = process.env.OPENAI_API_KEY;
 const originalModel = process.env.OPENAI_TRANSCRIBE_MODEL;
 
 function requestWithAudio(file: { bytes: Uint8Array; name: string; type: string }, extraHeaders: HeadersInit = {}) {
-  const body = new FormData();
-  body.append("audio", new NodeFile([file.bytes], file.name, { type: file.type }));
-  return new Request("http://localhost/api/idealy/transcribe", {
+  const body = new UndiciFormData();
+  body.append("audio", new UndiciFile([file.bytes], file.name, { type: file.type }));
+  return new UndiciRequest("http://localhost/api/idealy/transcribe", {
     body,
     headers: extraHeaders,
     method: "POST",
@@ -32,6 +32,7 @@ describe("Idealy transcription route", () => {
     mockCheckIpRateLimit.mockReset().mockResolvedValue(undefined);
     mockFetch.mockReset();
     vi.stubGlobal("fetch", mockFetch);
+    vi.stubGlobal("FormData", UndiciFormData);
     process.env.OPENAI_API_KEY = "test-only-key";
     delete process.env.OPENAI_TRANSCRIBE_MODEL;
   });
