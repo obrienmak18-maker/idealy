@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import {
   getSelectedConnectorToolSpecs,
   normalizeSelectedConnectorIds,
   toProviderToolDefinitions,
-} from "../supabase/functions/process-ai-request/connectorTools.ts";
+} from "supabase/functions/process-ai-request/connectorTools.ts";
 
 const selected = normalizeSelectedConnectorIds([
   "github",
@@ -56,16 +57,16 @@ assert.ok(providerDefinitions.every((definition) =>
   definition.function.parameters.additionalProperties === false
 ));
 
-const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-const composer = read("../sidealy/src/components/chat/Composer.tsx");
-const messageItem = read("../sidealy/src/components/chat/MessageItem.tsx");
-const messageTypes = read("../sidealy/src/types/index.ts");
-const remote = read("../sidealy/src/services/assistantRemote.ts");
-const apiRoute = read("../app/(chat)/api/chat/route.ts");
-const edgeIndex = read("../supabase/functions/process-ai-request/index.ts");
-const toolCalling = read("../supabase/functions/process-ai-request/toolCalling.ts");
-const connectorRuntime = read("../supabase/functions/process-ai-request/connectorTools.ts");
-const pluginEngine = read("../supabase/functions/plugin-engine/index.ts");
+const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
+const composer = read("sidealy/src/components/chat/Composer.tsx");
+const messageItem = read("sidealy/src/components/chat/MessageItem.tsx");
+const messageTypes = read("sidealy/src/types/index.ts");
+const remote = read("sidealy/src/services/assistantRemote.ts");
+const apiRoute = read("app/(chat)/api/chat/route.ts");
+const edgeIndex = read("supabase/functions/process-ai-request/index.ts");
+const toolCalling = read("supabase/functions/process-ai-request/toolCalling.ts");
+const connectorRuntime = read("supabase/functions/process-ai-request/connectorTools.ts");
+const pluginEngine = read("supabase/functions/plugin-engine/index.ts");
 
 assert.doesNotMatch(composer, /\[Active connectors:/, "Connector names must never be injected into prompt text.");
 assert.match(composer, /connectors:\s*attachedConnectors/, "Selected connectors must be sent as request metadata.");
