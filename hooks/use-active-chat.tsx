@@ -51,8 +51,6 @@ type ActiveChatContextValue = {
   votes: Vote[] | undefined;
   currentModelId: string;
   setCurrentModelId: (id: string) => void;
-  showCreditCardAlert: boolean;
-  setShowCreditCardAlert: Dispatch<SetStateAction<boolean>>;
   resetToNewChat: () => void;
 };
 
@@ -90,7 +88,6 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
   }, [currentModelId]);
 
   const [input, setInput] = useState("");
-  const [showCreditCardAlert, setShowCreditCardAlert] = useState(false);
   // Once this tab has sent a user message, persisted-message hydration must not
   // overwrite the live useChat stream while the first /chat/[id] URL is loading.
   const hasSentUserMessageRef = useRef(false);
@@ -131,7 +128,11 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
     },
     onError: (error) => {
       if (error.message?.includes("AI Gateway requires a valid credit card")) {
-        setShowCreditCardAlert(true);
+        toast({
+          description:
+            "Le fournisseur IA configuré est indisponible. Aucune carte Vercel AI Gateway n’est nécessaire : vérifiez la clé du fournisseur direct côté serveur.",
+          type: "error",
+        });
       } else if (error instanceof ChatbotError) {
         toast({ description: error.message, type: "error" });
       } else {
@@ -319,8 +320,6 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
       setCurrentModelId,
       setInput,
       setMessages,
-      setShowCreditCardAlert,
-      showCreditCardAlert,
       status,
       stop,
       visibilityType: visibility,
@@ -342,7 +341,6 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
       isLoading,
       votes,
       currentModelId,
-      showCreditCardAlert,
       resetToNewChat,
     ]
   );

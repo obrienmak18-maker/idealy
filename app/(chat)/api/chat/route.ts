@@ -119,7 +119,7 @@ function localizeChatStreamError(detail: string, language?: string | null): stri
       ? "The AI gateway is unavailable for this request. Check the configured provider and try again."
       : isEs
         ? "La pasarela de IA no está disponible para esta solicitud. Verifica el proveedor configurado e inténtalo de nuevo."
-        : "Le moteur IA est indisponible pour cette requête. Vérifiez le fournisseur configuré, puis réessayez.";
+        : "Le moteur IA est indisponible pour cette requête. Aucune carte Vercel AI Gateway n’est nécessaire : vérifiez la configuration du fournisseur direct, puis réessayez.";
   }
 
   if (/AI_PROVIDER_NOT_CONFIGURED|Aucun fournisseur IA direct n’est configuré/i.test(detail)) {
@@ -1402,7 +1402,11 @@ export async function POST(request: Request) {
         "AI Gateway requires a valid credit card on file to service requests"
       )
     ) {
-      return new ChatbotError("bad_request:activate_gateway").toResponse();
+      console.warn(
+        "The configured AI Gateway rejected the request; direct provider credentials are required. No Gateway credit card is needed.",
+        { vercelId }
+      );
+      return new ChatbotError("offline:chat", error.message).toResponse();
     }
 
     console.error("Unhandled error in chat API:", error, { vercelId });

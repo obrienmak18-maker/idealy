@@ -107,8 +107,6 @@ export function ChatShell({ initialPrompt }: { initialPrompt?: string }) {
     votes,
     currentModelId,
     setCurrentModelId,
-    showCreditCardAlert,
-    setShowCreditCardAlert,
   } = useActiveChat();
 
   const [editingMessage, setEditingMessage] = useState<ChatMessage | null>(
@@ -259,10 +257,6 @@ export function ChatShell({ initialPrompt }: { initialPrompt?: string }) {
       window.removeEventListener("pointerup", handlePointerUp);
     };
   }, [isResizing]);
-
-  const handleActivateGateway = useCallback(() => {
-    window.location.href = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/settings/billing`;
-  }, []);
 
   return (
     <>
@@ -416,26 +410,6 @@ export function ChatShell({ initialPrompt }: { initialPrompt?: string }) {
       <DataStreamHandler />
       <CommandPalette />
 
-      <AlertDialog
-        onOpenChange={setShowCreditCardAlert}
-        open={showCreditCardAlert}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Activer le moteur Idealy</AlertDialogTitle>
-            <AlertDialogDescription>
-              La configuration de l’espace doit être finalisée avant de pouvoir
-              lancer des missions IA.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Annuler</AlertDialogCancel>
-            <AlertDialogAction onClick={handleActivateGateway}>
-              Activer
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
       <LiveVoiceDialog
         isOpen={isLiveVoiceOpen}
         onClose={() => setIsLiveVoiceOpen(false)}

@@ -9,6 +9,10 @@ const route = await readFile(
   new URL("../app/(chat)/api/chat/route.ts", import.meta.url),
   "utf8"
 );
+const hook = await readFile(
+  new URL("../hooks/use-active-chat.tsx", import.meta.url),
+  "utf8"
+);
 const input = await readFile(
   new URL("../components/chat/multimodal-input.tsx", import.meta.url),
   "utf8"
@@ -75,7 +79,9 @@ assert.match(route, /parsed\.type === "idealy_tool_activity"/, "The production s
 assert.match(route, /data-idealy-tool-activity/, "Tool activity must enter the typed UI message stream.");
 assert.ok(route.includes("Aucun fournisseur IA direct n’est configuré côté Supabase"), "Missing Edge provider secrets must be distinguishable from generic chat failures.");
 assert.ok(edgeRequest.includes("EMPTY_PROVIDER_RESPONSE"), "The provider proxy must reject empty or unsupported AI responses explicitly.");
-assert.ok(route.includes("aucune carte Vercel AI Gateway n’est nécessaire"), "Provider diagnostics must not direct users back to Gateway billing.");
+assert.ok(route.includes("Aucune carte Vercel AI Gateway n’est nécessaire"), "Provider diagnostics must explain that direct provider credentials are used instead of Gateway billing.");
+assert.doesNotMatch(route, /bad_request:activate_gateway/, "Gateway billing failures must not redirect users to billing activation.");
+assert.doesNotMatch(hook, /setShowCreditCardAlert|showCreditCardAlert/, "Gateway provider errors must not open the obsolete billing activation dialog.");
 assert.match(types, /"idealy-tool-activity": IdealyChatToolActivity/, "The custom stream event must have a typed UI contract.");
 assert.match(message, /type === "data-idealy-tool-activity"/, "The chat must render Edge tool activity cards.");
 assert.match(activityCard, /open=\{isOpen\} onOpenChange=\{setIsOpen\}/, "Tool cards must be manually collapsible after completion.");
