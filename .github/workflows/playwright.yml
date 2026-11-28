@@ -69,8 +69,9 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-playwright-chromium-webkit-${{ hashFiles('**/pnpm-lock.yaml') }}
 
-      - name: Install Playwright Browsers
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
+      - name: Install Playwright browsers and system dependencies
+        # The browser cache does not cache Linux shared libraries. Always run
+        # install --with-deps so WebKit can launch on fresh GitHub runners.
         run: pnpm exec playwright install --with-deps chromium webkit
 
       - name: Run Playwright tests
