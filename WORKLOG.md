@@ -99,3 +99,11 @@ The following remain unverified and must not be treated as PASS until actual CI/
 
 - The first rerun after the lint cleanup failed at TypeScript typecheck, before lint: `app/(auth)/auth.ts(387,33): error TS2304: Cannot find name 'verifyFirebaseToken'`.
 - Root cause: the import-order edit accidentally removed the Firebase verifier import. Restored the import; no behavior change intended. CI must rerun against the new commit.
+
+
+## Lint follow-up — 2026-11-28
+
+- CI run `46176227807` passed TypeScript typecheck but failed `pnpm check`. Biome reported 90,948 diagnostics across 762 checked files; the first visible diagnostics were a bad folder-ignore pattern, generated output being included, import ordering, sorted object keys, and formatting in the auth and E2E files.
+- Corrected the folder-ignore syntax to Biome's required `!.agents` form and excluded the generated `public/sidealy/assets` bundle directory from source linting. The generated bundles are build output, not maintained source.
+- Applied only the reported safe formatting/import/key-order corrections in `app/(auth)/actions.ts`, `app/(auth)/auth.ts`, `app/(auth)/layout.tsx`, `tests/e2e/auth.test.ts`, and `tests/e2e/chat.test.ts`. No assertions or test timeouts were weakened.
+- Awaiting a fresh CI run to verify that the diagnostics are resolved.
