@@ -4,6 +4,7 @@ import { WorkspaceFrameParser, type RawWorkspaceFrame } from '../_shared/toleran
 import { parseMissionPlan } from '../_shared/missionPlan.ts';
 import { streamUI, type AgentUIPhase } from './streamUI.ts';
 import { createToolEnabledChatResponse } from "./toolCalling.ts";
+import { normalizeSelectedConnectorIds } from "./connectorTools.ts";
 import { fetchGeminiInteractions } from "./geminiInteractions.ts";
 import {
   consumeManagedCredit,
@@ -46,6 +47,7 @@ type LLMRequest = {
   workspaceStream?: boolean;
   squadRun?: boolean;
   language?: string;
+  connectors?: string[];
 };
 
 const DEFAULT_MODELS: Record<Provider, string> = {
@@ -780,6 +782,13 @@ Deno.serve(async (req) => {
     if (input.squadRun !== undefined && typeof input.squadRun !== 'boolean') return jsonError('squadRun must be boolean.', 400, headers);
     if (input.language !== undefined && typeof input.language !== 'string') return jsonError('language must be a string.', 400, headers);
     if (input.language !== undefined && !['fr','en','es'].includes(normalizeResponseLanguage(input.language))) return jsonError('Unsupported language.', 400, headers);
+    if (input.connectors !== undefined && (!Array.isArray(input.connectors) || input.connectors.length > 8 || input.connectors.some((id) => typeof id !== "string" || id.length > 80))) {
+      return jsonError('connectors must be an array of at most eight connector IDs.', 400, headers);
+    }
+    const selectedConnectorIds = normalizeSelectedConnectorIds(input.connectors ?? []);
+    if (Array.isArray(input.connectors) && input.connectors.length > 0 && selectedConnectorIds.length === 0) {
+      return jsonError('No supported connector was selected.', 400, headers);
+    }
     if (input.workspaceStream === true && (!input.missionId || !isValidUUID(input.missionId))) return jsonError('workspaceStream requires a missionId.', 400, headers);
 
     if (input.intentOnly === true) {
@@ -920,8 +929,17 @@ Deno.serve(async (req) => {
       input.squadRun !== true &&
       !input.missionId &&
       intentCategory !== "EXECUTION" &&
-      shouldUseChatTools(prompt) &&
+      (shouldUseChatTools(prompt) || selectedConnectorIds.length > 0) &&
       resolution.provider !== "anthropic";
+
+    if (selectedConnectorIds.length > 0 && resolution.provider === "anthropic" && stream && !input.workspaceStream) {
+      return jsonError(
+        'Les actions de connecteurs ne sont pas disponibles avec ce fournisseur de modèle. Choisissez un modèle compatible avec l’appel d’outils.',
+        400,
+        headers,
+        'CONNECTOR_TOOL_CALLING_UNSUPPORTED',
+      );
+    }
 
     if (canUseChatTools) {
       return createToolEnabledChatResponse({
@@ -934,6 +952,8 @@ Deno.serve(async (req) => {
         language: responseLanguage,
         responseHeaders: headers,
         requestSignal: req.signal,
+        connectors: selectedConnectorIds,
+        accessToken: authHeader.slice("Bearer ".length),
       });
     }
 
