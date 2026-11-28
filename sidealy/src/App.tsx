@@ -165,6 +165,7 @@ const AppContent: React.FC = () => {
     artifacts,
     activeArtifact,
     setActivePage,
+    sendMessage,
     userWay,
     language,
   } = useApp();
@@ -517,6 +518,7 @@ const AppContent: React.FC = () => {
         isOpen={isLiveVoiceOpen}
         onClose={handleCloseLiveVoice}
         wayName={userWay}
+        onSendTranscript={(transcript) => { void sendMessage(transcript); }}
       />
     </div>
   );

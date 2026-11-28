@@ -226,7 +226,7 @@ async function responseError(response: Response): Promise<Error> {
 
   if (response.status === 401 || response.status === 403) {
     return new Error(
-      `${serverMessage || "An Idealy session is required to use the AI engine."} Sign in and return to the chat: /login?callbackUrl=%2F`
+      `${serverMessage || "Your Idealy session has expired."} Please sign in at /login, then return to your workspace.`
     );
   }
 

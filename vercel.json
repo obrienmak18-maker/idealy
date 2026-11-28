@@ -2,6 +2,18 @@
   "framework": "nextjs",
   "rewrites": [
     {
+      "source": "/login",
+      "destination": "/sidealy/index.html"
+    },
+    {
+      "source": "/register",
+      "destination": "/sidealy/index.html"
+    },
+    {
+      "source": "/onboarding",
+      "destination": "/sidealy/index.html"
+    },
+    {
       "source": "/auth/action",
       "destination": "/sidealy/index.html"
     },
