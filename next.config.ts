@@ -143,12 +143,19 @@ const nextConfig: NextConfig = {
       },
       ...[
         "/studio",
+        "/settings",
         "/settings/:path*",
+        "/connectors",
         "/connectors/:path*",
+        "/plugins",
         "/plugins/:path*",
+        "/chat",
         "/chat/:path*",
+        "/onboarding",
         "/onboarding/:path*",
+        "/library",
         "/library/:path*",
+        "/api/:path*"
       ].map((source) => ({
         source,
         headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
