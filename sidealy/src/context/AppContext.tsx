@@ -1152,6 +1152,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         )
       : messages;
     const messageAttachments = attachments ?? replacedMessage?.attachments;
+    const selectedConnectors = sendOpts?.connectors ?? replacedMessage?.connectors;
 
     // 1. Create and add user message
     const userMessage: Message = {
@@ -1160,6 +1161,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
           ? messageAttachments
           : undefined,
       content: content.trim(),
+      ...(selectedConnectors?.length ? { connectors: [...new Set(selectedConnectors)] } : {}),
       conversationId: currentConvId,
       createdAt: Date.now(),
       id: crypto.randomUUID(),
@@ -1558,7 +1560,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
             });
           },
         },
-        connectors: sendOpts?.connectors,
+        connectors: selectedConnectors,
         content: content.trim(),
         conversationId: currentConvId,
         conversationTitle: activeConversation.title,
