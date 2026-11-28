@@ -3,6 +3,12 @@ import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { AuthPageShell } from "@/components/auth/auth-page-shell";
 
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  robots: { index: false, follow: true },
+};
+
 const authShellCopy = {
   en: {
     back: "Back to Idealy",
