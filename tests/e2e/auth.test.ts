@@ -5,9 +5,7 @@ test.describe("Authentication Pages", () => {
     page: import("@playwright/test").Page,
     locale: "en" | "fr"
   ) {
-    await page
-      .context()
-      .addCookies([
+    await page.context().addCookies([
         {
           domain: "localhost",
           name: "NEXT_LOCALE",
@@ -70,7 +68,9 @@ test.describe("Authentication Pages", () => {
   test("can navigate from login to register", async ({ page }) => {
     await setLocale(page, "en");
     await page.goto("/login");
-    await page.getByRole("link", { exact: true, name: "Create an account" }).click();
+    await page
+      .getByRole("link", { exact: true, name: "Create an account" })
+      .click();
     await expect(page).toHaveURL("/register");
   });
 
@@ -92,9 +92,12 @@ test.describe("Authentication Pages", () => {
     await page.goto("/login");
 
     await expect(
-      page.getByRole("alert").filter({
-        hasText: "Google n’a pas terminé la connexion.",
-      }).first()
+      page
+        .getByRole("alert")
+        .filter({
+          hasText: "Google n’a pas terminé la connexion.",
+        })
+        .first()
     ).toBeVisible();
     await expect
       .poll(() =>
