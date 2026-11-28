@@ -43,15 +43,17 @@ export async function GET(request: Request) {
 
     const rawWay = request.headers.get("x-idealy-user-way") || "mage";
     const wayInfo = getWayPresentation(rawWay);
-    let remaining = 100;
-    let limit = 100;
+    let quota: Awaited<ReturnType<typeof getFreeQuotaStatus>>;
     try {
-      const quota = await getFreeQuotaStatus(fbUser.uid);
-      remaining = Math.max(0, quota.remaining * 2);
-      limit = Math.max(10, quota.limit * 2);
+      quota = await getFreeQuotaStatus(fbUser.uid);
     } catch {
-      // standard fallback for evaluation
+      return Response.json(
+        { error: "Le service Power est momentanément indisponible." },
+        { headers: noStore(), status: 503 }
+      );
     }
+    const remaining = Math.max(0, quota.remaining * 2);
+    const limit = Math.max(10, quota.limit * 2);
 
     return Response.json(
       {
