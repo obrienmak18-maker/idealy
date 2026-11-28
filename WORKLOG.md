@@ -63,3 +63,26 @@ The following remain unverified and must not be treated as PASS until actual CI/
 - Run the repository CI and browser matrix, then deploy and verify a preview. Do not merge until all required gates pass.
 - Approve the draft EULA/privacy/terms and confirm the support mailbox before treating legal/support content as final.
 - Confirm whether GPTBot should remain disallowed; this branch keeps training-crawler access disabled while allowing OAI-SearchBot.
+
+
+## CI evidence — 2026-11-28
+
+- Commit under test: `301c12eee272a23e75a3c5775b4036f0146f602f`.
+- GitHub Actions `Sidealy Workspace Quality` run `46171440814`: PASS. Job `Sidealy typecheck, production build and tests` completed all steps successfully, including typecheck/build and unit tests.
+- GitHub Actions `Idealy Live Quality` run `46171440755`: FAIL. Application typecheck passed; `pnpm check` failed with 90,942 reported errors and four warnings. The visible maintained-source diagnostics included an unbraced conditional and an evolving `foundUser` type in `app/(auth)/auth.ts`, plus formatting in `tests/e2e/chat.test.ts`. The Biome include exclusion was `!.agents`, which did not exclude nested skill files.
+- GitHub Actions `Playwright Tests` run `46171441455`: FAIL. The stop test found the Stop button visible but Playwright's click timed out because the node was detached during the click. The hydration assertion also failed: React reported the `data-testid="artifact"` container was absent in server markup but present on the initial client render. The trace shows the mismatch at `components/chat/shell.tsx:392`.
+- The same Playwright run logged `[WebServer] Error: aborted` with code `ECONNRESET` at 17:40:10Z. This establishes that an aborted request occurred, but not yet whether it was caused by Stop, Next dev-server teardown, or another request. No causal claim is made.
+- The latest Vercel deployment for this branch, commit `301c12e`, reached `READY`: `https://idealy-ier4id6x4-obrien-s-projects.vercel.app`. This is deployment-build evidence only, not browser/SEO verification.
+
+## Follow-up corrections applied
+
+- Changed the Biome exclusion to target nested files under `.agents/**`, rather than only the directory token.
+- Added an explicit type to the recovered user record and braced the conditional in the auth callback.
+- Formatted the chat E2E test without changing its assertions or timing policy.
+
+## Verification still required
+
+- Re-run `Idealy Live Quality` and `Playwright Tests` after these corrections.
+- Diagnose the artifact hydration mismatch at the child component/cache boundary; the existing shell-level visibility gate does not suppress the artifact's own initial cached render.
+- Diagnose and fix the Stop click race by holding the actual stream open until the browser sends cancellation, then assert that cancellation reaches the stream handler. Do not replace this with a longer timeout or a mocked-away UI behavior.
+- Determine the origin of `ECONNRESET` from the request lifecycle and server logs.
