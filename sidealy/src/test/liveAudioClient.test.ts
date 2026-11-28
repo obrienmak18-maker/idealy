@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  getLiveVoiceSessionErrorMessage,
   getVoiceForWay,
   WAY_VOICE_MAP,
 } from "../services/liveAudioClient";
@@ -7,6 +8,35 @@ import {
   GEMINI_LIVE_VOICES,
   resolveEffectiveVoice,
 } from "../services/liveVoices";
+
+describe("Live Voice session authentication messaging", () => {
+  it("asks for sign-in only when the browser has no Firebase bearer token", () => {
+    expect(getLiveVoiceSessionErrorMessage({
+      status: 401,
+      hasBearerToken: false,
+      language: "fr",
+    })).toContain("Connectez-vous à Idealy");
+  });
+
+  it("does not tell a locally signed-in user to sign in again when the server rejects the token", () => {
+    const message = getLiveVoiceSessionErrorMessage({
+      status: 401,
+      hasBearerToken: true,
+      language: "fr",
+    });
+    expect(message).toContain("Le serveur n’a pas pu vérifier");
+    expect(message).toContain("connexion locale peut rester active");
+    expect(message).not.toContain("Reconnectez-vous");
+  });
+
+  it("localizes a server-side Live configuration failure", () => {
+    expect(getLiveVoiceSessionErrorMessage({
+      status: 503,
+      hasBearerToken: true,
+      language: "es",
+    })).toContain("configuración de Gemini");
+  });
+});
 
 describe("liveAudioClient Voice Mapping Contract", () => {
   it("maps each Voie to its official Gemini voice actor", () => {
