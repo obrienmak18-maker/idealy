@@ -30,6 +30,7 @@ export const Sidebar: React.FC = () => {
     activeSpace,
     conversations,
     messages,
+    artifacts,
     activeConversation,
     setActiveConversationId,
     createConversation,

@@ -28,7 +28,6 @@ import { useUnreadNotificationCount } from "../../services/notificationCenter";
 
 export const MobileDrawer: React.FC = () => {
   const { t } = useTranslation();
-  const notificationCount = useUnreadNotificationCount(messages, artifacts);
   const {
     isMobileDrawerOpen,
     setIsMobileDrawerOpen,
@@ -54,6 +53,7 @@ export const MobileDrawer: React.FC = () => {
     activePage,
     setActivePage,
   } = useApp();
+  const notificationCount = useUnreadNotificationCount(messages, artifacts);
 
   const drawerRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);

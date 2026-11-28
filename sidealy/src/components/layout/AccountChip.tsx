@@ -279,7 +279,6 @@ export const AccountChip: React.FC<{
                         : "You’ll be signed out on this device and can choose another account.",
                   onConfirm: () => {
                     void (async () => {
-                      resetAccountProfileCache();
                       try {
                         await signOutFirebase();
                       } catch (error) {
