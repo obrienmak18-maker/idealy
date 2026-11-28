@@ -478,6 +478,7 @@ export const AssistantRemoteService = {
             "dispatchSubAgents",
             "generateVideo",
             "renderWidget",
+            "connectorAction",
           ].includes(activity.kind) &&
           ["input-available", "output-available", "output-error"].includes(
             activity.state
@@ -489,6 +490,8 @@ export const AssistantRemoteService = {
                 ? activity.input
                 : {},
             kind: activity.kind,
+            ...(typeof activity.connectorId === "string" ? { connectorId: activity.connectorId } : {}),
+            ...(typeof activity.toolId === "string" ? { toolId: activity.toolId } : {}),
             output:
               activity.output && typeof activity.output === "object"
                 ? activity.output
