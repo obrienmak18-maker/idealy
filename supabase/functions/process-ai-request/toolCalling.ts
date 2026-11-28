@@ -562,6 +562,11 @@ export function createToolEnabledChatResponse(input: {
                         spec: connectorTool,
                         arguments: args,
                         accessToken: input.accessToken ?? "",
+                        supabaseUrl: Deno.env.get("SUPABASE_URL") ?? "",
+                        apiKey:
+                          Deno.env.get("SUPABASE_ANON_KEY")?.trim() ??
+                          Deno.env.get("SUPABASE_PUBLISHABLE_KEY")?.trim() ??
+                          "",
                         signal: controllerAbort.signal,
                       });
                     } else if (call.function.name === "dispatchSubAgents") {
