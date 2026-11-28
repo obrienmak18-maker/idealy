@@ -41,6 +41,8 @@
 
 16. Hydration regression coverage: added a real-browser Playwright assertion that fails on React hydration errors/warnings during the chat page's initial hydration.
 
+17. CI coverage: added the repository's existing `pnpm check` (Ultracite lint/format check) to the production-readiness workflow so lint is executed rather than inferred from typecheck/build.
+
 ## Verification status
 
 No local shell, browser, Playwright runner, Vercel preview browser session, or Supabase deployment session was executed in this work session. Therefore no command exit codes, browser console captures, screenshots, three-run Playwright results, or preview URL verification are claimed here.
