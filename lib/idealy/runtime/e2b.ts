@@ -291,13 +291,17 @@ function buildTargets(files: WorkspaceBuildFile[]): {
         ? " && test -s dist/index.html"
         : "";
 
+    const managerCommand = manager === "npm" || manager === "bun"
+      ? manager
+      : `corepack ${manager}`;
+
     targets.push({
       kind: "node",
       root,
       manager,
       locked: Boolean(fileAtRoot(files, root, lockName)),
       yarnMajor: Number.isFinite(packageManagerVersion) ? packageManagerVersion : null,
-      buildCommand: `${manager === "npm" || manager === "bun" ? manager : `corepack ${manager}`} run build${outputCheck}`,
+      buildCommand: `${managerCommand} run build${outputCheck}`,
     });
   }
 
