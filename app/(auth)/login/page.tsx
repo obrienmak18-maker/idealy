@@ -5,18 +5,18 @@ import { signIn as signInWithAuthJs } from "next-auth/react";
 import { startTransition, useActionState, useEffect, useState } from "react";
 
 import { FirebaseProviderActions } from "@/components/auth/firebase-provider-actions";
+import { TurnstileField } from "@/components/auth/turnstile-field";
 import { AuthForm } from "@/components/chat/auth-form";
 import { SubmitButton } from "@/components/chat/submit-button";
 import { toast } from "@/components/chat/toast";
 import {
   isFirebaseConfigured,
+  isFirebaseCurrentUserEmailVerified,
   prepareFirebaseIdTokenForSupabase,
   requestPasswordResetFirebase,
-  signInWithEmailFirebase,
-  isFirebaseCurrentUserEmailVerified,
   sendEmailVerificationFirebase,
+  signInWithEmailFirebase,
 } from "@/lib/firebase/client";
-import { TurnstileField } from "@/components/auth/turnstile-field";
 import { type LoginActionState, login } from "../actions";
 
 const loginMessages = {
@@ -80,7 +80,9 @@ export default function Page() {
       "callbackUrl"
     );
 
-    if (!callbackUrl?.startsWith("/")) return "/studio";
+    if (!callbackUrl?.startsWith("/")) {
+      return "/studio";
+    }
     try {
       const destination = new URL(callbackUrl, window.location.origin);
       if (destination.origin !== window.location.origin) return "/studio";
