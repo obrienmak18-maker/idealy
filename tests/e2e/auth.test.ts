@@ -48,7 +48,7 @@ test.describe("Authentication Pages", () => {
   test("explains when the Google redirect returns without a credential", async ({ page }) => {
     await page.addInitScript(() => {
       try {
-        window.sessionStorage.setItem("idealy.google.redirect.pending", "1");
+        window.sessionStorage.setItem("idealy:google-redirect-pending", "1");
       } catch {
         // The test still exercises the page even if browser storage is blocked.
       }
