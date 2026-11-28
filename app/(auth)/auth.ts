@@ -35,10 +35,17 @@ class IdealyCredentialsSignin extends CredentialsSignin {
       | "confirmation_required"
       | "invalid_credentials"
       | "service_unavailable"
-      | "turnstile_failed"
+      | "turnstile_failed",
+    options?: { cause?: unknown }
   ) {
     super();
     this.code = code;
+    if (options?.cause !== undefined) {
+      Object.defineProperty(this, "cause", {
+        configurable: true,
+        value: options.cause,
+      });
+    }
   }
 }
 
@@ -114,7 +121,8 @@ export const {
 
           if (refreshed.status === "authenticated" && refreshed.accessToken) {
             token.supabaseAccessToken = refreshed.accessToken;
-            token.supabaseAccessTokenExpiresAt = refreshed.expiresAt ?? undefined;
+            token.supabaseAccessTokenExpiresAt =
+              refreshed.expiresAt ?? undefined;
             token.supabaseRefreshToken =
               refreshed.refreshToken ?? token.supabaseRefreshToken;
           } else {
@@ -133,12 +141,17 @@ export const {
       // instead of allowing mission builds to fail after the agents finish.
       if (token.supabaseAccessToken && !token.supabaseUserId) {
         try {
-          const supabaseUser = await getSupabaseUserWithAccessToken(token.supabaseAccessToken);
+          const supabaseUser = await getSupabaseUserWithAccessToken(
+            token.supabaseAccessToken
+          );
           if (supabaseUser?.id) {
             token.supabaseUserId = supabaseUser.id;
           }
         } catch (err) {
-          console.error("Supabase user id recovery failed in JWT callback:", err);
+          console.error(
+            "Supabase user id recovery failed in JWT callback:",
+            err
+          );
         }
       }
 
@@ -188,11 +201,14 @@ export const {
   providers: [
     Credentials({
       async authorize(credentials) {
-        const email = String(credentials.email ?? "demo@idealy.local").trim().toLowerCase();
+        const email = String(credentials.email ?? "demo@idealy.local")
+            .trim()
+            .toLowerCase();
         const password = String(credentials.password ?? "demo-password");
 
         try {
-          const intent = credentials.intent === "register" ? "register" : "login";
+          const intent =
+            credentials.intent === "register" ? "register" : "login";
           if (isTurnstileRequired()) {
             const proof = String(credentials.turnstileProof ?? "").trim();
             const token = String(credentials.turnstileToken ?? "").trim();
@@ -217,8 +233,8 @@ export const {
           let supabaseAuth: SupabasePasswordAuthResult | null = null;
           try {
             supabaseAuth = await signInWithSupabasePassword(email, password);
-          } catch {
-            throw new IdealyCredentialsSignin("service_unavailable");
+          } catch (error) {
+            throw new IdealyCredentialsSignin("service_unavailable", { cause: error });
           }
 
           if (supabaseAuth.status === "confirmation_required") {
@@ -230,14 +246,19 @@ export const {
             try {
               const [found] = await getUser(email);
               foundUser = found ?? null;
-            } catch {
-              throw new IdealyCredentialsSignin("invalid_credentials");
+            } catch (error) {
+              throw new IdealyCredentialsSignin("invalid_credentials", { cause: error });
             }
 
-            if (foundUser?.password && foundUser.password !== "auto-provisioned") {
+            if (
+              foundUser?.password &&
+              foundUser.password !== "auto-provisioned"
+            ) {
               const matches = await compare(password, foundUser.password);
               if (matches) {
-                const bridge = await signInFirebaseUserThroughSupabase(email).catch(() => null);
+                const bridge = await signInFirebaseUserThroughSupabase(
+                  email
+                ).catch(() => null);
                 return {
                   ...foundUser,
                   email,
@@ -253,15 +274,25 @@ export const {
 
             if (foundUser?.password === "auto-provisioned" && foundUser.id) {
               try {
-                const supabaseAdminKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+                const supabaseAdminKey =
+                  process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
                 const supabaseUrl = process.env.SUPABASE_URL?.trim();
-                if (supabaseAdminKey && supabaseUrl && foundUser.supabaseUserId) {
-                  const { createClient } = await import("@supabase/supabase-js");
+                if (
+                  supabaseAdminKey &&
+                  supabaseUrl &&
+                  foundUser.supabaseUserId
+                ) {
+                  const { createClient } = await import(
+                    "@supabase/supabase-js"
+                  );
                   const admin = createClient(supabaseUrl, supabaseAdminKey);
-                  await admin.auth.admin.updateUserById(foundUser.supabaseUserId, {
-                    email_confirm: true,
-                    password,
-                  });
+                  await admin.auth.admin.updateUserById(
+                    foundUser.supabaseUserId,
+                    {
+                      email_confirm: true,
+                      password,
+                    }
+                  );
                 }
                 await updateUserPassword({ password, userId: foundUser.id });
                 const bridge = await signInFirebaseUserThroughSupabase(email).catch(() => null);
@@ -276,7 +307,13 @@ export const {
                   type: "regular",
                 };
               } catch (updateError) {
-                console.warn("[Auth] Updating auto-provisioned user password failed:", updateError);
+                console.warn(
+                  "[Auth] Updating auto-provisioned user password failed:",
+                  updateError
+                );
+                throw new IdealyCredentialsSignin("invalid_credentials", {
+                  cause: updateError,
+                });
               }
             }
 
@@ -291,12 +328,12 @@ export const {
             throw new IdealyCredentialsSignin("service_unavailable");
           }
 
-          let localUser = null;
+          let localUser: Awaited<ReturnType<typeof getUser>>[number] | null = null;
           try {
             const [found] = await getUser(email);
             localUser = found ?? null;
-          } catch {
-            throw new IdealyCredentialsSignin("service_unavailable");
+          } catch (error) {
+            throw new IdealyCredentialsSignin("service_unavailable", { cause: error });
           }
 
           if (!localUser) {
@@ -305,15 +342,15 @@ export const {
                 await createUser(email, password);
                 const [created] = await getUser(email);
                 localUser = created ?? null;
-              } catch {
-                throw new IdealyCredentialsSignin("service_unavailable");
+              } catch (error) {
+                throw new IdealyCredentialsSignin("service_unavailable", { cause: error });
               }
             } else {
               try {
                 const [created] = await createUser(email, password);
                 localUser = created ?? null;
-              } catch {
-                throw new IdealyCredentialsSignin("service_unavailable");
+              } catch (error) {
+                throw new IdealyCredentialsSignin("service_unavailable", { cause: error });
               }
             }
           }
@@ -327,8 +364,8 @@ export const {
               localUserId: localUser.id,
               supabaseUserId: supabaseAuth.userId,
             });
-          } catch {
-            throw new IdealyCredentialsSignin("service_unavailable");
+          } catch (error) {
+            throw new IdealyCredentialsSignin("service_unavailable", { cause: error });
           }
 
           return {
@@ -353,9 +390,9 @@ export const {
         email: { label: "Email", type: "email" },
         intent: { label: "Intent", type: "text" },
         password: { label: "Password", type: "password" },
+        turnstileAction: { label: "Turnstile action", type: "text" },
         turnstileProof: { label: "Verified Turnstile proof", type: "text" },
         turnstileToken: { label: "Turnstile token", type: "text" },
-        turnstileAction: { label: "Turnstile action", type: "text" },
       },
     }),
     Credentials({
@@ -366,13 +403,13 @@ export const {
         }
 
         let email: string | null = null;
-        let firebaseUid: string | null = null;
         let displayName: string | null = null;
         let photoUrl: string | null = null;
         let supabaseAuth: SupabasePasswordAuthResult | null = null;
 
         if (isTurnstileRequired()) {
-          const turnstileAction = credentials.turnstileAction === "register" ? "register" : "login";
+          const turnstileAction =
+            credentials.turnstileAction === "register" ? "register" : "login";
           const challenge = await verifyTurnstileToken(
             String(credentials.turnstileToken ?? ""),
             undefined,
@@ -388,7 +425,6 @@ export const {
           const decoded = await verifyFirebaseToken(idToken);
           if (decoded) {
             email = decoded.email?.trim().toLowerCase() ?? null;
-            firebaseUid = decoded.uid;
             displayName = decoded.name ?? null;
             photoUrl = decoded.picture ?? null;
 
@@ -401,21 +437,30 @@ export const {
             }
 
             supabaseAuth = await signInFirebaseUserThroughSupabase(email);
-            if (supabaseAuth.status !== "authenticated" || !supabaseAuth.accessToken) {
-              console.error("[Firebase sign-in] Supabase bridge did not establish a session.", {
-                status: supabaseAuth.status,
+            if (
+              supabaseAuth.status !== "authenticated" ||
+              !supabaseAuth.accessToken
+            ) {
+              console.error(
+                "[Firebase sign-in] Supabase bridge did not establish a session.",
+                {
                 configured: supabaseAuth.configured,
                 hasAccessToken: Boolean(supabaseAuth.accessToken),
-                hasUserId: Boolean(supabaseAuth.userId),
-                hasSupabaseUrl: Boolean(process.env.SUPABASE_URL?.trim()),
-                hasServiceRoleKey: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()),
                 hasAuthSecret: Boolean(process.env.AUTH_SECRET?.trim()),
+                hasServiceRoleKey: Boolean(
+                    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+                  ),
+                hasSupabaseUrl: Boolean(process.env.SUPABASE_URL?.trim()),
+                hasUserId: Boolean(supabaseAuth.userId),
+                status: supabaseAuth.status,
               });
               throw new IdealyCredentialsSignin("service_unavailable");
             }
           }
         } catch (error) {
-          if (error instanceof IdealyCredentialsSignin) throw error;
+          if (error instanceof IdealyCredentialsSignin) {
+            throw error;
+          }
           // Firebase Admin verification is authoritative. Never trust an unverified JWT payload.
         }
 
@@ -432,7 +477,6 @@ export const {
               status: "authenticated",
               userId: supabaseUser.id,
             };
-            firebaseUid = null;
           }
         }
 
@@ -454,7 +498,10 @@ export const {
                 supabaseUserId,
               });
             } catch (linkError) {
-              console.warn("[Auth] Linking verified Google user to Supabase:", linkError);
+              console.warn(
+                "[Auth] Linking verified Google user to Supabase:",
+                linkError
+              );
             }
             localUser = {
               ...existingEmailUser,
@@ -481,7 +528,9 @@ export const {
                 supabaseUserId,
               };
             } catch (error) {
-              if (error instanceof IdealyCredentialsSignin) throw error;
+              if (error instanceof IdealyCredentialsSignin) {
+                throw error;
+              }
               throw new IdealyCredentialsSignin("service_unavailable");
             }
           }
@@ -504,8 +553,8 @@ export const {
       },
       credentials: {
         idToken: { label: "Firebase ID token", type: "text" },
-        turnstileToken: { label: "Turnstile token", type: "text" },
         turnstileAction: { label: "Turnstile action", type: "text" },
+        turnstileToken: { label: "Turnstile token", type: "text" },
       },
       id: "firebase",
     }),
