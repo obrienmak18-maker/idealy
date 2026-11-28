@@ -7,6 +7,26 @@ test.describe("Chat Page", () => {
     await expect(page.getByTestId("multimodal-input")).toBeVisible();
   });
 
+  test("chat page hydrates without React hydration warnings", async ({ page }) => {
+    const hydrationErrors: string[] = [];
+    const isHydrationError = (message: string) =>
+      /hydration|did not match|server rendered html/i.test(message);
+
+    page.on("console", (message) => {
+      if (message.type() === "error" && isHydrationError(message.text())) {
+        hydrationErrors.push(message.text());
+      }
+    });
+    page.on("pageerror", (error) => {
+      if (isHydrationError(error.message)) {
+        hydrationErrors.push(error.message);
+      }
+    });
+
+    await page.goto("/", { waitUntil: "commit" });
+    await expect(page.getByTestId("multimodal-input")).toHaveAttribute("data-hydrated", "true");
+    expect(hydrationErrors).toEqual([]);
+  });
   test("can type in the input field", async ({ page }) => {
     await page.goto("/", { waitUntil: "commit" });
     await expect(page.getByTestId("multimodal-input")).toHaveAttribute("data-hydrated", "true");
