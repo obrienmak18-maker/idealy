@@ -109,7 +109,6 @@ export const AccountChip: React.FC<{
         : "Idealy Account");
   const email=result.profile?.accountEmail?.trim()||(language==="fr"?"Compte Idealy":language==="es"?"Cuenta Idealy":"Idealy account");
   const sessionLabel=result.sessionStatus==="connected"?(language==="fr"?"Connecté":language==="es"?"Conectado":"Connected"):result.sessionStatus==="signed-out"?(language==="fr"?"Non connecté":language==="es"?"Desconectado":"Signed out"):(language==="fr"?"Vérification de session":language==="es"?"Verificando sesión":"Checking session");
-  const backendLabel=result.backendReady?formatPlanName(result.profile?.plan,language):(language==="fr"?"Session active · synchronisation serveur":language==="es"?"Sesión activa · sincronización del servidor":"Session active · server sync pending");
   const initial = name.charAt(0).toUpperCase();
 
   return (
@@ -145,8 +144,24 @@ export const AccountChip: React.FC<{
             <span className="truncate text-xs font-semibold text-[var(--dsw-alias-label-primary)]">
               {name}
             </span>
-            <span className="truncate text-[10px] text-[var(--dsw-alias-label-tertiary)]">
-              {loading?(language==="en"?"Loading…":language==="es"?"Cargando…":"Chargement…"):result.sessionStatus==="connected"?backendLabel:sessionLabel}
+            <span className="flex min-w-0 items-center gap-1 truncate text-[10px] text-[var(--dsw-alias-label-tertiary)]">
+              {loading ? (
+                language === "en" ? "Loading…" : language === "es" ? "Cargando…" : "Chargement…"
+              ) : result.sessionStatus === "connected" ? (
+                <>
+                  <span className="font-medium text-emerald-500">{sessionLabel}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="truncate">
+                    {result.backendReady
+                      ? formatPlanName(result.profile?.plan, language)
+                      : language === "fr"
+                        ? "Synchronisation serveur"
+                        : language === "es"
+                          ? "Sincronización del servidor"
+                          : "Server sync pending"}
+                  </span>
+                </>
+              ) : sessionLabel}
             </span>
           </div>
         )}
