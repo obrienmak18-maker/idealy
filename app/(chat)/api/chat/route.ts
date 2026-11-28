@@ -336,6 +336,7 @@ async function streamIdealyEdgeResponse({
   language,
   requestedAgent,
   requestedAgents,
+  connectors,
   provider,
   model,
 }: {
@@ -352,6 +353,7 @@ async function streamIdealyEdgeResponse({
   language?: string | null;
   requestedAgent?: string | null;
   requestedAgents?: string[];
+  connectors?: string[];
   provider?: string;
   model?: string;
 }) {
@@ -366,6 +368,7 @@ async function streamIdealyEdgeResponse({
     body: JSON.stringify({
       idempotencyKey,
       intentCategory,
+      ...(connectors?.length ? { connectors } : {}),
       ...(missionId ? { missionId, workspaceStream: true } : {}),
       maxTokens: missionId ? 32000 : 8000,
       mode: "auto",
@@ -666,6 +669,11 @@ export async function POST(request: Request) {
       .filter((name): name is string => !!name);
     const requestedAgents = resolvedAgents.slice(0, 3);
     const requestedAgent = requestedAgents[0] ?? null;
+    const supportedConnectorIds = new Set(["github", "google", "google-drive", "vercel", "canva", "figma", "notion", "slack"]);
+    const selectedConnectors = [...new Set(
+      (Array.isArray(requestBody.connectors) ? requestBody.connectors : [])
+        .filter((id): id is string => typeof id === "string" && supportedConnectorIds.has(id))
+    )].slice(0, 8);
 
     // Fast, resilient interceptor for conversational greetings across all environments
     if (lastUserPrompt && isSimpleGreeting(lastUserPrompt)) {
@@ -1087,6 +1095,7 @@ export async function POST(request: Request) {
                   language: userLanguage,
                   requestedAgent,
                   requestedAgents,
+                  connectors: selectedConnectors,
                   provider: modelConfig?.edgeProvider ?? modelConfig?.provider,
                   model: modelConfig?.edgeModel,
                 });
