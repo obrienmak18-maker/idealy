@@ -108,7 +108,7 @@ export const Composer: React.FC<ComposerProps> = ({
         return [
           "Message Idealy...",
           "Ask Natsu to forge blazing React components...",
-          "Type @ to summon a mage or / for an arcane connector...",
+          "Use @ to summon a mage or choose a connected service from the + menu...",
           "Ask Erza to orchestrate the magic architecture...",
           "Upload an image or screenshot to transmute into code...",
           "Cast security and performance audits with Mirajane...",
@@ -118,7 +118,7 @@ export const Composer: React.FC<ComposerProps> = ({
         return [
           "Mensaje a Idealy...",
           "Pide a Natsu crear componentes React ardientes...",
-          "Escribe @ para invocar un mago o / para un conector...",
+          "Usa @ para invocar un mago o elige un servicio conectado desde el menú +...",
           "Pide a Erza diseñar la arquitectura mágica...",
           "Arrastra un diseño para transmutarlo en código...",
           "Optimiza el rendimiento y la seguridad con Mirajane...",
@@ -127,7 +127,7 @@ export const Composer: React.FC<ComposerProps> = ({
       return [
         "Message à Idealy...",
         "Demandez à Natsu d'enflammer vos composants React...",
-        "Tapez @ pour invoquer un mage ou / pour un connecteur...",
+        "Tapez @ pour invoquer un mage ou choisissez un service connecté dans le menu +...",
         "Demandez à Erza d'orchestrer l'architecture magique...",
         "Importez une maquette à transmuter en code...",
         "Purifiez la sécurité et la vitesse avec Mirajane...",
@@ -139,7 +139,7 @@ export const Composer: React.FC<ComposerProps> = ({
         return [
           "Message Idealy...",
           "Ask Gon to craft direct and punchy UI modules...",
-          "Type @ to target a hunter or / for a specialized tool...",
+          "Use @ to target a hunter or choose an approved service from the + menu...",
           "Ask Netero to establish the core project structure...",
           "Upload a mockup to analyze and construct with Nen...",
           "Lock down precision and vulnerability tests with Kurapika...",
@@ -149,7 +149,7 @@ export const Composer: React.FC<ComposerProps> = ({
         return [
           "Mensaje a Idealy...",
           "Pide a Gon construir módulos UI directos y eficaces...",
-          "Escribe @ para apuntar a un hunter o / para una herramienta...",
+          "Usa @ para elegir un hunter o selecciona un servicio aprobado desde el menú +...",
           "Pide a Netero estructurar la arquitectura del proyecto...",
           "Arrastra un diseño para analizarlo con Nen...",
           "Asegura la precisión y el rendimiento con Kurapika...",
@@ -158,7 +158,7 @@ export const Composer: React.FC<ComposerProps> = ({
       return [
         "Message à Idealy...",
         "Demandez à Gon de forger des modules UI percutants...",
-        "Tapez @ pour désigner un hunter ou / pour un outil...",
+        "Tapez @ pour désigner un hunter ou choisissez un service autorisé dans le menu +...",
         "Demandez à Netero d'établir la structure fondamentale...",
         "Importez une maquette à analyser avec le Nen...",
         "Verrouillez la sécurité et la précision avec Kurapika...",
@@ -170,7 +170,7 @@ export const Composer: React.FC<ComposerProps> = ({
         return [
           "Message Idealy...",
           "Ask Kevin to build production-grade full-stack features...",
-          "Type @ to assign an engineer or / for an integration...",
+          "Use @ to assign an engineer or choose an integration from the + menu...",
           "Ask Daniel to architect scalable distributed systems...",
           "Upload wireframes or specs to convert into clean code...",
           "Run rigorous security, testing and QA with Maya...",
@@ -180,7 +180,7 @@ export const Composer: React.FC<ComposerProps> = ({
         return [
           "Mensaje a Idealy...",
           "Pide a Kevin desarrollar funciones de nivel de producción...",
-          "Escribe @ para asignar un ingeniero o / para una integración...",
+          "Usa @ para asignar un ingeniero o elige una integración desde el menú +...",
           "Pide a Daniel diseñar una arquitectura escalable...",
           "Arrastra especificaciones o diseños para generar código limpio...",
           "Ejecuta auditorías de seguridad y pruebas con Maya...",
@@ -189,7 +189,7 @@ export const Composer: React.FC<ComposerProps> = ({
       return [
         "Message à Idealy...",
         "Demandez à Kevin de développer des fonctionnalités de production...",
-        "Tapez @ pour assigner un ingénieur ou / pour une intégration...",
+        "Tapez @ pour assigner un ingénieur ou choisissez une intégration dans le menu +...",
         "Demandez à Daniel de concevoir une architecture scalable...",
         "Importez des spécifications ou maquettes pour coder...",
         "Exécutez des audits de sécurité et tests rigoureux avec Maya...",
@@ -201,7 +201,7 @@ export const Composer: React.FC<ComposerProps> = ({
       return [
         "Message Idealy...",
         "Ask Naruto to build a responsive React UI...",
-        "Type @ to mention an agent or / for a connector...",
+        "Use @ to mention an agent or choose a connected service from the + menu...",
         "Ask Minato to design the system architecture...",
         "Upload an image or screenshot to convert into code...",
         "Optimize performance and security with Shikamaru...",
@@ -211,7 +211,7 @@ export const Composer: React.FC<ComposerProps> = ({
       return [
         "Mensaje a Idealy...",
         "Pide a Naruto crear una interfaz en React...",
-        "Escribe @ para mencionar un agente o / para un conector...",
+        "Usa @ para mencionar a un agente o elige un servicio conectado desde el menú +...",
         "Pide a Minato diseñar la arquitectura...",
         "Arrastra una imagen o diseño para convertirlo en código...",
         "Optimiza el rendimiento con Shikamaru...",
@@ -220,7 +220,7 @@ export const Composer: React.FC<ComposerProps> = ({
     return [
       "Message à Idealy...",
       "Demandez à Naruto de coder un composant React...",
-      "Tapez @ pour mentionner un agent ou / pour un connecteur...",
+      "Tapez @ pour mentionner un agent ou choisissez un service connecté dans le menu +...",
       "Demandez à Minato de concevoir l'architecture...",
       "Importez une maquette ou capture pour la coder...",
       "Optimisez la sécurité et la vitesse avec Shikamaru...",
