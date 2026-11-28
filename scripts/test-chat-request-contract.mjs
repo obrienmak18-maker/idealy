@@ -71,7 +71,7 @@ assert.match(route, /parsed\.type === "idealy_tool_activity"/, "The production s
 assert.match(route, /data-idealy-tool-activity/, "Tool activity must enter the typed UI message stream.");
 assert.ok(route.includes("Aucun fournisseur IA direct n’est configuré côté Supabase"), "Missing Edge provider secrets must be distinguishable from generic chat failures.");
 assert.ok(edgeRequest.includes("EMPTY_PROVIDER_RESPONSE"), "The provider proxy must reject empty or unsupported AI responses explicitly.");
-assert.ok(route.includes("aucune carte Vercel AI Gateway n’est nécessaire"), "Provider diagnostics must not direct users back to Gateway billing.");
+assert.doesNotMatch(route, /bad_request:activate_gateway/, "Direct-provider chat failures must not send users into the obsolete AI Gateway billing flow.");
 assert.match(types, /"idealy-tool-activity": IdealyChatToolActivity/, "The custom stream event must have a typed UI contract.");
 assert.match(message, /type === "data-idealy-tool-activity"/, "The chat must render Edge tool activity cards.");
 assert.match(activityCard, /open=\{isOpen\} onOpenChange=\{setIsOpen\}/, "Tool cards must be manually collapsible after completion.");
