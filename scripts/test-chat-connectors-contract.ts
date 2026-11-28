@@ -5,7 +5,7 @@ import {
   getSelectedConnectorToolSpecs,
   normalizeSelectedConnectorIds,
   toProviderToolDefinitions,
-} from "supabase/functions/process-ai-request/connectorTools.ts";
+} from "../supabase/functions/process-ai-request/connectorTools.ts";
 
 const selected = normalizeSelectedConnectorIds([
   "github",
