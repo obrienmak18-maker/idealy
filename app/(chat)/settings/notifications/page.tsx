@@ -11,10 +11,16 @@ import {
 } from "@/lib/client-notifications";
 
 type PermissionState = NotificationPermission | "unsupported";
+type LocalPreference = Exclude<keyof IdealyNotificationPreferences, "desktop">;
 const copy = {
   fr: {
     title: "Notifications",
-    description: "Recevez une alerte de navigateur lorsque votre livrable Idealy est terminé.",
+    description: "Choisissez les alertes de mission, de Power et de fin de livrable.",
+    inApp: "Dans Idealy",
+    squad: "Résultat d’une mission",
+    squadDescription: "Affiche une alerte quand une mission se termine ou nécessite une intervention.",
+    credit: "Solde Power bas",
+    creditDescription: "Affiche une alerte lorsque votre réserve passe sous 10 % de sa capacité.",
     desktop: "Notifications du navigateur",
     desktopDescription: "Idealy peut afficher une alerte sur cet appareil lorsqu’un nouveau livrable est terminé.",
     enable: "Activer les notifications",
@@ -22,10 +28,17 @@ const copy = {
     denied: "Autorisez les notifications dans les paramètres de votre navigateur pour les activer.",
     unsupported: "Ce navigateur ne prend pas en charge les notifications système.",
     permissionDenied: "Le navigateur a refusé les notifications. Modifiez cette autorisation dans ses paramètres.",
+    saved: "Préférence enregistrée sur cet appareil.",
+    saveError: "Impossible d’enregistrer cette préférence sur cet appareil.",
   },
   en: {
     title: "Notifications",
-    description: "Receive a browser alert when an Idealy deliverable is complete.",
+    description: "Choose alerts for mission results, low Power balance and completed deliverables.",
+    inApp: "In Idealy",
+    squad: "Mission result",
+    squadDescription: "Show an alert when a mission finishes or needs attention.",
+    credit: "Low Power balance",
+    creditDescription: "Show an alert when your balance drops below 10% of its capacity.",
     desktop: "Browser notifications",
     desktopDescription: "Idealy can show an alert on this device when a new deliverable is complete.",
     enable: "Enable notifications",
@@ -33,10 +46,17 @@ const copy = {
     denied: "Allow notifications in your browser settings to enable them here.",
     unsupported: "This browser does not support system notifications.",
     permissionDenied: "Your browser blocked notifications. Change this permission in its settings.",
+    saved: "Preference saved on this device.",
+    saveError: "This preference could not be saved on this device.",
   },
   es: {
     title: "Notificaciones",
-    description: "Recibe una alerta del navegador cuando termine un entregable de Idealy.",
+    description: "Elige alertas para resultados de misión, saldo bajo de Power y entregables terminados.",
+    inApp: "En Idealy",
+    squad: "Resultado de una misión",
+    squadDescription: "Muestra un aviso cuando una misión termina o necesita atención.",
+    credit: "Saldo bajo de Power",
+    creditDescription: "Muestra un aviso cuando el saldo baja del 10 % de su capacidad.",
     desktop: "Notificaciones del navegador",
     desktopDescription: "Idealy puede mostrar una alerta en este dispositivo cuando termina un nuevo entregable.",
     enable: "Activar notificaciones",
@@ -44,6 +64,8 @@ const copy = {
     denied: "Permite las notificaciones en los ajustes del navegador para activarlas aquí.",
     unsupported: "Este navegador no admite notificaciones del sistema.",
     permissionDenied: "El navegador bloqueó las notificaciones. Cambia este permiso en sus ajustes.",
+    saved: "Preferencia guardada en este dispositivo.",
+    saveError: "No se pudo guardar esta preferencia en este dispositivo.",
   },
 } as const;
 
@@ -61,6 +83,18 @@ export default function NotificationsPage() {
     setPermission("Notification" in window ? Notification.permission : "unsupported");
     setReady(true);
   }, []);
+
+  const updatePreference = (key: LocalPreference, value: boolean) => {
+    const next = { ...preferences, [key]: value };
+    setPreferences(next);
+    try {
+      writeIdealyNotificationPreferences(next);
+      toast.success(text.saved);
+    } catch {
+      setPreferences(preferences);
+      toast.error(text.saveError);
+    }
+  };
 
   const enableDesktopNotifications = async () => {
     if (!("Notification" in window)) {
@@ -94,6 +128,34 @@ export default function NotificationsPage() {
         <h1 className="text-base font-semibold">{text.title}</h1>
         <p className="mt-1 text-xs leading-5 text-muted-foreground">{text.description}</p>
       </header>
+
+      <section aria-labelledby="idealy-notifications-heading" className="space-y-3">
+        <h2 className="text-xs font-semibold uppercase tracking-[.12em] text-muted-foreground" id="idealy-notifications-heading">{text.inApp}</h2>
+        {([
+          { id: "squad", title: text.squad, description: text.squadDescription },
+          { id: "credit", title: text.credit, description: text.creditDescription },
+        ] as const).map(({ id, title, description }) => (
+          <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-outline-variant/70 bg-surface-container-low px-4 py-4 transition-colors hover:bg-surface-container-high sm:px-5" key={id}>
+            <span className="min-w-0">
+              <span className="block text-sm font-medium">{title}</span>
+              <span className="mt-1 block text-xs leading-5 text-muted-foreground">{description}</span>
+            </span>
+            <span className="relative inline-flex shrink-0 items-center">
+              <input
+                aria-label={title}
+                checked={preferences[id]}
+                className="peer sr-only"
+                disabled={!ready}
+                onChange={(event) => updatePreference(id, event.target.checked)}
+                role="switch"
+                type="checkbox"
+              />
+              <span aria-hidden="true" className="h-6 w-11 rounded-full border border-outline-variant bg-surface-container-high transition-colors peer-checked:border-primary peer-checked:bg-primary peer-focus-visible:outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-disabled:opacity-50" />
+              <span aria-hidden="true" className="pointer-events-none absolute left-0.5 size-5 rounded-full bg-background shadow-sm transition-transform peer-checked:translate-x-5" />
+            </span>
+          </label>
+        ))}
+      </section>
 
       <section aria-labelledby="idealy-desktop-notifications-heading" className="rounded-2xl border border-outline-variant/70 bg-surface-container-low p-4 sm:p-5">
         <div className="flex items-start gap-3">
