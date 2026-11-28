@@ -2,19 +2,7 @@ import type React from "react";
 import { useEffect, useRef } from "react";
 import { useApp } from "../../context/AppContext";
 import { useTranslation } from "../../services/i18n";
-
-const NOTIFICATION_PREFERENCES_KEY = "idealy-notification-preferences";
-
-function desktopNotificationsEnabled(): boolean {
-  try {
-    const saved = JSON.parse(window.localStorage.getItem(NOTIFICATION_PREFERENCES_KEY) ?? "null") as
-      | { desktop?: unknown }
-      | null;
-    return saved?.desktop === true;
-  } catch {
-    return false;
-  }
-}
+import { readIdealyNotificationPreferences } from "../../../../lib/client-notifications";
 
 export const NotificationBanner: React.FC = () => {
   const { generationStatus, artifacts } = useApp();
@@ -54,7 +42,7 @@ export const NotificationBanner: React.FC = () => {
       if (completedTitle) {
         notificationSentRef.current = true;
         const notificationsEnabled =
-          typeof window !== "undefined" && desktopNotificationsEnabled();
+          typeof window !== "undefined" && readIdealyNotificationPreferences().desktop;
 
         if (
           notificationsEnabled &&
