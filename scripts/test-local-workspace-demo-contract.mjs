@@ -38,7 +38,9 @@ assert.doesNotMatch(chatComposer, /selectedModelId=\{selectedModelId\}/, "The co
 assert.ok(cookieNotice.includes('isChatWorkspace ? "bottom-44" : "bottom-4"'));
 assert.doesNotMatch(localDemo, /fetch\s*\(/);
 assert.match(workspaceBuild, /npm install --ignore-scripts/);
-assert.match(workspaceBuild, /npm run build/);
+assert.match(workspaceBuild, /buildCommand: `\$\{managerCommand\} run build\$\{outputCheck\}`/);
+assert.match(workspaceBuild, /const managerCommand = target\.manager === "npm" \|\| target\.manager === "bun" \? target\.manager : `corepack \$\{target\.manager\}`/);
+assert.match(workspaceBuild, /test -s dist\/index\.html/);
 assert.ok(workspaceBuild.includes("test -s dist/index.html"), "Real builds must verify Vite output.");
 assert.ok(squadRoute.includes("runWorkspaceBuildInSandbox"), "Mission launch must run the real isolated build.");
 assert.ok(squadRoute.includes('buildResult.persisted && buildResult.report.status === "passed"'), "A mission may be ready only after a persisted passing build.");
