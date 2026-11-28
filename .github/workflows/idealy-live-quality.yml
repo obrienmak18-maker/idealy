@@ -46,6 +46,9 @@ jobs:
       - name: Typecheck application
         run: pnpm typecheck
 
+      - name: Lint application
+        run: pnpm check
+
       - name: Design Engine contract
         run: pnpm test:design-engine
 
