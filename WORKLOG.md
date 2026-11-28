@@ -86,3 +86,10 @@ The following remain unverified and must not be treated as PASS until actual CI/
 - Diagnose the artifact hydration mismatch at the child component/cache boundary; the existing shell-level visibility gate does not suppress the artifact's own initial cached render.
 - Diagnose and fix the Stop click race by holding the actual stream open until the browser sends cancellation, then assert that cancellation reaches the stream handler. Do not replace this with a longer timeout or a mocked-away UI behavior.
 - Determine the origin of `ECONNRESET` from the request lifecycle and server logs.
+
+
+## Root-cause fixes — 2026-11-28
+
+- Stop/cancellation: both production `streamText()` paths now receive the incoming `request.signal` as `abortSignal`, so the server-side model stream is cancelled when the browser calls Stop. The local demo stream now yields between chunks and checks `request.signal.aborted` before writing more data; previously it synchronously emitted every chunk and completed before a user could reliably click Stop. The Playwright test now waits for the actual `/api/chat` request to be aborted after clicking Stop, rather than checking only that the button disappears.
+- Hydration: `components/chat/artifact.tsx` now calls `useWindowSize({ initializeWithValue: false })`. The failing browser trace showed the mismatch originated in the artifact subtree. The old default initialized width from the browser before hydration on mobile, while the server rendered with width 0; this changed the mobile placeholder branch on the first client render. The new option keeps the initial server/client width snapshot identical and updates after mount.
+- These source changes are committed for CI verification. They are not marked PASS until the relevant workflows complete successfully.
