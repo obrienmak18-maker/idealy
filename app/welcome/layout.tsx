@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { SITE_URL } from "@/lib/seo/site-url";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/welcome" },
@@ -14,15 +15,11 @@ export const metadata: Metadata = {
   title: "Turn an idea into a project",
 };
 
-const baseUrl =
-  process.env.NEXT_PUBLIC_SITE_URL ||
-  (process.env.VERCEL_PROJECT_PRODUCTION_URL
-    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-    : "https://idealy-ai.vercel.app");
+const baseUrl = SITE_URL;
 
 const structuredData = {
   "@context": "https://schema.org",
-  "@type": "WebApplication",
+  "@type": "SoftwareApplication",
   applicationCategory: "BusinessApplication",
   description:
     "AI-assisted creation workspace that transforms an intention into a mission, project plan, and running application.",
