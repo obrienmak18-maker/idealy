@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
-import { AuthPageShell } from "@/components/auth/auth-page-shell";
 import { Suspense } from "react";
+import { AuthPageShell } from "@/components/auth/auth-page-shell";
 
 export const metadata: Metadata = {
   robots: { follow: true, index: false },
