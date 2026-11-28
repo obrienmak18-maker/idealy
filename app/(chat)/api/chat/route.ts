@@ -542,10 +542,16 @@ export async function POST(request: Request) {
           for (const chunk of demoText.match(/.{1,18}(?:\s|$)/g) ?? [
             demoText,
           ]) {
+            if (request.signal.aborted) return;
+            await new Promise((resolve) => setTimeout(resolve, 60));
+            if (request.signal.aborted) return;
             writer.write({ delta: chunk, id: textId, type: "text-delta" });
           }
           writer.write({ id: textId, type: "text-end" });
           for (let end = 160; end <= demoCode.length; end += 160) {
+            if (request.signal.aborted) return;
+            await new Promise((resolve) => setTimeout(resolve, 60));
+            if (request.signal.aborted) return;
             writer.write({
               data: demoCode.slice(0, end),
               type: "data-codeDelta",
@@ -1137,6 +1143,7 @@ export async function POST(request: Request) {
                           })}\n\n[DSH/IDEALY ENGINEERING STANDARDS]\nHandle errors explicitly with recovery states, maintain 390px+ responsive layouts without overflow, support accessible dark/light themes, keep strings localized, and build complete interactive files via createDocument without placeholders.${selectedAgentsInstruction(requestedAgents, userLanguage)}`,
                           messages: modelMessages,
                           model: getLanguageModel(activeModelId),
+                          abortSignal: request.signal,
                           onAbort() {
                             stopWaitingStatus();
                           },
@@ -1252,6 +1259,7 @@ export async function POST(request: Request) {
                   })}\n\n[DSH/IDEALY ENGINEERING STANDARDS]\nHandle errors explicitly with recovery states, maintain 390px+ responsive layouts without overflow, support accessible dark/light themes, keep strings localized, and build complete interactive files via createDocument without placeholders.${selectedAgentsInstruction(requestedAgents, userLanguage)}`,
                   messages: modelMessages,
                   model: getLanguageModel(activeModelId),
+                  abortSignal: request.signal,
                   onAbort() {
                     stopWaitingStatus();
                   },
