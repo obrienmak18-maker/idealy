@@ -39,6 +39,8 @@
 
 15. Welcome metadata: the structured application entity now uses `SoftwareApplication` and reads the canonical origin from the shared site URL module; no ratings, offers or unsupported claims were added.
 
+16. Hydration regression coverage: added a real-browser Playwright assertion that fails on React hydration errors/warnings during the chat page's initial hydration.
+
 ## Verification status
 
 No local shell, browser, Playwright runner, Vercel preview browser session, or Supabase deployment session was executed in this work session. Therefore no command exit codes, browser console captures, screenshots, three-run Playwright results, or preview URL verification are claimed here.
