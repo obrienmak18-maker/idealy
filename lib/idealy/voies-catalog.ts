@@ -46,12 +46,6 @@ export type WayDetailed = {
   tagline: string;
   philosophy: string;
   chiefName?: string;
-  stats: {
-    speed: number;
-    creativity: number;
-    strategy: number;
-    robustness: number;
-  };
   agents: WayAgent[];
   antagonists?: BugAntagonist[];
 };
@@ -71,7 +65,6 @@ export const voiesCatalog: Record<string, WayDetailed> = {
     philosophy:
       "Vitesse d'exécution maximale, fluidité absolue et itérations chirurgicales sans la moindre friction.",
     chiefName: "Minato",
-    stats: { speed: 98, creativity: 85, strategy: 92, robustness: 88 },
     agents: [
       {
         name: "Minato",
@@ -168,7 +161,6 @@ export const voiesCatalog: Record<string, WayDetailed> = {
     philosophy:
       "Créativité sans limite, exploration d'architectures novatrices et conception magique de solutions originales.",
     chiefName: "Erza",
-    stats: { speed: 85, creativity: 99, strategy: 90, robustness: 92 },
     agents: [
       {
         name: "Erza",
@@ -265,7 +257,6 @@ export const voiesCatalog: Record<string, WayDetailed> = {
     philosophy:
       "Analyse méthodique, traque minutieuse des meilleures librairies et optimisation calculée des dépendances.",
     chiefName: "Netero",
-    stats: { speed: 90, creativity: 88, strategy: 99, robustness: 96 },
     agents: [
       {
         name: "Netero",
@@ -370,7 +361,6 @@ export const voiesCatalog: Record<string, WayDetailed> = {
     philosophy:
       "Standards d'ingénierie d'entreprise, Clean Architecture, sécurité renforcée et maintenabilité long-terme.",
     chiefName: "Daniel",
-    stats: { speed: 86, creativity: 84, strategy: 96, robustness: 99 },
     agents: [
       {
         name: "Daniel",

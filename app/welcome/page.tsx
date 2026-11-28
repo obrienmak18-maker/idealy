@@ -36,7 +36,7 @@ import {
   welcomeTranslations,
 } from "@/lib/i18n/welcome-translations";
 import { useTranslation } from "@/lib/i18n/provider";
-import { voiesCatalog, type WayDetailed } from "@/lib/idealy/voies-catalog";
+import { voiesCatalog } from "@/lib/idealy/voies-catalog";
 import { powerPlanPolicy } from "@/lib/idealy/power-policy";
 
 const formatPoints = (value: number) =>
@@ -78,6 +78,39 @@ const wayWorkspaceCopy = {
       ["Revisor", "Comprueba la coherencia e identifica problemas."],
     ],
     continue: "Continuar con esta Vía",
+  },
+} as const;
+
+const wayPriorityCopy = {
+  fr: {
+    label: "Priorité de travail",
+    note: "Une orientation de travail, pas une note de performance mesurée.",
+    values: {
+      ninja: "Vitesse d’exécution et itérations ciblées",
+      mage: "Exploration créative et prototypage",
+      hunter: "Analyse technique et comparaison des options",
+      professional: "Robustesse, sécurité et maintenabilité",
+    },
+  },
+  en: {
+    label: "Working priority",
+    note: "A working preference, not a measured performance score.",
+    values: {
+      ninja: "Fast execution and focused iterations",
+      mage: "Creative exploration and prototyping",
+      hunter: "Technical analysis and option comparison",
+      professional: "Robustness, security and maintainability",
+    },
+  },
+  es: {
+    label: "Prioridad de trabajo",
+    note: "Una orientación de trabajo, no una puntuación de rendimiento medida.",
+    values: {
+      ninja: "Ejecución rápida e iteraciones enfocadas",
+      mage: "Exploración creativa y creación de prototipos",
+      hunter: "Análisis técnico y comparación de opciones",
+      professional: "Robustez, seguridad y facilidad de mantenimiento",
+    },
   },
 } as const;
 
@@ -181,8 +214,8 @@ export default function WelcomePage() {
   }, []);
 
   const t = welcomeTranslations[lang] || welcomeTranslations.en;
-  const activeWayData: WayDetailed = voiesCatalog[selectedWay] || voiesCatalog.ninja;
   const wayCopy = wayWorkspaceCopy[lang];
+  const priorityCopy = wayPriorityCopy[lang];
   const betaCopy = betaPolicyCopy[lang === "en" ? "en" : lang === "es" ? "es" : "fr"];
 
   return (
@@ -502,18 +535,16 @@ export default function WelcomePage() {
                   {t.waysSection.ways[selectedWay].tagline}
                 </p>
               </div>
-              <div className="grid grid-cols-2 gap-x-7 gap-y-4 text-sm sm:grid-cols-4">
-                {[
-                  ["Speed", "Vitesse", "Velocidad", activeWayData.stats.speed],
-                  ["Creativity", "Créativité", "Creatividad", activeWayData.stats.creativity],
-                  ["Strategy", "Stratégie", "Estrategia", activeWayData.stats.strategy],
-                  ["Robustness", "Robustesse", "Robustez", activeWayData.stats.robustness],
-                ].map(([en, fr, es, value]) => (
-                  <div key={String(en)}>
-                    <p className="text-[11px] uppercase tracking-[0.12em] text-white/40">{lang === "en" ? en : lang === "es" ? es : fr}</p>
-                    <p className="mt-1 text-xl font-semibold text-white">{value}%</p>
-                  </div>
-                ))}
+              <div className="w-full max-w-xs rounded-2xl border border-white/10 bg-white/[0.04] px-5 py-4">
+                <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">
+                  {priorityCopy.label}
+                </p>
+                <p className="mt-2 text-sm font-semibold leading-relaxed text-white">
+                  {priorityCopy.values[selectedWay]}
+                </p>
+                <p className="mt-2 text-xs leading-relaxed text-white/45">
+                  {priorityCopy.note}
+                </p>
               </div>
             </div>
 
