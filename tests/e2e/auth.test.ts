@@ -45,7 +45,7 @@ test.describe("Authentication Pages", () => {
     await expect(page).toHaveURL("/login");
   });
 
-  test("explains when Google sign-in is not configured", async ({ page }) => {
+  test("explains when the Google redirect returns without a credential", async ({ page }) => {
     await page.addInitScript(() => {
       try {
         window.sessionStorage.setItem("idealy.google.redirect.pending", "1");
