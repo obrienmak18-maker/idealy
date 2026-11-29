@@ -136,15 +136,6 @@ function PureArtifact({
 }) {
   const { artifact, setArtifact, metadata, setMetadata } = useArtifact(_chatId);
   const { currentWay } = useGamificationStore();
-  const activeWayData = voiesCatalog[currentWay] ?? voiesCatalog.ninja;
-  const builderAgent =
-    activeWayData.agents.find((agent) =>
-      agent.role.toLowerCase().includes("builder")
-    ) ?? activeWayData.agents[1];
-  const reviewerAgent =
-    activeWayData.agents.find((agent) =>
-      /review|qa|audit|vérification/i.test(agent.role)
-    ) ?? activeWayData.agents[activeWayData.agents.length - 1];
   const isDemoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
 
   const {
@@ -292,19 +283,27 @@ function PureArtifact({
     }
 
     const appTitle = artifact.title || "Application";
-    const appFavicon = `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%236366f1'><rect width='24' height='24' rx='6' fill='%230f172a'/><path d='M12 4L20 20H4L12 4Z' fill='%2338bdf8'/></svg>">`;
-
-    if (html.includes("<title>")) {
-      html = html.replace(
-        /<title>.*?<\/title>/gi,
-        `<title>${appTitle}</title>`
-      );
-    } else if (html.includes("<head>")) {
-      html = html.replace("<head>", `<head><title>${appTitle}</title>`);
-    }
-    if (html.includes("</head>")) {
-      html = html.replace("</head>", `${appFavicon}</head>`);
-    }
+    const serializedTitle = JSON.stringify(appTitle)
+      .replace(/</g, "\\u003c")
+      .replace(/\u2028/g, "\\u2028")
+      .replace(/\u2029/g, "\\u2029");
+    const serializedPreview = JSON.stringify(html)
+      .replace(/</g, "\\u003c")
+      .replace(/\u2028/g, "\\u2028")
+      .replace(/\u2029/g, "\\u2029");
+    const previewShell = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Idealy preview</title>
+  <style>html,body{width:100%;height:100%;margin:0;overflow:hidden}iframe{width:100%;height:100%;border:0;display:block}</style>
+</head>
+<body>
+  <iframe title="Generated application preview" sandbox="allow-scripts"></iframe>
+  <script>document.title=${serializedTitle};document.querySelector("iframe").srcdoc=${serializedPreview};</script>
+</body>
+</html>`;
 
     const previewWindow = window.open("about:blank", "_blank");
     if (!previewWindow) {
@@ -314,16 +313,10 @@ function PureArtifact({
       return;
     }
 
-    // The generated preview is a standalone snapshot and does not need opener access.
     previewWindow.opener = null;
     previewWindow.document.open();
-    previewWindow.document.write(html);
+    previewWindow.document.write(previewShell);
     previewWindow.document.close();
-    try {
-      previewWindow.document.title = appTitle;
-    } catch {
-      // ignore cross-origin timing
-    }
   }, [artifact.preview, artifact.title]);
 
   useEffect(() => {
@@ -369,9 +362,13 @@ function PureArtifact({
 
     const handleIframeMessage = (event: MessageEvent) => {
       if (
-        event.data?.type === "idealy:preview-navigate" &&
-        event.source === previewIframeRef.current?.contentWindow
+        event.source !== previewIframeRef.current?.contentWindow ||
+        !event.data ||
+        typeof event.data !== "object"
       ) {
+        return;
+      }
+      if (event.data.type === "idealy:preview-navigate") {
         const nextPath = event.data.path;
         setPreviewPath(
           typeof nextPath === "string" && nextPath.startsWith("/")
@@ -380,7 +377,7 @@ function PureArtifact({
         );
         return;
       }
-      if (event.data?.type === "idealy:element-inspected") {
+      if (event.data.type === "idealy:element-inspected") {
         setInspectedElement({
           classes: event.data.classes,
           dimensions: event.data.dimensions,
@@ -1009,6 +1006,7 @@ function PureArtifact({
                 <iframe
                   className="block size-full min-h-0 border-0"
                   ref={previewIframeRef}
+                  sandbox="allow-scripts"
                   srcDoc={previewHtmlForFrameWithPath}
                   title="Generated application preview"
                 />

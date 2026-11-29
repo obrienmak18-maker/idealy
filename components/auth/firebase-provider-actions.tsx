@@ -89,7 +89,7 @@ export function FirebaseProviderActions({
           throw new Error("firebase_session_rejected");
         }
 
-        toast.success(t("auth.loginSuccess", "Connexion réussie ! Chargement de votre espace…"));
+        toast.success(t("auth.loginSuccess"));
         await new Promise((resolve) => setTimeout(resolve, 150));
         window.location.replace(nextPath || "/");
       } catch (err: unknown) {
@@ -119,10 +119,7 @@ export function FirebaseProviderActions({
 
         if (redirectWasPending) {
           clearGoogleRedirectPending();
-          const message = t(
-            "auth.googleRedirectMissing",
-            "Google n’a pas terminé la connexion. Réessayez ou utilisez votre adresse e-mail."
-          );
+          const message = t("auth.googleRedirectMissing");
           setProviderError(message);
           toast.error(message);
         }
@@ -138,11 +135,8 @@ export function FirebaseProviderActions({
             : "";
         const message =
           code === "auth/unauthorized-domain"
-            ? "Ce domaine n’est pas autorisé dans Firebase. Ajoutez localhost et le domaine publié dans Firebase Authentication > Paramètres > Domaines autorisés."
-            : t(
-                "auth.googleFailed",
-                "La connexion Google n’a pas abouti. Réessayez ou utilisez votre adresse e-mail."
-              );
+            ? t("auth.googleUnauthorizedDomain")
+            : t("auth.googleFailed");
         setProviderError(message);
         toast.error(message);
       });
@@ -165,7 +159,7 @@ export function FirebaseProviderActions({
       .catch(() => {
         if (!isActive) return;
         setProviderError(
-          "Google a terminé la connexion, mais Idealy n’a pas pu ouvrir la session. Recommencez avec une nouvelle vérification."
+          t("auth.googleSessionRejected")
         );
         onTurnstileTokenChange("");
         setPendingRedirectIdToken(null);
@@ -185,14 +179,15 @@ export function FirebaseProviderActions({
   const handleGoogleSignIn = useCallback(() => {
     setProviderError(null);
     if (turnstileClientEnabled && !turnstileToken) {
-      const message = "Complétez la vérification anti-robot avant de continuer.";
+      const message = requireTerms
+        ? t("auth.turnstileRequiredForRegister")
+        : t("auth.turnstileRequiredForLogin");
       setProviderError(message);
       toast.error(message);
       return;
     }
     if (requireTerms && !termsAccepted) {
-      const message =
-        "Veuillez accepter les conditions d'utilisation et la politique de confidentialité avant de continuer.";
+      const message = t("auth.termsRequired");
       setProviderError(message);
       toast.error(message);
       return;
@@ -200,10 +195,7 @@ export function FirebaseProviderActions({
 
     startTransition(async () => {
       if (!firebaseConfigured) {
-        const message = t(
-          "auth.firebaseUnavailable",
-          "Google n’est pas encore configuré pour cet environnement."
-        );
+        const message = t("auth.firebaseUnavailable");
         setProviderError(message);
         toast.error(message);
         return;
@@ -228,10 +220,7 @@ export function FirebaseProviderActions({
           message.includes("popup-closed-by-user") ||
           message.includes("cancelled")
         ) {
-          const cancelledMessage = t(
-            "auth.googleCancelled",
-            "Connexion Google annulée. Cliquez sur le même bouton pour réessayer."
-          );
+          const cancelledMessage = t("auth.googleCancelled");
           setProviderError(cancelledMessage);
           toast.info(cancelledMessage);
           return;
@@ -239,21 +228,18 @@ export function FirebaseProviderActions({
 
         const errorMessage =
           code === "auth/unauthorized-domain"
-            ? "Ce domaine n’est pas autorisé dans Firebase. Ajoutez localhost et le domaine publié dans Firebase Authentication > Paramètres > Domaines autorisés."
+            ? t("auth.googleUnauthorizedDomain")
             : code === "auth/network-request-failed"
-              ? "Connexion réseau impossible pendant l’authentification. Vérifiez Internet puis réessayez."
+              ? t("auth.googleNetworkFailed")
               : message === "firebase_session_rejected"
-                ? "Google a répondu, mais Idealy n’a pas pu créer votre session. Le serveur a refusé la connexion."
-                : t(
-                    "auth.googleFailed",
-                    "La connexion Google n’a pas abouti. Réessayez ou utilisez votre adresse e-mail."
-                  );
+                ? t("auth.googleSessionRejected")
+                : t("auth.googleFailed");
 
         setProviderError(errorMessage);
         toast.error(errorMessage);
       }
     });
-  }, [completeAuth, firebaseConfigured, nextPath, onTurnstileTokenChange, requireTerms, t, termsAccepted, turnstileClientEnabled, turnstileToken]);
+  }, [completeAuth, firebaseConfigured, onTurnstileTokenChange, requireTerms, t, termsAccepted, turnstileClientEnabled, turnstileToken]);
 
   const handleSendPhoneCode = useCallback(() => {
     if (!firebaseConfigured) {
@@ -364,8 +350,8 @@ export function FirebaseProviderActions({
           <GoogleIcon />
         )}
         {isPending && !confirmationResult
-          ? "Connexion avec Google en cours…"
-          : (t("auth.googleButton") || "Continuer avec Google")}
+          ? t("auth.googleSigningIn")
+          : t("auth.googleButton", "Continuer avec Google")}
       </button>
 
       {providerError ? (

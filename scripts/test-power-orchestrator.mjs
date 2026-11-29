@@ -19,7 +19,8 @@ assert(policy.includes("mission_simple: 10"), "Power simple mission cost must re
 assert(policy.includes("mission_squad: 50"), "Power squad mission cost must remain 50.");
 assert(policy.includes("packsEnabled: false"), "Power packs must remain disabled in V1.");
 assert(policy.includes("cooldownDays: 30"), "Power Way cooldown must remain 30 days.");
-assert(estimateRoute.includes("getToken"), "Power estimate must require the server session.");
+assert(estimateRoute.includes("getSafeToken"), "Power estimate must require the server session.");
+assert(estimateRoute.includes("if (!accessToken)"), "Power estimate must fail closed without the Supabase session token.");
 assert(estimateRoute.includes("getPowerActionCost"), "Power estimate must use the server policy.");
 assert(!estimateRoute.includes("SUPABASE_SERVICE_ROLE"), "Power estimate must not expose a service role.");
 assert(orchestrator.includes('admin.rpc("reserve_power_points"'), "Squad orchestration must reserve Power before execution.");

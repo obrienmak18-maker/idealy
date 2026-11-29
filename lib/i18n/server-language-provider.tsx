@@ -1,11 +1,6 @@
-import { cookies } from "next/headers";
-import { connection } from "next/server";
 import { LanguageProvider } from "./provider";
+import { cookies } from "next/headers";
 import type { SupportedLanguage } from "./language-store";
-
-function resolveLanguage(value: string | undefined): SupportedLanguage {
-  return value === "fr" || value === "es" ? value : "en";
-}
 
 /**
  * Resolves the cookie-backed language within a Suspense boundary, then passes
@@ -16,11 +11,14 @@ export async function ServerLanguageProvider({
 }: {
   children: React.ReactNode;
 }) {
-  await connection();
-  const locale = (await cookies()).get("NEXT_LOCALE")?.value;
+  const cookieLanguage = (await cookies()).get("NEXT_LOCALE")?.value;
+  const initialLanguage: SupportedLanguage =
+    cookieLanguage === "fr" || cookieLanguage === "es"
+      ? cookieLanguage
+      : "en";
 
   return (
-    <LanguageProvider initialLanguage={resolveLanguage(locale)}>
+    <LanguageProvider initialLanguage={initialLanguage}>
       {children}
     </LanguageProvider>
   );

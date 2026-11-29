@@ -341,6 +341,10 @@ export function designSpecificationToPrompt(specification: DesignSpecification) 
     `Rules: ${specification.instructions.join(" ")}`,
     specification.constraints.length > 0 ? `Constraints: ${specification.constraints.join(" ")}` : "",
     "Return a coherent, responsive, accessible interface. Do not silently replace an explicitly requested provider.",
+    "Use specific, believable product copy. Avoid lorem ipsum, placeholder labels, fake success states, and decorative emoji as interface icons unless explicitly requested.",
+    "Build mobile-first layouts and verify them at 390px, 820px, and 1440px; fix clipped content, horizontal overflow, and cramped controls.",
+    "Keep the application modular with reusable components and appropriately named files for separate components, data, styles, and hooks.",
+    "Before finishing, review the rendered interface against the brief, try the main interactions, and correct visual or responsive defects.",
   ].filter(Boolean).join("\n");
 }
 

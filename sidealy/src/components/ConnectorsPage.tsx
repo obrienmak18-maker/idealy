@@ -12,6 +12,7 @@ import type React from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useApp } from "../context/AppContext";
 import { authenticatedFetch, getBearerToken } from "../services/firebase";
+import { toUiConnectorDefinition, type PublicConnectorDefinition } from "../services/connectors";
 import { useTranslation } from "../services/i18n";
 import { getConnectorBrandLogo } from "./connectors/brand-logos";
 import {
@@ -32,14 +33,18 @@ type ConnectorIntegration = {
 
 const initialConnectors = DEFAULT_CONNECTORS_CATALOG.map((connector) => ({
   ...connector,
+  auth: "oauth2" as const,
+  availability: "configured" as const,
   available: false,
+  configurationRequired: true,
   installed: false,
-  status: "unavailable" as const,
+  status: "configuration_required" as const,
 }));
 
 export const ConnectorsPage: React.FC = () => {
   const { setIsMobileDrawerOpen } = useApp() || {};
   const { t, ti, language } = useTranslation();
+  const categoryLabel = useCallback((category: CategoryFilter) => t(`connectors.category.${category}`), [t]);
   const [connectors, setConnectors] = useState<ConnectorDefinition[]>(initialConnectors);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>("all");
@@ -58,17 +63,44 @@ export const ConnectorsPage: React.FC = () => {
       const headers: Record<string, string> = { "Cache-Control": "no-store" };
       if (bearer) headers.Authorization = `Bearer ${bearer}`;
 
-      const response = await authenticatedFetch("/api/idealy/connectors/status", {
-        cache: "no-store",
-        credentials: "same-origin",
-        headers,
-      });
-      const payload = (await response.json().catch(() => null)) as {
+      const [catalogResult, statusResult] = await Promise.allSettled([
+        authenticatedFetch("/api/idealy/connectors", {
+          cache: "no-store",
+          credentials: "same-origin",
+          headers,
+        }),
+        authenticatedFetch("/api/idealy/connectors/status", {
+          cache: "no-store",
+          credentials: "same-origin",
+          headers,
+        }),
+      ]);
+      const catalogResponse = catalogResult.status === "fulfilled" ? catalogResult.value : null;
+      const statusResponse = statusResult.status === "fulfilled" ? statusResult.value : null;
+      const catalogPayload = (await catalogResponse?.json().catch(() => null)) as {
+        connectors?: PublicConnectorDefinition[];
+      } | null;
+      const payload = (await statusResponse?.json().catch(() => null)) as {
         error?: string;
         integrations?: ConnectorIntegration[];
       } | null;
-      if (!response.ok || !Array.isArray(payload?.integrations)) {
-        throw new Error(payload?.error || "Connector status unavailable.");
+
+      const catalog = catalogResponse?.ok && Array.isArray(catalogPayload?.connectors)
+        ? catalogPayload.connectors.map((item) => toUiConnectorDefinition(item, categoryLabel))
+        : initialConnectors;
+      if (!catalogResponse?.ok || !Array.isArray(catalogPayload?.connectors)) {
+        setLoadError("Connector catalog unavailable.");
+      }
+      if (!statusResponse?.ok || !Array.isArray(payload?.integrations)) {
+        setConnectors(catalog.map((connector) => ({
+          ...connector,
+          available: false,
+          configurationRequired: false,
+          installed: false,
+          status: "unavailable",
+        })));
+        setLoadError(payload?.error || "Connector status unavailable.");
+        return;
       }
 
       // The status endpoint is newest-first; keep its first record so a stale
@@ -79,10 +111,11 @@ export const ConnectorsPage: React.FC = () => {
           byProvider.set(integration.provider, integration);
         }
       }
-      setConnectors((current) => current.map((connector) => {
+      setConnectors(catalog.map((connector) => {
         const provider = connector.id === "google" ? "google-drive" : connector.id;
         const remote = byProvider.get(provider) ?? byProvider.get(connector.id);
-        if (!remote) return { ...connector, available: false, installed: false, status: "unavailable" };
+        if (connector.availability === "deprecated") return { ...connector, status: "unavailable" };
+        if (!remote) return connector;
 
         const ready = Boolean(remote.serverReady);
         const isOAuth = (remote.connectionType ?? remote.connection_type) === "oauth";
@@ -94,16 +127,20 @@ export const ConnectorsPage: React.FC = () => {
           configurationRequired: !ready,
           installed: connected,
           accountLabel: connected ? remote.displayName : undefined,
-          status: connected ? "connected" : expired ? "expired" : ready ? "not_connected" : "configuration_required",
+          status: connected ? "connected" : expired ? "expired" : ready && isOAuth ? "not_connected" : ready ? "available" : connector.availability === "planned" ? "planned" : "configuration_required",
         };
       }));
     } catch (error) {
-      setConnectors(initialConnectors);
+      setConnectors(initialConnectors.map((connector) => ({
+        ...connector,
+        configurationRequired: false,
+        status: "unavailable",
+      })));
       setLoadError(error instanceof Error ? error.message : "");
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [categoryLabel]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -122,10 +159,9 @@ export const ConnectorsPage: React.FC = () => {
   const visibleConnectors = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return connectors.filter((connector) => {
-      const isReal = connector.available || connector.installed || connector.status === "expired";
       const matchesQuery = !query || `${connector.name} ${connector.description}`.toLowerCase().includes(query);
       const matchesCategory = activeCategory === "all" || connector.category === activeCategory;
-      return isReal && matchesQuery && matchesCategory;
+      return matchesQuery && matchesCategory;
     });
   }, [activeCategory, connectors, searchQuery]);
 
@@ -191,12 +227,19 @@ export const ConnectorsPage: React.FC = () => {
     }
   };
 
-  const categoryLabel = (category: CategoryFilter) => t(`connectors.category.${category}`);
   const statusLabel = (connector: ConnectorDefinition) => connector.status === "connected"
     ? t("connectors.connected")
     : connector.status === "expired"
       ? t("connectors.expired")
-      : t("connectors.available");
+      : connector.status === "not_connected"
+        ? t("connectors.notConnected")
+        : connector.status === "planned"
+          ? t("connectors.planned")
+          : connector.status === "configuration_required"
+            ? t("connectors.configurationRequired")
+          : connector.status === "unavailable"
+            ? t("connectors.statusUnavailable")
+            : t("connectors.available");
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-y-auto bg-bg-base text-text-main selection:bg-brand-primary/20">
@@ -209,7 +252,6 @@ export const ConnectorsPage: React.FC = () => {
 
       <main className="mx-auto w-full max-w-5xl px-4 py-8 md:px-8">
         <div className="mb-6">
-          <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-text-muted">Idealy</p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-text-main">{t("connectors.title")}</h1>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-text-muted">{t("connectors.subtitle")}</p>
         </div>
@@ -247,16 +289,16 @@ export const ConnectorsPage: React.FC = () => {
           </div>
         </div>
 
+        {loadError && (
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/[0.06] px-3.5 py-3 text-xs text-amber-200" role="status">
+            <span>{t("connectors.accountStatusUnknown")}</span>
+            <button className="shrink-0 rounded-lg bg-bg-subtle px-3 py-1.5 font-medium text-text-main hover:bg-bg-subtle/70" onClick={() => void syncConnectorStatus()} type="button">{t("common.retry")}</button>
+          </div>
+        )}
+
         {isLoading ? (
           <div className="flex min-h-40 items-center justify-center gap-2 text-sm text-text-muted" role="status">
             <LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin" /> {t("connectors.loading")}
-          </div>
-        ) : loadError ? (
-          <div className="rounded-2xl border border-border-subtle bg-bg-surface px-5 py-8 text-center">
-            <AlertTriangle aria-hidden="true" className="mx-auto h-5 w-5 text-amber-400" />
-            <p className="mt-3 text-sm font-medium text-text-main">{t("connectors.statusUnavailable")}</p>
-            <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-text-muted">{loadError || t("connectors.statusUnavailable")}</p>
-            <button className="mt-4 rounded-lg bg-bg-subtle px-3.5 py-2 text-xs font-medium text-text-main hover:bg-bg-subtle/70" onClick={() => void syncConnectorStatus()} type="button">{t("common.retry")}</button>
           </div>
         ) : visibleConnectors.length === 0 ? (
           <div className="rounded-2xl border border-border-subtle bg-bg-surface px-5 py-10 text-center">
@@ -324,11 +366,21 @@ export const ConnectorsPage: React.FC = () => {
                 <button className="flex w-full items-center justify-center gap-2 rounded-xl border border-rose-500/20 px-4 py-2.5 text-sm font-medium text-rose-400 transition-colors hover:bg-rose-500/[0.06] disabled:opacity-50" disabled={isDisconnecting} onClick={() => void handleDisconnect()} type="button">
                   {isDisconnecting && <LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin" />}{t("connectors.disconnect")}
                 </button>
-              ) : (
+              ) : (selectedConnector.auth === "oauth2" && selectedConnector.available) ? (
                 <button className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-primary px-4 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-55" disabled={isAuthenticating || !selectedConnector.available} onClick={() => void handleOAuthConnect(selectedConnector)} type="button">
                   {isAuthenticating ? <LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin" /> : getConnectorBrandLogo(selectedConnector.id, "h-4 w-4", 16)}
                   {isAuthenticating ? t("connectors.redirecting") : ti("connectors.connectWith", { name: selectedConnector.name })}
                 </button>
+              ) : (
+                <p className="rounded-xl border border-border-subtle bg-bg-subtle/40 px-3.5 py-3 text-center text-xs leading-5 text-text-muted">
+                  {selectedConnector.status === "planned"
+                    ? t("connectors.plannedDescription")
+                    : selectedConnector.status === "unavailable"
+                      ? t("connectors.accountStatusUnknown")
+                    : selectedConnector.auth === "oauth2"
+                      ? t("connectors.serverConfigurationRequired")
+                      : t("connectors.serverManagedDescription")}
+                </p>
               )}
               <p className="text-center text-[11px] leading-5 text-text-muted">{t("connectors.oauthNote")}</p>
             </div>

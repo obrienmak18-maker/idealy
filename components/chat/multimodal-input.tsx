@@ -179,7 +179,7 @@ function PureMultimodalInput({
   const [agentMentionOpen, setAgentMentionOpen] = useState(false);
   const [agentMentionQuery, setAgentMentionQuery] = useState("");
   const [agentMentionIndex, setAgentMentionIndex] = useState(0);
-  const activeWayAgents = (voiesCatalog[currentWay] ?? voiesCatalog.ninja).agents;
+  const activeWayAgents = currentWay ? (voiesCatalog[currentWay]?.agents ?? []) : [];
   const filteredAgents = activeWayAgents.filter((agent) => agent.name.toLowerCase().includes(agentMentionQuery.toLowerCase()));
 
   const toggleConnector = useCallback((id: string) => {

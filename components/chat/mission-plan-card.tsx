@@ -178,8 +178,8 @@ export function MissionPlanCard() {
   const { language } = useTranslation();
   const locale = language === "en" || language === "es" ? language : "fr";
   const text = copy[locale];
-  const activeWayData = voiesCatalog[currentWay] ?? voiesCatalog.ninja;
-  const runtimeAgents = activeWayData.agents;
+  const activeWayData = currentWay ? voiesCatalog[currentWay] : null;
+  const runtimeAgents = activeWayData?.agents ?? [];
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);

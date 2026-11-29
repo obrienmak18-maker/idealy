@@ -1,7 +1,10 @@
 import { getSafeSession, getSafeToken } from "@/lib/auth/session-token";
-import { isIdealyWay } from "@/lib/idealy/product-contract";
 import { getUserById } from "@/lib/db/queries";
-import { refreshSupabaseSession, signInFirebaseUserThroughSupabase } from "@/lib/idealy/supabase-auth";
+import { isIdealyWay } from "@/lib/idealy/product-contract";
+import {
+  refreshSupabaseSession,
+  signInFirebaseUserThroughSupabase,
+} from "@/lib/idealy/supabase-auth";
 
 type RequestIdentity = {
   accessToken: string;
@@ -20,10 +23,11 @@ async function getAuthToken(request: Request) {
 }
 
 async function resolveSupabaseIdentity(
-  token: Record<string, unknown>,
+  token: Record<string, unknown>
 ): Promise<RequestIdentity | null> {
   const storedAccessToken =
-    typeof token.supabaseAccessToken === "string" && token.supabaseAccessToken.trim()
+    typeof token.supabaseAccessToken === "string" &&
+    token.supabaseAccessToken.trim()
       ? token.supabaseAccessToken.trim()
       : null;
   const storedUserId =
@@ -35,17 +39,26 @@ async function resolveSupabaseIdentity(
     typeof token.supabaseAccessTokenExpiresAt === "number"
       ? token.supabaseAccessTokenExpiresAt
       : null;
-  if (storedAccessToken && storedUserId && (!accessTokenExpiresAt || accessTokenExpiresAt > Date.now() + 60_000)) {
+  if (
+    storedAccessToken &&
+    storedUserId &&
+    (!accessTokenExpiresAt || accessTokenExpiresAt > Date.now() + 60_000)
+  ) {
     return { accessToken: storedAccessToken, userId: storedUserId };
   }
 
   const refreshToken =
-    typeof token.supabaseRefreshToken === "string" && token.supabaseRefreshToken.trim()
+    typeof token.supabaseRefreshToken === "string" &&
+    token.supabaseRefreshToken.trim()
       ? token.supabaseRefreshToken.trim()
       : null;
   if (storedUserId && refreshToken) {
     const refreshed = await refreshSupabaseSession(refreshToken);
-    if (refreshed.status === "authenticated" && refreshed.accessToken && refreshed.userId === storedUserId) {
+    if (
+      refreshed.status === "authenticated" &&
+      refreshed.accessToken &&
+      refreshed.userId === storedUserId
+    ) {
       token.supabaseAccessToken = refreshed.accessToken;
       token.supabaseAccessTokenExpiresAt = refreshed.expiresAt ?? undefined;
       token.supabaseRefreshToken = refreshed.refreshToken ?? refreshToken;
@@ -60,7 +73,9 @@ async function resolveSupabaseIdentity(
 
   if (!email && typeof token.id === "string" && token.id) {
     const localUser = await getUserById(token.id).catch(() => null);
-    if (localUser?.email) email = localUser.email.trim().toLowerCase();
+    if (localUser?.email) {
+      email = localUser.email.trim().toLowerCase();
+    }
   }
 
   if (!email || email.endsWith("@idealy.local") || email.startsWith("guest-")) {
@@ -69,7 +84,11 @@ async function resolveSupabaseIdentity(
 
   try {
     const bridge = await signInFirebaseUserThroughSupabase(email);
-    if (bridge.status === "authenticated" && bridge.accessToken && bridge.userId) {
+    if (
+      bridge.status === "authenticated" &&
+      bridge.accessToken &&
+      bridge.userId
+    ) {
       return { accessToken: bridge.accessToken, userId: bridge.userId };
     }
   } catch (error) {
@@ -86,8 +105,8 @@ async function getIdentity(request: Request): Promise<RequestIdentity | null> {
     const session = await getSafeSession(request);
     if (session?.user?.id) {
       token = {
-        id: session.user.id,
         email: session.user.email,
+        id: session.user.id,
         name: session.user.name,
         supabaseAccessToken: session.user.supabaseAccessToken,
         supabaseUserId: session.user.supabaseUserId ?? undefined,
@@ -101,7 +120,9 @@ async function getIdentity(request: Request): Promise<RequestIdentity | null> {
 
 function trustedOrigin(request: Request) {
   const origin = request.headers.get("origin");
-  if (!origin) return true;
+  if (!origin) {
+    return true;
+  }
   try {
     return origin === new URL(request.url).origin;
   } catch {
@@ -112,7 +133,7 @@ function trustedOrigin(request: Request) {
 function databaseConfig() {
   const url = process.env.SUPABASE_URL?.trim().replace(/\/$/, "");
   const anonKey = process.env.SUPABASE_ANON_KEY?.trim();
-  return url && anonKey ? { url, anonKey } : null;
+  return url && anonKey ? { anonKey, url } : null;
 }
 
 export async function GET(request: Request) {
@@ -121,15 +142,17 @@ export async function GET(request: Request) {
     const wayValue = cookies.match(/(?:^|;\s*)idealy_user_way=([^;]+)/)?.[1];
     const languageValue = cookies.match(/(?:^|;\s*)NEXT_LOCALE=([^;]+)/)?.[1];
     return json({
-      simulated: true,
-      way: isIdealyWay(wayValue) ? wayValue : "ninja",
+      accountEmail: null,
+      displayName: null,
       preferredLanguage:
-        languageValue === "fr" || languageValue === "en" || languageValue === "es"
+        languageValue === "fr" ||
+        languageValue === "en" ||
+        languageValue === "es"
           ? languageValue
           : "en",
+      simulated: true,
       timezone: "UTC",
-      displayName: null,
-      accountEmail: null,
+      way: isIdealyWay(wayValue) ? wayValue : null,
     });
   }
 
@@ -156,21 +179,33 @@ export async function GET(request: Request) {
           apikey: config.anonKey,
           "Cache-Control": "no-cache",
         },
-      },
+      }
     );
 
     if (!response.ok) {
-      return json({ error: "Les préférences du profil n’ont pas pu être chargées." }, 503);
+      return json(
+        { error: "Les préférences du profil n’ont pas pu être chargées." },
+        503
+      );
     }
 
-    const rows = (await response.json().catch(() => [])) as Array<Record<string, unknown>>;
+    const rows = (await response.json().catch(() => [])) as Array<
+      Record<string, unknown>
+    >;
     const profile = rows[0];
     if (!profile || profile.onboarding_completed !== true) {
-      return json({ error: "Termine d’abord la configuration de ton profil Idealy." }, 409);
+      return json(
+        { error: "Termine d’abord la configuration de ton profil Idealy." },
+        409
+      );
     }
 
     return json({
-      way: isIdealyWay(profile.way) ? profile.way : "professional",
+      accountEmail: typeof profile.email === "string" ? profile.email : null,
+      displayName:
+        typeof profile.display_name === "string"
+          ? profile.display_name
+          : [profile.first_name, profile.last_name].filter(Boolean).join(" "),
       preferredLanguage:
         profile.preferred_language === "fr" ||
         profile.preferred_language === "en" ||
@@ -178,16 +213,14 @@ export async function GET(request: Request) {
           ? profile.preferred_language
           : "en",
       timezone: typeof profile.timezone === "string" ? profile.timezone : "UTC",
-      displayName:
-        typeof profile.display_name === "string"
-          ? profile.display_name
-          : [profile.first_name, profile.last_name].filter(Boolean).join(" "),
-      accountEmail:
-        typeof profile.email === "string" ? profile.email : null,
+      way: isIdealyWay(profile.way) ? profile.way : null,
     });
   } catch (error) {
     console.error("Idealy profile preferences read failed:", error);
-    return json({ error: "Les préférences du profil sont momentanément indisponibles." }, 503);
+    return json(
+      { error: "Les préférences du profil sont momentanément indisponibles." },
+      503
+    );
   }
 }
 
@@ -199,18 +232,31 @@ export async function PATCH(request: Request) {
     return json({ error: "Le format de requête est invalide." }, 415);
   }
 
-  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const body = (await request.json().catch(() => null)) as Record<
+    string,
+    unknown
+  > | null;
   if (!body || Array.isArray(body)) {
     return json({ error: "Les préférences envoyées sont invalides." }, 400);
   }
 
-  const updates: { p_way?: string; p_preferred_language?: string; p_timezone?: string } = {};
+  const updates: {
+    p_way?: string;
+    p_preferred_language?: string;
+    p_timezone?: string;
+  } = {};
   if ("way" in body) {
-    if (!isIdealyWay(body.way)) return json({ error: "Cette voie de travail n’est pas valide." }, 400);
+    if (!isIdealyWay(body.way)) {
+      return json({ error: "Cette voie de travail n’est pas valide." }, 400);
+    }
     updates.p_way = body.way;
   }
   if ("preferredLanguage" in body) {
-    if (body.preferredLanguage !== "fr" && body.preferredLanguage !== "en" && body.preferredLanguage !== "es") {
+    if (
+      body.preferredLanguage !== "fr" &&
+      body.preferredLanguage !== "en" &&
+      body.preferredLanguage !== "es"
+    ) {
       return json({ error: "Cette langue n’est pas prise en charge." }, 400);
     }
     updates.p_preferred_language = body.preferredLanguage;
@@ -232,11 +278,11 @@ export async function PATCH(request: Request) {
 
   if (process.env.DEMO_MODE === "true") {
     return json({
+      preferredLanguage: updates.p_preferred_language ?? null,
       saved: true,
       simulated: true,
-      way: updates.p_way ?? null,
-      preferredLanguage: updates.p_preferred_language ?? null,
       timezone: updates.p_timezone ?? null,
+      way: updates.p_way ?? null,
     });
   }
 
@@ -251,17 +297,20 @@ export async function PATCH(request: Request) {
   }
 
   try {
-    const response = await fetch(config.url + "/rest/v1/rpc/update_my_settings", {
-      method: "POST",
-      cache: "no-store",
-      headers: {
-        Authorization: "Bearer " + identity.accessToken,
-        apikey: config.anonKey,
-        "Content-Type": "application/json",
-        Prefer: "return=representation",
-      },
-      body: JSON.stringify(updates),
-    });
+    const response = await fetch(
+      config.url + "/rest/v1/rpc/update_my_settings",
+      {
+        body: JSON.stringify(updates),
+        cache: "no-store",
+        headers: {
+          Authorization: "Bearer " + identity.accessToken,
+          apikey: config.anonKey,
+          "Content-Type": "application/json",
+          Prefer: "return=representation",
+        },
+        method: "POST",
+      }
+    );
 
     const payload = (await response.json().catch(() => null)) as
       | Array<Record<string, unknown>>
@@ -270,10 +319,16 @@ export async function PATCH(request: Request) {
 
     if (!response.ok) {
       const details =
-        payload && !Array.isArray(payload) && typeof payload.message === "string"
+        payload &&
+        !Array.isArray(payload) &&
+        typeof payload.message === "string"
           ? payload.message
           : "";
-      console.error("Idealy update_my_settings failed:", response.status, details);
+      console.error(
+        "Idealy update_my_settings failed:",
+        response.status,
+        details
+      );
       return json(
         {
           error:
@@ -281,28 +336,36 @@ export async function PATCH(request: Request) {
               ? "La session ne permet pas de modifier ces préférences."
               : "Impossible d’enregistrer les préférences sur le compte. Vérifie que le contrat de préférences Supabase est déployé.",
         },
-        response.status === 401 || response.status === 403 ? response.status : 503,
+        response.status === 401 || response.status === 403
+          ? response.status
+          : 503
       );
     }
 
     const row = Array.isArray(payload) ? payload[0] : null;
     if (!row) {
-      return json({ error: "Aucune préférence n’a été modifiée sur le profil." }, 409);
+      return json(
+        { error: "Aucune préférence n’a été modifiée sur le profil." },
+        409
+      );
     }
 
     return json({
-      saved: true,
-      way: isIdealyWay(row.way) ? row.way : undefined,
       preferredLanguage:
         row.preferred_language === "fr" ||
         row.preferred_language === "en" ||
         row.preferred_language === "es"
           ? row.preferred_language
           : undefined,
+      saved: true,
       timezone: typeof row.timezone === "string" ? row.timezone : undefined,
+      way: isIdealyWay(row.way) ? row.way : undefined,
     });
   } catch (error) {
     console.error("Idealy profile preferences update failed:", error);
-    return json({ error: "Le service de préférences est momentanément indisponible." }, 503);
+    return json(
+      { error: "Le service de préférences est momentanément indisponible." },
+      503
+    );
   }
 }

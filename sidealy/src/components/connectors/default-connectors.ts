@@ -1,5 +1,8 @@
 export type ConnectorStatus =
   | "available"
+  | "configuration_required"
+  | "unavailable"
+  | "planned"
   | "not_connected"
   | "connecting"
   | "connected"
@@ -10,6 +13,8 @@ export type ConnectorStatus =
 
 export interface ConnectorDefinition {
   accountLabel?: string;
+  auth?: "oauth2" | "api-key" | "service-account" | "managed";
+  availability?: "catalog" | "planned" | "configured" | "deprecated";
   available: boolean;
   category: "dev" | "data" | "ai" | "productivity";
   categoryLabel: string;

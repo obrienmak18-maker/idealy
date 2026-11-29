@@ -8,7 +8,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { PricingExperience } from "@/components/billing/pricing-experience";
-import type { IdealyWay } from "@/lib/idealy/product-contract";
 import { useTranslation } from "@/lib/i18n/provider";
 import { useGamificationStore } from "@/lib/stores/use-gamification-store";
 
@@ -52,7 +51,7 @@ export function UpgradeModal({ open, onOpenChange }: UpgradeModalProps) {
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <PricingExperience
-            way={currentWay as IdealyWay}
+            way={currentWay}
             locale={locale}
             presentation="dialog"
           />

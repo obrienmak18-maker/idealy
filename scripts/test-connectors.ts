@@ -12,6 +12,9 @@ async function main() {
   assert(definitions.length >= 8);
 
   const [
+    catalogRoute,
+    imageRoute,
+    connectorStatusRoute,
     oauthStartRoute,
     vercelStartRoute,
     integrationConnect,
@@ -19,6 +22,9 @@ async function main() {
     vercelConnect,
     vercelCallback,
   ] = await Promise.all([
+    readFile("app/api/idealy/connectors/route.ts", "utf8"),
+    readFile("app/api/idealy/images/route.ts", "utf8"),
+    readFile("app/api/idealy/connectors/status/route.ts", "utf8"),
     readFile("app/api/idealy/connectors/start/route.ts", "utf8"),
     readFile("app/api/idealy/connectors/vercel/start/route.ts", "utf8"),
     readFile("supabase/functions/integration-connect/index.ts", "utf8"),
@@ -26,6 +32,16 @@ async function main() {
     readFile("supabase/functions/vercel-connect/index.ts", "utf8"),
     readFile("supabase/functions/vercel-callback/index.ts", "utf8"),
   ]);
+
+  assert.match(
+    catalogRoute,
+    /listConnectorDefinitions\(\)\.map\(\s*toPublicConnectorDefinition\s*\)/s
+  );
+  assert.match(catalogRoute, /Cache-Control.*no-store/);
+  assert.match(imageRoute, /getSafeToken\(request\)/);
+  assert.match(imageRoute, /checkIpRateLimit/);
+  assert.match(connectorStatusRoute, /"pexels"/);
+  assert.match(connectorStatusRoute, /hasEnvironmentValue\("PEXELS_API_KEY"\)/);
 
   for (const provider of [
     "github",
@@ -45,7 +61,7 @@ async function main() {
   assert.match(vercelConnect, /https:\/\/vercel\.com\/oauth\/authorize/);
   assert.match(
     vercelCallback,
-    /https:\/\/api\.vercel\.com\/login\/oauth\/token/,
+    /https:\/\/api\.vercel\.com\/login\/oauth\/token/
   );
   assert.match(vercelCallback, /api\.vercel\.com\/login\/oauth\/userinfo/);
 
@@ -58,12 +74,25 @@ async function main() {
   assert(
     canva.operations
       .filter((operation) => operation.risk !== "read")
-      .every((operation) => operation.requiresConfirmation),
+      .every((operation) => operation.requiresConfirmation)
   );
 
   const publicCanva = toPublicConnectorDefinition(canva);
   assert(!("secretEnvNames" in publicCanva));
   assert.equal(publicCanva.requiresServerConfiguration, true);
+
+  const pexels = getConnectorDefinition("pexels");
+  assert(pexels);
+  assert.equal(pexels.auth, "api-key");
+  assert(pexels.secretEnvNames.includes("PEXELS_API_KEY"));
+  assert(
+    pexels.operations.some(
+      (operation) => operation.id === "search-stock-photos"
+    )
+  );
+  const publicPexels = toPublicConnectorDefinition(pexels);
+  assert(!("secretEnvNames" in publicPexels));
+  assert.equal(publicPexels.requiresServerConfiguration, true);
 
   const supabase = getConnectorDefinition("supabase");
   assert(supabase);
@@ -72,7 +101,7 @@ async function main() {
   assert.equal(supabase.secretEnvNames.length, 0);
   assert.equal(
     toPublicConnectorDefinition(supabase).requiresServerConfiguration,
-    false,
+    false
   );
 
   const designConnectors = filterConnectorCatalog({ category: "design" });
@@ -84,7 +113,9 @@ async function main() {
   });
   assert(publishConnectors.some((connector) => connector.id === "vercel"));
 
-  console.log(`Connector registry checks passed: ${definitions.length} definitions.`);
+  console.log(
+    `Connector registry checks passed: ${definitions.length} definitions.`
+  );
 }
 
 main().catch((error) => {

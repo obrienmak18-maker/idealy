@@ -57,6 +57,7 @@ export async function proxy(request: NextRequest) {
         "/privacy",
         "/terms",
         "/verify-email",
+        "/BingSiteAuth.xml",
       ].includes(pathname) ||
       pathname.startsWith("/connectors/") ||
       pathname.startsWith("/studio") ||

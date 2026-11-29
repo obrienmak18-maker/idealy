@@ -12,6 +12,7 @@
     "test:webhook": "node scripts/test-stripe-webhook.mjs",
     "test:webhook:local": "bash scripts/run-stripe-webhook-test.sh",
     "test:mission-files": "tsx scripts/test-mission-files.mjs",
+    "test:preview-compiler": "tsx scripts/test-preview-compiler-contract.mjs",
     "fix": "ultracite fix",
     "prepare": "husky",
     "db:generate": "drizzle-kit generate",

@@ -67,25 +67,62 @@ test.describe("Chat Page", () => {
   });
 
   test("can stop generation with stop button", async ({ page }) => {
-    await page.goto("/", { waitUntil: "commit" });
-    await expect(page.getByTestId("multimodal-input")).toHaveAttribute(
-      "data-hydrated",
-      "true"
-    );
+    const diagnostics = {
+      consoleErrors: [] as string[],
+      failedRequests: [] as string[],
+      pageErrors: [] as string[],
+    };
+    page.on("console", (message) => {
+      if (message.type() === "error") {
+        diagnostics.consoleErrors.push(message.text());
+      }
+    });
+    page.on("pageerror", (error) => {
+      diagnostics.pageErrors.push(error.message);
+    });
+    page.on("requestfailed", (request) => {
+      const url = new URL(request.url());
+      diagnostics.failedRequests.push(
+        `${request.method()} ${url.pathname}: ${request.failure()?.errorText ?? "unknown failure"}`
+      );
+    });
 
-    await page.getByTestId("multimodal-input").fill("Hello");
+    await page.goto("/", { waitUntil: "commit" });
+    try {
+      await expect(page.getByTestId("multimodal-input")).toHaveAttribute(
+        "data-hydrated",
+        "true"
+      );
+    } catch (error) {
+      await test.info().attach("stop-test-browser-diagnostics", {
+        body: JSON.stringify(diagnostics, null, 2),
+        contentType: "application/json",
+      });
+      throw error;
+    }
+
+    await page
+      .getByTestId("multimodal-input")
+      .fill(
+        "Build a responsive project dashboard with milestones and progress."
+      );
+    const chatRequestPromise = page.waitForRequest(
+      (request) =>
+        request.method() === "POST" &&
+        new URL(request.url()).pathname.endsWith("/api/chat")
+    );
     await page.getByTestId("send-button").click();
+    const chatRequest = await chatRequestPromise;
 
     const stopButton = page.getByTestId("stop-button");
     await expect(stopButton).toBeVisible({ timeout: 5000 });
-    const abortedChatRequest = page.waitForEvent(
-      "requestfailed",
-      (request) =>
-        request.url().includes("/api/chat") &&
-        Boolean(request.failure()?.errorText)
-    );
+    const abortedChatRequest = page.waitForEvent("requestfailed", {
+      predicate: (request) => request === chatRequest,
+      timeout: 5000,
+    });
     await stopButton.click();
-    await abortedChatRequest;
+    const failedRequest = await abortedChatRequest;
+    expect(await failedRequest.failure()).toBeTruthy();
     await expect(page.getByTestId("send-button")).toBeVisible();
   });
 });

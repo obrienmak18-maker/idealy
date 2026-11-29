@@ -7,8 +7,10 @@ function noStore() {
 }
 
 const CONNECTOR_PROVIDERS = [
-  "github", "canva", "figma", "google-drive", "notion", "slack", "vercel", "stripe", "supabase",
+  "github", "canva", "figma", "google-drive", "notion", "slack", "vercel", "stripe", "supabase", "google-cloud", "postgres", "exa", "fal", "pexels",
 ] as const;
+
+const NON_OAUTH_PROVIDERS = new Set(["stripe", "supabase", "google-cloud", "postgres", "exa", "fal", "pexels"]);
 
 function canonicalProvider(provider: string) {
   return provider === "google" ? "google-drive" : provider;
@@ -51,6 +53,11 @@ function isProviderServerReady(provider: string) {
         process.env.SUPABASE_SERVICE_ROLE_KEY?.trim(),
     );
   }
+  if (canonical === "exa") return hasEnvironmentValue("EXA_API_KEY");
+  if (canonical === "fal") return hasEnvironmentValue("FAL_KEY", "FAL_AI_API_KEY");
+  if (canonical === "pexels") return hasEnvironmentValue("PEXELS_API_KEY");
+  if (canonical === "postgres") return hasEnvironmentValue("DATABASE_URL");
+  if (canonical === "google-cloud") return hasEnvironmentValue("GOOGLE_APPLICATION_CREDENTIALS");
 
   const storageReady = Boolean(
     process.env.SUPABASE_URL?.trim() &&
@@ -103,7 +110,24 @@ export async function GET(request: Request) {
       if (response.ok) {
         const payload = await response.json().catch(() => null);
         if (payload) {
-          return Response.json(payload, {
+          const integrations = Array.isArray(payload.integrations) ? payload.integrations : [];
+          const knownProviders = new Set(integrations.map((item: { provider?: string }) => item.provider));
+          const supplements = CONNECTOR_PROVIDERS
+            .filter((provider) => !knownProviders.has(provider))
+            .map((provider) => {
+              const serverReady = isProviderServerReady(provider);
+              return {
+                connectedAt: null,
+                connectionType: NON_OAUTH_PROVIDERS.has(provider) ? "managed" : "oauth",
+                displayName: provider === "google-drive" ? "Google Drive" : provider,
+                expiresAt: null,
+                metadata: {},
+                provider,
+                serverReady,
+                status: serverReady ? (NON_OAUTH_PROVIDERS.has(provider) ? "available" : "disconnected") : "configuration_required",
+              };
+            });
+          return Response.json({ ...payload, integrations: [...integrations, ...supplements] }, {
             headers: noStore(),
             status: 200,
           });
@@ -143,13 +167,15 @@ export async function GET(request: Request) {
                 if (!item) {
                   return {
                     connectedAt: null,
-                    connectionType: "oauth",
+                    connectionType: NON_OAUTH_PROVIDERS.has(provider) ? "managed" : "oauth",
                     displayName: provider === "google-drive" ? "Google Drive" : provider,
                     expiresAt: null,
                     metadata: {},
                     provider,
                     serverReady: isProviderServerReady(provider),
-                    status: "disconnected",
+                    status: isProviderServerReady(provider)
+                      ? NON_OAUTH_PROVIDERS.has(provider) ? "available" : "disconnected"
+                      : "configuration_required",
                   };
                 }
 

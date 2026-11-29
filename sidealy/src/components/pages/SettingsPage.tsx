@@ -1,51 +1,51 @@
 import {
   Check,
-  Lock,
-  Mic,
-  Radio,
-  Volume2,
-  X,
   CreditCard,
   ExternalLink,
   LoaderCircle,
+  Lock,
   LogOut,
+  Mic,
   Monitor,
   Moon,
+  Radio,
   Server,
   ShieldCheck,
   Sun,
+  Volume2,
+  X,
 } from "lucide-react";
 import type React from "react";
 import { useEffect, useState } from "react";
 import { useApp } from "../../context/AppContext";
-import { useTranslation } from "../../services/i18n";
 import { authenticatedFetch, signOutFirebase } from "../../services/firebase";
-import { voiesCatalog, type WayDetailed } from "../../services/voies-catalog";
+import { useTranslation } from "../../services/i18n";
 import {
   GEMINI_LIVE_VOICES,
+  type GeminiLiveVoiceId,
   getStoredAutoInsertTranscript,
   getStoredVoicePreference,
   getStoredVoiceStyle,
+  type LiveSpeakingStyle,
   previewVoiceSample,
   resolveEffectiveVoice,
   setStoredAutoInsertTranscript,
   setStoredVoicePreference,
   setStoredVoiceStyle,
-  type GeminiLiveVoiceId,
-  type LiveSpeakingStyle,
 } from "../../services/liveVoices";
-import { LiveVoiceDialog } from "../chat/LiveVoiceDialog";
 import {
-  resolveIdealyServiceState,
   type IdealyServiceState,
+  resolveIdealyServiceState,
 } from "../../services/serviceHealth";
+import { voiesCatalog, type WayDetailed } from "../../services/voies-catalog";
+import { LiveVoiceDialog } from "../chat/LiveVoiceDialog";
 
 type Preferences = {
   accountEmail: string | null;
   displayName: string | null;
   preferredLanguage: "fr" | "en" | "es";
   timezone: string;
-  way: "mage" | "ninja" | "hunter" | "professional";
+  way: "mage" | "ninja" | "hunter" | "professional" | null;
 };
 
 type BillingTiers = {
@@ -57,32 +57,104 @@ type BillingTiers = {
 };
 
 function billingTiersFor(
-  way: Preferences["way"],
+  way: Exclude<Preferences["way"], null>,
   language: Preferences["preferredLanguage"]
 ): BillingTiers {
   const labels: Record<
-    Preferences["way"],
+    Exclude<Preferences["way"], null>,
     Record<Preferences["preferredLanguage"], BillingTiers>
   > = {
     hunter: {
-      en: { business: "Double Star", free: "Candidate", max: "Triple Star", pro: "Licensed Hunter", resource: "Nen" },
-      es: { business: "Doble estrella", free: "Aspirante", max: "Triple estrella", pro: "Cazador con licencia", resource: "Nen" },
-      fr: { business: "Double Star", free: "Candidat", max: "Triple Star", pro: "Hunter licencié", resource: "Nen" },
+      en: {
+        business: "Double Star",
+        free: "Candidate",
+        max: "Triple Star",
+        pro: "Licensed Hunter",
+        resource: "Nen",
+      },
+      es: {
+        business: "Doble estrella",
+        free: "Aspirante",
+        max: "Triple estrella",
+        pro: "Cazador con licencia",
+        resource: "Nen",
+      },
+      fr: {
+        business: "Double Star",
+        free: "Candidat",
+        max: "Triple Star",
+        pro: "Hunter licencié",
+        resource: "Nen",
+      },
     },
     mage: {
-      en: { business: "Archmage", free: "Apprentice", max: "Grand Primordial", pro: "Mage", resource: "Mana" },
-      es: { business: "Archimago", free: "Aprendiz", max: "Gran Primordial", pro: "Mago", resource: "Maná" },
-      fr: { business: "Archimage", free: "Apprenti", max: "Grand Primordial", pro: "Mage", resource: "Mana" },
+      en: {
+        business: "Archmage",
+        free: "Apprentice",
+        max: "Grand Primordial",
+        pro: "Mage",
+        resource: "Mana",
+      },
+      es: {
+        business: "Archimago",
+        free: "Aprendiz",
+        max: "Gran Primordial",
+        pro: "Mago",
+        resource: "Maná",
+      },
+      fr: {
+        business: "Archimage",
+        free: "Apprenti",
+        max: "Grand Primordial",
+        pro: "Mage",
+        resource: "Mana",
+      },
     },
     ninja: {
-      en: { business: "Jonin", free: "Genin", max: "Kage / Sannin", pro: "Chunin", resource: "Chakra" },
-      es: { business: "Jōnin", free: "Genin", max: "Kage / Sannin", pro: "Chūnin", resource: "Chakra" },
-      fr: { business: "Jonin", free: "Genin", max: "Kage / Sannin", pro: "Chunin", resource: "Chakra" },
+      en: {
+        business: "Jonin",
+        free: "Genin",
+        max: "Kage / Sannin",
+        pro: "Chunin",
+        resource: "Chakra",
+      },
+      es: {
+        business: "Jōnin",
+        free: "Genin",
+        max: "Kage / Sannin",
+        pro: "Chūnin",
+        resource: "Chakra",
+      },
+      fr: {
+        business: "Jonin",
+        free: "Genin",
+        max: "Kage / Sannin",
+        pro: "Chunin",
+        resource: "Chakra",
+      },
     },
     professional: {
-      en: { business: "Team", free: "Starter", max: "Enterprise", pro: "Pro", resource: "Energy" },
-      es: { business: "Equipo", free: "Inicial", max: "Empresa", pro: "Pro", resource: "Energía" },
-      fr: { business: "Équipe", free: "Départ", max: "Entreprise", pro: "Pro", resource: "Énergie" },
+      en: {
+        business: "Team",
+        free: "Starter",
+        max: "Enterprise",
+        pro: "Pro",
+        resource: "Energy",
+      },
+      es: {
+        business: "Equipo",
+        free: "Inicial",
+        max: "Empresa",
+        pro: "Pro",
+        resource: "Energía",
+      },
+      fr: {
+        business: "Équipe",
+        free: "Départ",
+        max: "Entreprise",
+        pro: "Pro",
+        resource: "Énergie",
+      },
     },
   };
   return labels[way][language];
@@ -148,15 +220,17 @@ export const SettingsPage: React.FC = () => {
   const [billingLoading, setBillingLoading] = useState(false);
   const [billingError, setBillingError] = useState("");
   const [portalLoading, setPortalLoading] = useState(false);
-  const [pendingWayChange, setPendingWayChange] = useState<WayDetailed | null>(null);
+  const [pendingWayChange, setPendingWayChange] = useState<WayDetailed | null>(
+    null
+  );
   const [voicePref, setVoicePref] = useState<GeminiLiveVoiceId>(() =>
     getStoredVoicePreference()
   );
   const [voiceStyle, setVoiceStyle] = useState<LiveSpeakingStyle>(() =>
     getStoredVoiceStyle()
   );
-  const [autoInsertTranscript, setAutoInsertTranscript] = useState<boolean>(() =>
-    getStoredAutoInsertTranscript()
+  const [autoInsertTranscript, setAutoInsertTranscript] = useState<boolean>(
+    () => getStoredAutoInsertTranscript()
   );
   const [liveVoiceTestOpen, setLiveVoiceTestOpen] = useState(false);
 
@@ -189,9 +263,7 @@ export const SettingsPage: React.FC = () => {
           status?: string;
         };
         if (!response.ok) {
-          throw new Error(
-            payload.error || t("billing.unavailable")
-          );
+          throw new Error(payload.error || t("billing.unavailable"));
         }
         if (!controller.signal.aborted) {
           setBilling(payload);
@@ -200,9 +272,7 @@ export const SettingsPage: React.FC = () => {
       .catch((cause) => {
         if (!controller.signal.aborted) {
           setBillingError(
-            cause instanceof Error
-              ? cause.message
-              : t("billing.unavailable")
+            cause instanceof Error ? cause.message : t("billing.unavailable")
           );
         }
       })
@@ -242,16 +312,12 @@ export const SettingsPage: React.FC = () => {
         portalUrl.protocol !== "https:" ||
         portalUrl.hostname !== "billing.stripe.com"
       ) {
-        throw new Error(
-          payload.error || t("billing.portalError")
-        );
+        throw new Error(payload.error || t("billing.portalError"));
       }
       window.location.assign(portalUrl.toString());
     } catch (cause) {
       setBillingError(
-        cause instanceof Error
-          ? cause.message
-          : t("billing.portalError")
+        cause instanceof Error ? cause.message : t("billing.portalError")
       );
     } finally {
       setPortalLoading(false);
@@ -322,13 +388,9 @@ export const SettingsPage: React.FC = () => {
         ) {
           setPreferences(profile);
         } else if (preferencesResponse.status === 401) {
-          setNotice(
-            t("auth.submitLogin")
-          );
+          setNotice(t("auth.submitLogin"));
         } else if (preferencesResponse.status === 409) {
-          setNotice(
-            t("common.continue")
-          );
+          setNotice(t("common.continue"));
         }
         if (quotaResponse.ok && quotaPayload) {
           setQuota(quotaPayload);
@@ -395,9 +457,7 @@ export const SettingsPage: React.FC = () => {
       );
       setNotice(t("settings.saved"));
     } catch (error) {
-      setNotice(
-        error instanceof Error ? error.message : t("common.error")
-      );
+      setNotice(error instanceof Error ? error.message : t("common.error"));
     } finally {
       setSaving(false);
     }
@@ -425,7 +485,9 @@ export const SettingsPage: React.FC = () => {
         <select
           className="mt-6 min-h-11 w-full rounded-xl border border-border-subtle bg-bg-surface px-3 text-sm text-text-main focus-ring sm:hidden"
           id="settings-section-select"
-          onChange={(event) => openSection(event.target.value as SettingsSection)}
+          onChange={(event) =>
+            openSection(event.target.value as SettingsSection)
+          }
           value={section}
         >
           {(
@@ -566,29 +628,35 @@ export const SettingsPage: React.FC = () => {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="radiogroup" aria-label={t("settings.way")}>
+                  <div
+                    aria-label={t("settings.way")}
+                    className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+                    role="radiogroup"
+                  >
                     {Object.values(voiesCatalog).map((way) => {
                       const isActive = (preferences?.way || userWay) === way.id;
                       const isLocked = remainingWayChanges === 0 && !isActive;
 
                       return (
                         <button
-                          key={way.id}
-                          type="button"
-                          role="radio"
                           aria-checked={isActive}
-                          disabled={isLocked || saving}
-                          onClick={() => {
-                            if (isActive) return;
-                            setPendingWayChange(way);
-                          }}
                           className={`relative flex flex-col justify-between text-left p-4 rounded-xl border transition-all duration-200 outline-none ${
                             isActive
                               ? "border-violet-500/60 bg-gradient-to-br from-violet-500/[0.08] to-transparent shadow-[0_0_20px_rgba(139,92,246,0.12)] ring-1 ring-violet-500/40"
                               : isLocked
-                              ? "border-border-subtle/50 bg-bg-base/40 opacity-50 cursor-not-allowed"
-                              : "border-border-subtle bg-bg-base hover:border-border-strong hover:bg-bg-subtle/60 active:scale-[0.99]"
+                                ? "border-border-subtle/50 bg-bg-base/40 opacity-50 cursor-not-allowed"
+                                : "border-border-subtle bg-bg-base hover:border-border-strong hover:bg-bg-subtle/60 active:scale-[0.99]"
                           }`}
+                          disabled={isLocked || saving}
+                          key={way.id}
+                          onClick={() => {
+                            if (isActive) {
+                              return;
+                            }
+                            setPendingWayChange(way);
+                          }}
+                          role="radio"
+                          type="button"
                         >
                           <div>
                             <div className="flex items-center justify-between gap-2">
@@ -600,7 +668,10 @@ export const SettingsPage: React.FC = () => {
                                   aria-label={t("settings.selectedWay")}
                                   className="grid h-6 w-6 place-items-center rounded-full bg-brand-primary/15 text-brand-primary"
                                 >
-                                  <Check aria-hidden="true" className="h-3.5 w-3.5" />
+                                  <Check
+                                    aria-hidden="true"
+                                    className="h-3.5 w-3.5"
+                                  />
                                 </span>
                               ) : isLocked ? (
                                 <span className="inline-flex items-center gap-1 rounded-full bg-zinc-500/10 px-2 py-0.5 text-[10px] text-zinc-400">
@@ -621,30 +692,40 @@ export const SettingsPage: React.FC = () => {
 
                           <div className="mt-3.5 pt-3 border-t border-border-subtle/60 flex items-center justify-between">
                             <div className="flex items-center gap-1.5">
-                              <span className="text-[10px] text-text-muted">{t("settings.chiefLabel")}</span>
-                              <span className="text-[11px] font-medium text-text-main">{way.chiefName}</span>
+                              <span className="text-[10px] text-text-muted">
+                                {t("settings.chiefLabel")}
+                              </span>
+                              <span className="text-[11px] font-medium text-text-main">
+                                {way.chiefName}
+                              </span>
                             </div>
 
                             <div className="flex items-center gap-1">
-                              <span className="text-[10px] text-text-muted mr-0.5">5 agents</span>
+                              <span className="text-[10px] text-text-muted mr-0.5">
+                                5 agents
+                              </span>
                               <div className="flex -space-x-1.5 overflow-hidden">
                                 {way.agents.slice(0, 5).map((agent) => (
                                   <img
-                                    key={agent.name}
-                                    src={agent.avatarUrl}
                                     alt={agent.name}
-                                    title={`${agent.name} (${agent.role})`}
                                     className="inline-block h-5 w-5 rounded-full ring-1 ring-bg-surface object-cover bg-bg-subtle"
+                                    key={agent.name}
                                     onError={(e) => {
-                                      (e.target as HTMLElement).style.display = "none";
+                                      (e.target as HTMLElement).style.display =
+                                        "none";
                                     }}
+                                    src={agent.avatarUrl}
+                                    title={`${agent.name} (${agent.role})`}
                                   />
                                 ))}
                               </div>
                             </div>
                           </div>
                           <div className="mt-2 text-[10.5px] text-text-muted/80 truncate">
-                            {way.agents.slice(0, 5).map((a) => a.name).join(" · ")}
+                            {way.agents
+                              .slice(0, 5)
+                              .map((a) => a.name)
+                              .join(" · ")}
                           </div>
                         </button>
                       );
@@ -661,9 +742,7 @@ export const SettingsPage: React.FC = () => {
                         .value as Preferences["preferredLanguage"];
                       setLanguage(preferredLanguage);
                       setPreferences((current) =>
-                        current
-                          ? { ...current, preferredLanguage }
-                          : current,
+                        current ? { ...current, preferredLanguage } : current
                       );
                       void savePreferences({ preferredLanguage });
                     }}
@@ -759,9 +838,9 @@ export const SettingsPage: React.FC = () => {
                     ? t("settings.serviceAvailable")
                     : service === "configured"
                       ? t("settings.serviceConfigured")
-                    : service === "demo"
-                      ? t("settings.serviceDemo")
-                      : t("settings.serviceUnavailable")}
+                      : service === "demo"
+                        ? t("settings.serviceDemo")
+                        : t("settings.serviceUnavailable")}
               </span>
             </div>
             <div className="mt-4 flex flex-wrap gap-2 text-xs text-text-muted">
@@ -771,16 +850,20 @@ export const SettingsPage: React.FC = () => {
                   ? t("settings.apiConnected")
                   : service === "configured"
                     ? t("settings.apiConfigured")
-                  : service === "checking"
-                    ? t("settings.apiChecking")
-                    : service === "demo"
-                      ? t("settings.apiDemo")
-                      : t("settings.apiUnreachable")}
+                    : service === "checking"
+                      ? t("settings.apiChecking")
+                      : service === "demo"
+                        ? t("settings.apiDemo")
+                        : t("settings.apiUnreachable")}
               </span>
               {quota && (
                 <span className="rounded-lg bg-bg-subtle px-3 py-2">
-                  {ti("settings.quotaRemaining", { remaining: quota.remaining ?? "—" })}
-                  {quota.limit ? ti("settings.quotaOutOf", { limit: quota.limit }) : ""}
+                  {ti("settings.quotaRemaining", {
+                    remaining: quota.remaining ?? "—",
+                  })}
+                  {quota.limit
+                    ? ti("settings.quotaOutOf", { limit: quota.limit })
+                    : ""}
                 </span>
               )}
               <button
@@ -823,15 +906,41 @@ export const SettingsPage: React.FC = () => {
             ) : billing ? (
               <>
                 {(() => {
-                  const activeWayKey = preferences?.way || userWay;
-                  const tiers = billingTiersFor(activeWayKey, language);
+                  const activeWayKey = preferences?.way ?? userWay;
+                  const tiers: BillingTiers = activeWayKey
+                    ? billingTiersFor(activeWayKey, language)
+                    : {
+                        business:
+                          language === "fr"
+                            ? "Business"
+                            : language === "es"
+                              ? "Empresa"
+                              : "Business",
+                        free:
+                          language === "fr"
+                            ? "Gratuit"
+                            : language === "es"
+                              ? "Gratis"
+                              : "Free",
+                        max:
+                          language === "fr"
+                            ? "Entreprise"
+                            : language === "es"
+                              ? "Enterprise"
+                              : "Enterprise",
+                        pro: "Pro",
+                        resource: "Power Points",
+                      };
 
                   return (
                     <>
                       <dl className="mt-5 grid gap-3 sm:grid-cols-2">
                         <div className="rounded-xl bg-bg-subtle p-3">
                           <dt className="text-xs text-text-muted">
-                            {t("settings.activePlan")} ({activeWayKey.toUpperCase()})
+                            {t("settings.activePlan")}
+                            {activeWayKey
+                              ? ` (${activeWayKey.toUpperCase()})`
+                              : ""}
                           </dt>
                           <dd className="mt-1 text-sm font-semibold text-text-main">
                             {billing.planId === "business"
@@ -840,7 +949,7 @@ export const SettingsPage: React.FC = () => {
                                 ? tiers.pro
                                 : billing.planId === "enterprise"
                                   ? tiers.max
-                                : tiers.free}
+                                  : tiers.free}
                           </dd>
                         </div>
                         <div className="rounded-xl bg-bg-subtle p-3">
@@ -855,7 +964,9 @@ export const SettingsPage: React.FC = () => {
                       </dl>
                       <div className="mt-4 p-3 rounded-xl bg-bg-subtle/50 border border-border-subtle">
                         <p className="text-xs font-semibold text-text-main mb-2">
-                          {ti("settings.availableTiers", { way: activeWayKey })}
+                          {ti("settings.availableTiers", {
+                            way: activeWayKey ?? t("settings.noWay"),
+                          })}
                         </p>
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                           <div className="p-2 rounded-lg bg-bg-surface border border-border-subtle">
@@ -899,14 +1010,26 @@ export const SettingsPage: React.FC = () => {
                   {billing.active
                     ? billing.cancelAtPeriodEnd
                       ? billing.currentPeriodEnd
-                        ? ti("settings.subscriptionEndsAt", { date: new Date(billing.currentPeriodEnd * 1000).toLocaleDateString(localeTag) })
+                        ? ti("settings.subscriptionEndsAt", {
+                            date: new Date(
+                              billing.currentPeriodEnd * 1000
+                            ).toLocaleDateString(localeTag),
+                          })
                         : t("settings.subscriptionEndsPeriod")
                       : billing.status === "trialing"
                         ? billing.currentPeriodEnd
-                          ? ti("settings.subscriptionTrialEnds", { date: new Date(billing.currentPeriodEnd * 1000).toLocaleDateString(localeTag) })
+                          ? ti("settings.subscriptionTrialEnds", {
+                              date: new Date(
+                                billing.currentPeriodEnd * 1000
+                              ).toLocaleDateString(localeTag),
+                            })
                           : t("settings.subscriptionTrial")
                         : billing.currentPeriodEnd
-                          ? ti("settings.subscriptionRenewsAt", { date: new Date(billing.currentPeriodEnd * 1000).toLocaleDateString(localeTag) })
+                          ? ti("settings.subscriptionRenewsAt", {
+                              date: new Date(
+                                billing.currentPeriodEnd * 1000
+                              ).toLocaleDateString(localeTag),
+                            })
                           : t("settings.subscriptionActive")
                     : billing.status === "past_due"
                       ? t("settings.paymentPastDue")
@@ -959,10 +1082,31 @@ export const SettingsPage: React.FC = () => {
             </p>
             <dl className="mt-5 grid grid-cols-2 gap-3 text-xs text-text-muted sm:grid-cols-4">
               {[
-                [language === "fr" ? "Discussions" : language === "es" ? "Conversaciones" : "Chats", conversations.length],
+                [
+                  language === "fr"
+                    ? "Discussions"
+                    : language === "es"
+                      ? "Conversaciones"
+                      : "Chats",
+                  conversations.length,
+                ],
                 ["Messages", messages.length],
-                [language === "fr" ? "Espaces" : language === "es" ? "Espacios" : "Spaces", spaces.length],
-                [language === "fr" ? "Artéfacts" : language === "es" ? "Artefactos" : "Artifacts", artifacts.length],
+                [
+                  language === "fr"
+                    ? "Espaces"
+                    : language === "es"
+                      ? "Espacios"
+                      : "Spaces",
+                  spaces.length,
+                ],
+                [
+                  language === "fr"
+                    ? "Artéfacts"
+                    : language === "es"
+                      ? "Artefactos"
+                      : "Artifacts",
+                  artifacts.length,
+                ],
               ].map(([label, count]) => (
                 <div
                   className="rounded-xl bg-bg-subtle p-3"
@@ -1051,17 +1195,17 @@ export const SettingsPage: React.FC = () => {
                   </h2>
                   <p className="mt-1 text-xs text-text-muted">
                     {language === "fr"
-                      ? `Voix Gemini Live associée à votre Voie (${resolveEffectiveVoice(userWay, voicePref)}) ou personnalisée.`
+                      ? `Voix Gemini Live associée à votre Voie (${resolveEffectiveVoice(userWay, voicePref) ?? "—"}) ou personnalisée.`
                       : language === "es"
-                        ? `Voz de Gemini Live vinculada a tu Vía (${resolveEffectiveVoice(userWay, voicePref)}) o personalizada.`
-                        : `Gemini Live studio voice synced with your active Way (${resolveEffectiveVoice(userWay, voicePref)}) or custom chosen below.`}
+                        ? `Voz de Gemini Live vinculada a tu Vía (${resolveEffectiveVoice(userWay, voicePref) ?? "—"}) o personalizada.`
+                        : `Gemini Live studio voice synced with your active Way (${resolveEffectiveVoice(userWay, voicePref) ?? "—"}) or custom chosen below.`}
                   </p>
                 </div>
               </div>
               <button
-                type="button"
-                onClick={() => setLiveVoiceTestOpen(true)}
                 className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 text-xs font-medium text-emerald-400 transition hover:bg-emerald-500/20 focus-ring"
+                onClick={() => setLiveVoiceTestOpen(true)}
+                type="button"
               >
                 <Radio className="h-3.5 w-3.5" />
                 <span>{t("voice.startLive")}</span>
@@ -1070,25 +1214,25 @@ export const SettingsPage: React.FC = () => {
 
             <div className="mt-4 space-y-3">
               <button
-                type="button"
                 aria-pressed={voicePref === "auto"}
-                onClick={() => {
-                  setVoicePref("auto");
-                  setStoredVoicePreference("auto");
-                  setNotice(t("settings.saved"));
-                }}
                 className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left text-xs transition focus-ring ${
                   voicePref === "auto"
                     ? "border-brand-primary/60 bg-brand-primary/10 text-text-main"
                     : "border-border-subtle bg-bg-base text-text-muted hover:text-text-main"
                 }`}
+                onClick={() => {
+                  setVoicePref("auto");
+                  setStoredVoicePreference("auto");
+                  setNotice(t("settings.saved"));
+                }}
+                type="button"
               >
                 <div>
                   <span className="font-semibold text-text-main">
                     {t("voice.autoWaySync")}
                   </span>
                   <span className="ml-2 rounded-md bg-bg-subtle px-1.5 py-0.5 font-mono text-[10px] text-text-muted">
-                    {resolveEffectiveVoice(userWay, "auto")}
+                    {resolveEffectiveVoice(userWay, "auto") ?? "—"}
                   </span>
                 </div>
                 {voicePref === "auto" && (
@@ -1104,11 +1248,11 @@ export const SettingsPage: React.FC = () => {
                       resolveEffectiveVoice(userWay, "auto") === voice.id);
                   const currentLang =
                     language === "fr" || language === "es" ? language : "en";
-                  const currentWayLabel =
-                    voiesCatalog[userWay]?.label ?? userWay;
+                  const currentWayLabel = userWay
+                    ? (voiesCatalog[userWay]?.label ?? userWay)
+                    : t("settings.noWay");
                   return (
                     <div
-                      key={voice.id}
                       className={`flex flex-col justify-between rounded-xl border p-3 transition ${
                         voicePref === voice.id
                           ? "border-brand-primary/60 bg-brand-primary/10"
@@ -1116,15 +1260,16 @@ export const SettingsPage: React.FC = () => {
                             ? "border-emerald-500/40 bg-emerald-500/5"
                             : "border-border-subtle bg-bg-base"
                       }`}
+                      key={voice.id}
                     >
                       <button
-                        type="button"
+                        className="text-left focus-ring rounded-lg"
                         onClick={() => {
                           setVoicePref(voice.id);
                           setStoredVoicePreference(voice.id);
                           setNotice(t("settings.saved"));
                         }}
-                        className="text-left focus-ring rounded-lg"
+                        type="button"
                       >
                         <div className="flex items-center justify-between gap-1">
                           <span className="text-xs font-semibold text-text-main">
@@ -1144,7 +1289,7 @@ export const SettingsPage: React.FC = () => {
                         </p>
                       </button>
                       <button
-                        type="button"
+                        className="mt-2.5 inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-bg-surface px-2 text-[11px] font-medium text-text-main hover:bg-bg-subtle focus-ring"
                         onClick={() =>
                           previewVoiceSample(
                             voice.id,
@@ -1152,7 +1297,7 @@ export const SettingsPage: React.FC = () => {
                             currentWayLabel
                           )
                         }
-                        className="mt-2.5 inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-bg-surface px-2 text-[11px] font-medium text-text-main hover:bg-bg-subtle focus-ring"
+                        type="button"
                       >
                         <Volume2 className="h-3 w-3" />
                         <span>{t("voice.previewVoice")}</span>
@@ -1166,14 +1311,14 @@ export const SettingsPage: React.FC = () => {
                 <label className="block text-xs font-medium text-text-muted">
                   {t("voice.speakingStyle")}
                   <select
-                    value={voiceStyle}
+                    className="mt-1.5 h-10 w-full rounded-lg border border-border-subtle bg-bg-base px-3 text-xs text-text-main focus-ring"
                     onChange={(event) => {
                       const next = event.target.value as LiveSpeakingStyle;
                       setVoiceStyle(next);
                       setStoredVoiceStyle(next);
                       setNotice(t("settings.saved"));
                     }}
-                    className="mt-1.5 h-10 w-full rounded-lg border border-border-subtle bg-bg-base px-3 text-xs text-text-main focus-ring"
+                    value={voiceStyle}
                   >
                     <option value="concise">
                       {language === "fr"
@@ -1202,15 +1347,15 @@ export const SettingsPage: React.FC = () => {
                 <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-border-subtle bg-bg-base px-3.5 py-2.5 text-xs text-text-main">
                   <span>{t("voice.insertTranscript")}</span>
                   <input
-                    type="checkbox"
                     checked={autoInsertTranscript}
+                    className="size-4 accent-brand-primary"
                     onChange={(event) => {
                       const checked = event.target.checked;
                       setAutoInsertTranscript(checked);
                       setStoredAutoInsertTranscript(checked);
                       setNotice(t("settings.saved"));
                     }}
-                    className="size-4 accent-brand-primary"
+                    type="checkbox"
                   />
                 </label>
               </div>
@@ -1237,9 +1382,9 @@ export const SettingsPage: React.FC = () => {
                   {t("settings.confirmWayChange")}
                 </h3>
                 <button
-                  type="button"
-                  onClick={() => setPendingWayChange(null)}
                   className="rounded-lg p-1 text-zinc-400 hover:text-white hover:bg-white/10"
+                  onClick={() => setPendingWayChange(null)}
+                  type="button"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -1254,21 +1399,47 @@ export const SettingsPage: React.FC = () => {
                     {pendingWayChange.tagline}
                   </p>
                   <div className="mt-2.5 flex items-center gap-3 text-xs text-zinc-400">
-                    <span>{t("settings.resourceLabel")} <strong className="text-white">{pendingWayChange.resourceLabel}</strong></span>
+                    <span>
+                      {t("settings.resourceLabel")}{" "}
+                      <strong className="text-white">
+                        {pendingWayChange.resourceLabel}
+                      </strong>
+                    </span>
                     <span>·</span>
-                    <span>{t("settings.chiefLabel")} <strong className="text-white">{pendingWayChange.chiefName}</strong></span>
+                    <span>
+                      {t("settings.chiefLabel")}{" "}
+                      <strong className="text-white">
+                        {pendingWayChange.chiefName}
+                      </strong>
+                    </span>
                   </div>
                   <div className="mt-3 pt-3 border-t border-white/10">
                     <p className="text-xs font-medium text-zinc-400 mb-2">
-                      {ti("settings.agentsSquad", { count: pendingWayChange.agents.length })}
+                      {ti("settings.agentsSquad", {
+                        count: pendingWayChange.agents.length,
+                      })}
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {pendingWayChange.agents.slice(0, 5).map((agent) => (
-                        <div key={agent.name} className="flex items-center gap-2 rounded-lg bg-white/[0.03] p-1.5 border border-white/[0.06]">
-                          <img src={agent.avatarUrl} alt={agent.name} className="h-6 w-6 rounded-full object-cover shrink-0" onError={(e) => { (e.target as HTMLElement).style.display = "none"; }} />
+                        <div
+                          className="flex items-center gap-2 rounded-lg bg-white/[0.03] p-1.5 border border-white/[0.06]"
+                          key={agent.name}
+                        >
+                          <img
+                            alt={agent.name}
+                            className="h-6 w-6 rounded-full object-cover shrink-0"
+                            onError={(e) => {
+                              (e.target as HTMLElement).style.display = "none";
+                            }}
+                            src={agent.avatarUrl}
+                          />
                           <div className="min-w-0">
-                            <p className="text-xs font-semibold text-white truncate">{agent.name}</p>
-                            <p className="text-[10px] text-zinc-400 truncate">{agent.role}</p>
+                            <p className="text-xs font-semibold text-white truncate">
+                              {agent.name}
+                            </p>
+                            <p className="text-[10px] text-zinc-400 truncate">
+                              {agent.role}
+                            </p>
                           </div>
                         </div>
                       ))}
@@ -1278,28 +1449,31 @@ export const SettingsPage: React.FC = () => {
 
                 <p className="text-xs text-zinc-400 leading-relaxed">
                   {t("settings.wayChangeDescription")}{" "}
-                  <strong className="text-white">{Math.max(0, remainingWayChanges - 1)}</strong> {t("settings.wayChangeRemaining")}
+                  <strong className="text-white">
+                    {Math.max(0, remainingWayChanges - 1)}
+                  </strong>{" "}
+                  {t("settings.wayChangeRemaining")}
                 </p>
               </div>
 
               <div className="mt-6 flex items-center justify-end gap-2.5">
                 <button
-                  type="button"
-                  onClick={() => setPendingWayChange(null)}
                   className="px-4 py-2 text-xs font-medium text-zinc-300 hover:text-white rounded-lg hover:bg-white/[0.06] transition"
                   disabled={saving}
+                  onClick={() => setPendingWayChange(null)}
+                  type="button"
                 >
                   {t("common.cancel")}
                 </button>
                 <button
-                  type="button"
+                  className="px-4 py-2 text-xs font-semibold text-white bg-violet-600 hover:bg-violet-500 rounded-lg shadow-md transition disabled:opacity-50"
+                  disabled={saving}
                   onClick={async () => {
                     const target = pendingWayChange;
                     setPendingWayChange(null);
                     await savePreferences({ way: target.id });
                   }}
-                  disabled={saving}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-violet-600 hover:bg-violet-500 rounded-lg shadow-md transition disabled:opacity-50"
+                  type="button"
                 >
                   {saving ? t("common.loading") : t("common.continue")}
                 </button>

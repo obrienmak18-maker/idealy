@@ -95,13 +95,14 @@ export function AppSidebar({ user }: { user: User | undefined }) {
       .then(async (response) => {
         if (!response.ok) return;
         const payload = (await response.json()) as { way?: unknown };
-        if (active && isIdealyWay(payload.way)) setWay(payload.way);
+        if (active) setWay(isIdealyWay(payload.way) ? payload.way : null);
       })
       .catch(() => {
-        // Retain the local preference if the profile endpoint is temporarily unavailable.
+        if (active) setWay(null);
       });
     return () => { active = false; };
   }, [setWay]);
+  const activeWay = currentWay ? voiesCatalog[currentWay] : null;
   const { loading: powerLoading, status: powerStatus } = usePowerStatus();
 
   const handleToggleSidebar = useCallback(() => {
@@ -238,12 +239,12 @@ export function AppSidebar({ user }: { user: User | undefined }) {
                 <div className="mb-1.5 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <div className="relative flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md border border-sidebar-border/80 bg-sidebar-accent text-xs">
-                      {voiesCatalog[currentWay]?.agents?.[0]?.avatarUrl ? (
+                      {activeWay?.agents?.[0]?.avatarUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
-                          alt={voiesCatalog[currentWay]?.chiefName || "Chef"}
+                          alt={activeWay?.chiefName || "Idealy"}
                           className="size-full object-cover"
-                          src={voiesCatalog[currentWay]?.agents?.[0]?.avatarUrl}
+                          src={activeWay?.agents?.[0]?.avatarUrl}
                         />
                       ) : (
                         <SparklesIcon className="size-3.5 text-primary" />
@@ -253,21 +254,23 @@ export function AppSidebar({ user }: { user: User | undefined }) {
                       <div className="text-[11px] font-semibold text-sidebar-foreground flex items-center gap-1">
                         <span>{t("sidebar.activeMission") || "Mission"}</span>
                         <span className="text-[10px] font-normal text-muted-foreground">
-                          • {voiesCatalog[currentWay]?.label || "Voie"}
+                          {activeWay ? `• ${activeWay.label}` : t("sidebar.chooseWay")}
                         </span>
                       </div>
                       <div className="text-[9.5px] text-sidebar-foreground/50">
-                        {voiesCatalog[currentWay]?.resourceLabel || "Énergie"} restante
+                        {activeWay ? `${activeWay.resourceLabel} ${t("sidebar.remaining")}` : t("sidebar.chooseWay")}
                       </div>
                     </div>
                   </div>
                 </div>
                 <div className="flex items-center justify-between text-[9.5px] text-sidebar-foreground/60">
-                  <span className="flex items-center gap-1 font-medium">
-                    <ZapIcon className="size-3 text-amber-400" />
-                    {voiesCatalog[currentWay]?.resourceLabel || "Power"}
-                  </span>
-                  <PowerStatusBadge />
+                  {activeWay ? (
+                    <span className="flex items-center gap-1 font-medium">
+                      <ZapIcon className="size-3 text-amber-400" />
+                      {activeWay.resourceLabel}
+                    </span>
+                  ) : <span>{t("sidebar.chooseWay")}</span>}
+                  {activeWay ? <PowerStatusBadge /> : null}
                 </div>
                 <div className="mt-1.5 flex items-center justify-between pt-1 border-t border-sidebar-border/40 text-[9.5px] text-sidebar-foreground/60">
                   <span className="font-medium text-sidebar-foreground/70">Générations</span>

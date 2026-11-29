@@ -6,30 +6,15 @@ export default function robots(): MetadataRoute.Robots {
     host: SITE_URL,
     rules: [
       {
+        allow: "/",
+        disallow: ["/api/"],
         userAgent: "*",
-        allow: "/",
-        disallow: ["/api/"],
       },
       {
-        userAgent: "Googlebot",
-        allow: "/",
-        disallow: ["/api/"],
-      },
-      {
-        userAgent: "Bingbot",
-        allow: "/",
-        disallow: ["/api/"],
-      },
-      {
-        userAgent: "OAI-SearchBot",
-        allow: "/",
-        disallow: ["/api/"],
-      },
-      {
+        disallow: "/",
         // GPTBot is the separate OpenAI training crawler, not the search crawler.
         // Search visibility remains available through OAI-SearchBot.
         userAgent: "GPTBot",
-        disallow: "/",
       },
     ],
     sitemap: `${SITE_URL}/sitemap.xml`,

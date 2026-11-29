@@ -1,31 +1,54 @@
 import { Bell, X } from "lucide-react";
 import type React from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApp } from "../../context/AppContext";
 import { useTranslation } from "../../services/i18n";
 
-export const NotificationBanner: React.FC = () => {
+export const NotificationBanner: React.FC<{ isBuilding: boolean }> = ({ isBuilding }) => {
   const { t } = useTranslation();
   const { generationStatus } = useApp();
   const [isVisible, setIsVisible] = useState(false);
   const [isSupported, setIsSupported] = useState(false);
-
-  const isBuilding = generationStatus === "receiving" || generationStatus === "sending";
+  const previousBuilding = useRef(false);
 
   useEffect(() => {
-    if (typeof window === "undefined" || !("Notification" in window)) {
-      return;
-    }
+    const wasBuilding = previousBuilding.current;
+    previousBuilding.current = isBuilding;
+    if (typeof window === "undefined" || !("Notification" in window)) return;
     setIsSupported(true);
 
-    const dismissed = localStorage.getItem(
-      "idealy_notification_banner_dismissed"
-    );
-    // Show only when building is actively underway (v0 / Bolt behavior)
-    if (!dismissed && Notification.permission === "default" && isBuilding) {
-      setIsVisible(true);
+    if (isBuilding && !wasBuilding) {
+      let resolved = false;
+      try {
+        resolved = localStorage.getItem("idealy_notification_prompt_resolved") === "true" ||
+          localStorage.getItem("idealy_notification_banner_dismissed") === "true";
+      } catch {
+        resolved = true;
+      }
+      if (!resolved && Notification.permission === "default") setIsVisible(true);
     }
-  }, [isBuilding]);
+
+    if (!isBuilding) setIsVisible(false);
+    if (wasBuilding && !isBuilding && generationStatus === "completed" && Notification.permission === "granted") {
+      try {
+        new Notification("Idealy", {
+          body: t("notification.buildComplete"),
+          icon: "/favicon.ico",
+        });
+      } catch {
+        // Some browsers only expose notifications to installed apps or service workers.
+      }
+    }
+  }, [generationStatus, isBuilding, t]);
+
+  const markPromptResolved = () => {
+    try {
+      localStorage.setItem("idealy_notification_prompt_resolved", "true");
+      localStorage.setItem("idealy_notification_banner_dismissed", "true");
+    } catch {
+      // Keep the current UI usable when browser storage is disabled.
+    }
+  };
 
   const handleRequest = async () => {
     if (!isSupported) {
@@ -33,23 +56,18 @@ export const NotificationBanner: React.FC = () => {
     }
     try {
       const permission = await Notification.requestPermission();
-      if (permission === "granted") {
-        const _n = new Notification("Idealy", {
-          body: t("notification.bannerEnabled"),
-          icon: "/favicon.ico",
-        });
-        _n.onclose = null; // satisfy lint: reference the instantiated object
-      }
+      if (permission === "denied" || permission === "default") markPromptResolved();
     } catch {
       // Permission prompt failed or was dismissed
+      markPromptResolved();
     }
     setIsVisible(false);
-    localStorage.setItem("idealy_notification_banner_dismissed", "true");
+    markPromptResolved();
   };
 
   const handleDismiss = () => {
     setIsVisible(false);
-    localStorage.setItem("idealy_notification_banner_dismissed", "true");
+    markPromptResolved();
   };
 
   if (!isVisible || !isSupported) {
@@ -59,7 +77,7 @@ export const NotificationBanner: React.FC = () => {
   return (
     <section
       aria-label={t("notification.bannerTitle")}
-      className="mx-auto w-full max-w-3xl px-3 sm:px-4 mb-2 animate-fade-in"
+      className="fixed bottom-4 left-1/2 z-[70] w-full max-w-3xl -translate-x-1/2 px-3 sm:px-4 animate-fade-in"
     >
       <div className="relative flex items-start gap-3 rounded-2xl border border-[var(--dsw-alias-border-l1)] bg-[var(--dsw-alias-bg-layer-2)]/90 p-3.5 sm:p-4 shadow-sm backdrop-blur-md">
         <div className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[var(--idealy-indigo)]/10 text-[var(--idealy-indigo)]">

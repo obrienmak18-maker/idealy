@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  getVoiceForWay,
-  WAY_VOICE_MAP,
-} from "../services/liveAudioClient";
+import { getVoiceForWay, WAY_VOICE_MAP } from "../services/liveAudioClient";
 import {
   GEMINI_LIVE_VOICES,
   resolveEffectiveVoice,
@@ -31,11 +28,12 @@ describe("liveAudioClient Voice Mapping Contract", () => {
     expect(getVoiceForWay("Professional")).toBe("Charon");
   });
 
-  it("getVoiceForWay safely falls back to Puck for undefined, empty, or unknown ways", () => {
-    expect(getVoiceForWay(null)).toBe("Puck");
-    expect(getVoiceForWay(undefined)).toBe("Puck");
-    expect(getVoiceForWay("")).toBe("Puck");
-    expect(getVoiceForWay("unknown-way")).toBe("Puck");
+  it("does not invent a voice when the profile has no recognized Way", () => {
+    expect(getVoiceForWay(null)).toBeNull();
+    expect(getVoiceForWay(undefined)).toBeNull();
+    expect(getVoiceForWay("")).toBeNull();
+    expect(getVoiceForWay("unknown-way")).toBeNull();
+    expect(resolveEffectiveVoice(null, "auto")).toBeNull();
   });
 
   it("resolveEffectiveVoice respects custom voice override and auto Way syncing", () => {

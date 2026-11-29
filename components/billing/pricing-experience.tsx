@@ -161,7 +161,7 @@ export function PricingExperience({
   selectedPower,
   presentation = "page",
 }: {
-  way: IdealyWay;
+  way: IdealyWay | null;
   locale: Locale;
   presentation?: "page" | "dialog";
   selectedLevel?: string | null;
@@ -322,7 +322,14 @@ export function PricingExperience({
                 : text.pendingPrice
               : `${shownPrice.toFixed(2)} € ${text.perMonth}`;
           const billingPlan = id === "business" ? "business" : "pro";
-          const href = `/register?way=${way}&plan=${billingPlan}&level=${encodeURIComponent(label)}&cycle=${annual ? "yearly" : "monthly"}&power=${points ?? "custom"}`;
+          const params = new URLSearchParams({
+            cycle: annual ? "yearly" : "monthly",
+            level: label,
+            plan: billingPlan,
+            power: points?.toString() ?? "custom",
+          });
+          if (way) params.set("way", way);
+          const href = `/register?${params.toString()}`;
           const paymentsEnabled = process.env.NEXT_PUBLIC_IDEALY_PAYMENTS_ENABLED === "true";
           const planIsAvailable = (id === "pro" || id === "business") && paymentsEnabled;
           return (

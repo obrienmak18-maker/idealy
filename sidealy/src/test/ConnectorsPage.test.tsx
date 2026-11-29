@@ -28,6 +28,55 @@ describe("ConnectorsPage Component & Security Suite", () => {
     firebaseMocks.authenticatedFetch.mockImplementation(
       async (url: string, _init?: RequestInit) => {
         const u = String(url);
+        if (u === "/api/idealy/connectors") {
+          return new Response(
+            JSON.stringify({
+              connectors: [
+                {
+                  auth: "oauth2",
+                  availability: "configured",
+                  category: "code",
+                  description: "Connect GitHub repositories.",
+                  id: "github",
+                  label: "GitHub",
+                  operations: [],
+                  requiresServerConfiguration: true,
+                },
+                {
+                  auth: "api-key",
+                  availability: "configured",
+                  category: "data",
+                  description: "Search the web with Exa.",
+                  id: "exa",
+                  label: "Exa Semantic Search",
+                  operations: [],
+                  requiresServerConfiguration: true,
+                },
+                {
+                  auth: "api-key",
+                  availability: "configured",
+                  category: "design",
+                  description: "Search server-configured stock photos.",
+                  id: "pexels",
+                  label: "Pexels",
+                  operations: [],
+                  requiresServerConfiguration: true,
+                },
+                {
+                  auth: "oauth2",
+                  availability: "planned",
+                  category: "communication",
+                  description: "Connect Slack.",
+                  id: "slack",
+                  label: "Slack",
+                  operations: [],
+                  requiresServerConfiguration: true,
+                },
+              ],
+            }),
+            { headers: { "Content-Type": "application/json" }, status: 200 }
+          );
+        }
         if (u.includes("/api/idealy/connectors/status")) {
           return new Response(
             JSON.stringify({
@@ -55,6 +104,47 @@ describe("ConnectorsPage Component & Security Suite", () => {
       expect(screen.getByText("Connecteurs & Outils")).toBeInTheDocument();
     });
     expect(screen.getByText("GitHub")).toBeInTheDocument();
+    expect(screen.getByText("Exa Semantic Search")).toBeInTheDocument();
+    expect(screen.getByText("Pexels")).toBeInTheDocument();
+    expect(screen.getByText("Slack")).toBeInTheDocument();
+  });
+
+  it("keeps catalog items visible without marking server-only connectors as linked", async () => {
+    render(<ConnectorsPage />);
+
+    const exaCard = await screen.findByRole("button", {
+      name: /Exa Semantic Search.*Configuration du serveur requise/i,
+    });
+    fireEvent.click(exaCard);
+
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Connecter Exa/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/gère ce connecteur côté serveur/i)).toBeInTheDocument();
+  });
+
+  it("keeps the public catalog visible when account status cannot be verified", async () => {
+    firebaseMocks.authenticatedFetch.mockImplementation(async (url: string) => {
+      if (String(url) === "/api/idealy/connectors") {
+        return new Response(JSON.stringify({
+          connectors: [{
+            auth: "oauth2",
+            availability: "configured",
+            category: "code",
+            description: "Connect GitHub.",
+            id: "github",
+            label: "GitHub",
+            operations: [],
+            requiresServerConfiguration: true,
+          }],
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 });
+    });
+
+    render(<ConnectorsPage />);
+
+    expect(await screen.findByRole("button", { name: /GitHub.*statut des connecteurs est indisponible/i })).toBeInTheDocument();
+    expect(screen.getByText(/catalogue est disponible.*vérifier/i)).toBeInTheDocument();
   });
 
   it("offers provider sign-in without personal-token fields", async () => {

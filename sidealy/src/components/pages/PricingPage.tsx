@@ -16,56 +16,53 @@ export const PricingPage: React.FC = () => {
   const [yearly, setYearly] = useState(true);
   const [error, setError] = useState("");
 
-  const wayDetails = {
-    ninja: {
-      resource: "Chakra",
-      rgb: "249,115,22",
-      starter: "Genin",
-      chunin: "Chunin",
-      jonin: "Jonin",
-      kage: "Kage / Sannin",
-    },
-    mage: {
-      resource: "Mana",
-      rgb: "139,92,246",
-      starter: "Apprenti",
-      chunin: "Mage",
-      jonin: "Archimage",
-      kage: "Grand Primordial",
-    },
+  const wayDetailsByWay = {
     hunter: {
-      resource: "Nen",
-      rgb: "20,184,166",
-      starter: "Candidat",
       chunin: "Hunter Licencié",
       jonin: "Double Star",
       kage: "Triple Star",
+      resource: "Nen",
+      rgb: "20,184,166",
+      starter: "Candidat",
+    },
+    mage: {
+      chunin: "Mage",
+      jonin: "Archimage",
+      kage: "Grand Primordial",
+      resource: "Mana",
+      rgb: "139,92,246",
+      starter: "Apprenti",
+    },
+    ninja: {
+      chunin: "Chunin",
+      jonin: "Jonin",
+      kage: "Kage / Sannin",
+      resource: "Chakra",
+      rgb: "249,115,22",
+      starter: "Genin",
     },
     professional: {
-      resource: "Énergie",
-      rgb: "37,99,235",
-      starter: "Starter",
       chunin: "Pro",
       jonin: "Team",
       kage: "Enterprise",
+      resource: "Énergie",
+      rgb: "37,99,235",
+      starter: "Starter",
     },
-  }[userWay as "ninja" | "mage" | "hunter" | "professional"] || {
-    resource: "Chakra",
-    rgb: "249,115,22",
-    starter: "Genin",
-    chunin: "Chunin",
-    jonin: "Jonin",
-    kage: "Kage / Sannin",
   };
+  const wayDetails = userWay
+    ? wayDetailsByWay[userWay]
+    : {
+        chunin: "Pro",
+        jonin: "Business",
+        kage: "Enterprise",
+        resource: "Power Points",
+        rgb: "139,92,246",
+        starter: "Free",
+      };
 
   const plans = [
     {
-      id: "free",
-      name: wayDetails.starter,
-      monthly: 0,
-      yearly: 0,
-      yearlyTotal: 0,
-      rgb: "45,212,191",
       description: "Pour explorer Idealy et lancer vos premiers projets.",
       features: [
         `200 ${wayDetails.resource} (Power Points) / mois`,
@@ -74,15 +71,16 @@ export const PricingPage: React.FC = () => {
         "Workspace, aperçu temps réel et export ZIP",
         "Jusqu'à 50 fichiers par mission",
       ],
+      id: "free",
+      monthly: 0,
+      name: wayDetails.starter,
+      rgb: "45,212,191",
+      yearly: 0,
+      yearlyTotal: 0,
     },
     {
-      id: "pro",
-      name: wayDetails.chunin,
-      monthly: 19,
-      yearly: 15.9,
-      yearlyTotal: 190.8,
-      rgb: wayDetails.rgb,
-      description: "Pour construire des applications réelles avec régularité et contrôle.",
+      description:
+        "Pour construire des applications réelles avec régularité et contrôle.",
       features: [
         `1 000 ${wayDetails.resource} (Power Points) / mois`,
         "Projets et dépôts illimités",
@@ -91,15 +89,16 @@ export const PricingPage: React.FC = () => {
         "Modèles avancés et support prioritaire",
       ],
       highlighted: true,
+      id: "pro",
+      monthly: 19,
+      name: wayDetails.chunin,
+      rgb: wayDetails.rgb,
+      yearly: 15.9,
+      yearlyTotal: 190.8,
     },
     {
-      id: "business",
-      name: wayDetails.jonin,
-      monthly: 49,
-      yearly: 40.9,
-      yearlyTotal: 490.8,
-      rgb: "217,70,239",
-      description: "Pour les équipes qui pilotent plusieurs applications en parallèle.",
+      description:
+        "Pour les équipes qui pilotent plusieurs applications en parallèle.",
       features: [
         `4 000 ${wayDetails.resource} (Power Points) / mois`,
         "Jusqu'à 20 missions actives et 1 000 fichiers",
@@ -107,15 +106,16 @@ export const PricingPage: React.FC = () => {
         "Connecteurs MCP et intégrations cloud avancées",
         "Auto-correction Reviewer en boucle fermée (3 passes)",
       ],
+      id: "business",
+      monthly: 49,
+      name: wayDetails.jonin,
+      rgb: "217,70,239",
+      yearly: 40.9,
+      yearlyTotal: 490.8,
     },
     {
-      id: "enterprise",
-      name: wayDetails.kage,
-      monthly: 199,
-      yearly: 159,
-      yearlyTotal: 1908,
-      rgb: "245,158,11",
-      description: "L'excellence absolue sans contraintes de ressource, avec support dédié 24/7.",
+      description:
+        "L'excellence absolue sans contraintes de ressource, avec support dédié 24/7.",
       features: [
         `${wayDetails.resource} Illimité (Power illimité)`,
         "Missions et projets simultanés illimités",
@@ -123,6 +123,12 @@ export const PricingPage: React.FC = () => {
         "Déploiements multi-cloud automatisés",
         "Accompagnement dédié des fondateurs",
       ],
+      id: "enterprise",
+      monthly: 199,
+      name: wayDetails.kage,
+      rgb: "245,158,11",
+      yearly: 159,
+      yearlyTotal: 1908,
     },
   ] as const;
 
@@ -200,7 +206,9 @@ export const PricingPage: React.FC = () => {
             Choisissez votre niveau de puissance.
           </h1>
           <p className="text-sm md:text-base text-zinc-400 max-w-xl mx-auto">
-            Chaque formule inclut l'intégralité du moteur Idealy. Votre palier définit votre capacité mensuelle de {wayDetails.resource} et la vitesse d'exécution.
+            Chaque formule inclut l'intégralité du moteur Idealy. Votre palier
+            définit votre capacité mensuelle de {wayDetails.resource} et la
+            vitesse d'exécution.
           </p>
 
           {/* Toggle Facturation Annuel / Mensuel */}
@@ -213,9 +221,9 @@ export const PricingPage: React.FC = () => {
               <button
                 aria-pressed={!yearly}
                 className={`rounded-full px-4 py-1.5 transition-all duration-150 ${
-                  !yearly
-                    ? "bg-white text-black font-semibold shadow-sm"
-                    : "text-zinc-400 hover:text-white"
+                  yearly
+                    ? "text-zinc-400 hover:text-white"
+                    : "bg-white text-black font-semibold shadow-sm"
                 }`}
                 onClick={() => setYearly(false)}
                 type="button"
@@ -264,9 +272,7 @@ export const PricingPage: React.FC = () => {
                 }}
               >
                 <div className="flex items-center justify-between">
-                  <h2 className="text-xl font-bold text-white">
-                    {plan.name}
-                  </h2>
+                  <h2 className="text-xl font-bold text-white">{plan.name}</h2>
                   {highlighted && (
                     <span
                       className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider"
@@ -353,7 +359,9 @@ export const PricingPage: React.FC = () => {
 
         {/* Footer info */}
         <div className="mt-14 text-center text-xs text-zinc-500 space-y-1">
-          <p>Paiement sécurisé via Stripe. Annulable en un clic à tout moment.</p>
+          <p>
+            Paiement sécurisé via Stripe. Annulable en un clic à tout moment.
+          </p>
           <p>Les quotas se renouvellent chaque mois automatiquement.</p>
         </div>
       </main>

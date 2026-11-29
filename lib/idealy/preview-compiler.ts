@@ -97,6 +97,49 @@ export function extractAvailableRoutes(
     : [{ label: "Accueil", path: "/" }];
 }
 
+function escapePreviewHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function unsupportedPreviewResult(
+  availableRoutes: Array<{ label: string; path: string }>,
+  projectTitle: string,
+  imports: string[],
+): PreviewCompilationResult {
+  const escapedTitle = escapePreviewHtml(projectTitle);
+  const dependencyList = imports.map(escapePreviewHtml).join(", ");
+  const errorMessage = `This preview cannot load unresolved project modules: ${imports.join(", ")}.`;
+  return {
+    status: "error",
+    availableRoutes,
+    errorMessage,
+    html: `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${escapedTitle} — Preview unavailable</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#080b12;color:#eef2ff;font-family:Inter,system-ui,sans-serif}.card{width:min(540px,100%);padding:28px;border:1px solid #293347;border-radius:18px;background:#111827}.eyebrow{color:#fb7185;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}h1{font-size:20px;line-height:1.3;margin:12px 0}p{color:#bac4d5;line-height:1.6;margin:0}.modules{margin-top:14px;padding:12px;border-radius:10px;background:#0b1020;color:#c7d2fe;font:12px/1.6 ui-monospace,monospace;overflow-wrap:anywhere}
+  </style>
+</head>
+<body>
+  <main class="card" role="alert">
+    <div class="eyebrow">Preview unavailable</div>
+    <h1>${escapedTitle} needs its project modules</h1>
+    <p>This source imports files or packages that the isolated preview cannot load. The source is left intact; bundle the full project to preview it.</p>
+    <div class="modules">${dependencyList}</div>
+  </main>
+</body>
+</html>`,
+  };
+}
+
 /**
  * Compiles files or single artifact code into a real, sandboxed HTML document.
  * Does NOT invent fake landings. Reports honest empty or building states.
@@ -412,27 +455,50 @@ export function compileProjectPreview({
     };
   }
 
-  // 5. If codeSource is React / JSX / TSX: wrap in safe client-side React preview harness
+  // 5. Keep unresolved imports visible as a concrete error instead of silently
+  // stripping them and rendering an incomplete or blank application.
+  const importPattern = /^\s*import\s+(?:[^'";]*?\s+from\s*)?(['"])([^'"]+)\1\s*;?/gm;
+  const importSpecifiers = Array.from(codeSource.matchAll(importPattern), (match) => match[2]);
+  const supportedImports = new Set([
+    "react",
+    "react-dom",
+    "react-dom/client",
+    "lucide-react",
+  ]);
+  const unsupportedImports = Array.from(new Set(importSpecifiers)).filter(
+    (specifier) => !specifier.toLowerCase().endsWith(".css") && !supportedImports.has(specifier),
+  );
+
+  if (unsupportedImports.length > 0) {
+    return unsupportedPreviewResult(availableRoutes, projectTitle, unsupportedImports);
+  }
+
   const cleanCode = codeSource
-    .replace(/^import\s+.*?from\s+['"].*?['"];?/gm, "") // strip standard imports
-    .replace(/^\s*import\s+['"][^'"]+['"];?\s*$/gm, "") // strip side-effect imports
+    .replace(importPattern, "")
     .replace(/^export\s+default\s+/gm, "window.__IDEALY_DEFAULT_COMPONENT = ");
+  const escapedProjectTitle = escapePreviewHtml(projectTitle);
+  const lucideBindings = Array.from(
+    codeSource.matchAll(/^\s*import\s+\{([\s\S]*?)\}\s+from\s+['"]lucide-react['"]\s*;?/gm),
+  )
+    .flatMap((match) => match[1].split(","))
+    .map((binding) => binding.trim().split(/\s+as\s+/))
+    .filter((parts) => parts.length > 0 && /^[A-Za-z_$][\w$]*$/.test(parts.at(-1) ?? ""))
+    .map((parts) => `const ${parts.at(-1)} = createDynamicIcon(${JSON.stringify(parts[0])});`)
+    .join("\n");
 
   const reactHarness = `<!doctype html>
 <html lang="fr" class="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${projectTitle}</title>
+  <title>${escapedProjectTitle}</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%236366f1'><rect width='24' height='24' rx='6' fill='%230f172a'/><path d='M12 4L20 20H4L12 4Z' fill='%2338bdf8'/></svg>">
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- React 18 & Babel Standalone -->
-  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-  <!-- Lucide Icons UMD -->
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Pinned preview runtime packages; generated code stays in the sandboxed frame. -->
+  <script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.28.5/babel.min.js"></script>
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; background: #030712; color: #f8fafc; font-family: Inter, system-ui, -apple-system, sans-serif; }
@@ -446,7 +512,23 @@ export function compileProjectPreview({
   <div id="root"></div>
 
   <script type="text/babel" data-presets="env,react,typescript">
-    const { useState, useEffect, useRef, useMemo, useCallback } = React;
+    const {
+      Component,
+      Fragment,
+      StrictMode,
+      createContext,
+      createElement,
+      useCallback,
+      useContext,
+      useEffect,
+      useId,
+      useLayoutEffect,
+      useMemo,
+      useReducer,
+      useRef,
+      useState,
+    } = React;
+    const { createRoot, hydrateRoot } = ReactDOM;
 
     // Universal Icon Proxy for Lucide icons
     function createDynamicIcon(name) {
@@ -488,6 +570,8 @@ export function compileProjectPreview({
       }
     });
 
+    ${lucideBindings}
+
     // Error Boundary
     class ErrorBoundary extends React.Component {
       constructor(props) {
@@ -517,11 +601,10 @@ export function compileProjectPreview({
     try {
       ${cleanCode}
 
-      const TargetComponent = window.__IDEALY_DEFAULT_COMPONENT || (() => (
-        <div className="p-8 text-center text-slate-500">
-          <p>Composant prêt sans export explicite.</p>
-        </div>
-      ));
+      const TargetComponent = window.__IDEALY_DEFAULT_COMPONENT;
+      if (typeof TargetComponent !== "function") {
+        throw new Error("This source does not export a default React component.");
+      }
 
       ReactDOM.createRoot(document.getElementById('root')).render(
         <ErrorBoundary>

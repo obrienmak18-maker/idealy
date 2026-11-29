@@ -177,7 +177,7 @@ export default function SettingsIndex() {
   const text = copy[lang];
   const { currentWay, setWay } = useGamificationStore();
 
-  const [selectedWay, setSelectedWay] = useState<IdealyWay>(currentWay);
+  const [selectedWay, setSelectedWay] = useState<IdealyWay | null>(currentWay);
   const [savingWay, setSavingWay] = useState<IdealyWay | null>(null);
   const [savingLanguage, setSavingLanguage] = useState(false);
   const [timezone, setTimezone] = useState("UTC");
@@ -255,6 +255,9 @@ export default function SettingsIndex() {
         if (isIdealyWay(payload.way)) {
           setSelectedWay(payload.way);
           setWay(payload.way);
+        } else {
+          setSelectedWay(null);
+          setWay(null);
         }
         const hasSavedLocaleCookie = document.cookie
           .split(";")

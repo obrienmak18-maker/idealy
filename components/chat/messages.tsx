@@ -60,9 +60,9 @@ function PureMessages({
   const { t } = useTranslation();
   const { currentWay } = useGamificationStore();
   const { metadata } = useArtifact(chatId);
-  const activeWayData = voiesCatalog[currentWay] ?? voiesCatalog.ninja;
+  const activeWayData = currentWay ? voiesCatalog[currentWay] : null;
   const chiefAgent =
-    activeWayData.agents.find((agent) => agent.isChief) ?? activeWayData.agents[0];
+    activeWayData?.agents.find((agent) => agent.isChief) ?? activeWayData?.agents[0];
 
   const missionId = typeof metadata?.missionId === "string" ? metadata.missionId : null;
   const missionSquadStatus = typeof metadata?.missionSquadStatus === "string" ? metadata.missionSquadStatus : null;
@@ -306,7 +306,7 @@ function PureMessages({
 
               const requestedAgentToken = priorUserText.match(/(?:^|\s)@([A-Za-z][A-Za-z0-9_-]{1,39})\b/)?.[1] ?? null;
               const requestedAgentName = requestedAgentToken
-                ? activeWayData.agents.find((agent) => agent.name.toLowerCase() === requestedAgentToken.toLowerCase())?.name
+                ? activeWayData?.agents.find((agent) => agent.name.toLowerCase() === requestedAgentToken.toLowerCase())?.name
                 : undefined;
 
               const showsExecutionPlan =

@@ -305,7 +305,7 @@ const PurePreviewMessage = ({
   const { t } = useTranslation();
 
   const { currentWay } = useGamificationStore();
-  const activeWayData = voiesCatalog[currentWay] ?? voiesCatalog.ninja;
+  const activeWayData = currentWay ? voiesCatalog[currentWay] : null;
   const chiefAgent =
     activeWayData?.agents?.find((agent) => agent.isChief) ??
     activeWayData?.agents?.[0];
@@ -313,7 +313,7 @@ const PurePreviewMessage = ({
   // Alvin is the messenger who greets and clarifies requirements until the squad begins execution.
   // When tools (such as createDocument, plan, mission) are invoked, the squad chief takes over execution.
   const explicitlyRequestedAgent = requestedAgentName
-    ? activeWayData.agents.find((agent) => agent.name === requestedAgentName)
+    ? activeWayData?.agents.find((agent) => agent.name === requestedAgentName)
     : undefined;
   const hasExecutionArtifacts = message.parts?.some(
     (part) =>

@@ -1,12 +1,10 @@
 import {
   Download,
-  LayoutGrid,
   MoreHorizontal,
   PanelLeft,
   PanelLeftClose,
   Pencil,
   Pin,
-  Plug,
   Search,
   Settings,
   SquarePen,
@@ -20,6 +18,7 @@ import { AccountChip } from "./AccountChip";
 import { CreditsPill } from "../credits/CreditsPill";
 import { IdealyLogo } from "../branding/IdealyLogo";
 import { useTranslation } from "../../services/i18n";
+import { SIDEBAR_NAV_ITEMS } from "../../services/sidebarNavigation";
 
 export const Sidebar: React.FC = () => {
   const {
@@ -126,19 +125,6 @@ export const Sidebar: React.FC = () => {
 
     return { pinned, today, yesterday, lastWeek, older };
   }, [spaceConversations]);
-
-  const navItems = [
-    {
-      key: "library" as const,
-      label: t("sidebar.library"),
-      icon: LayoutGrid,
-    },
-    {
-      key: "connectors" as const,
-      label: t("sidebar.connectors"),
-      icon: Plug,
-    },
-  ];
 
   const renderConversation = (
     conversation: (typeof spaceConversations)[number],
@@ -391,9 +377,10 @@ export const Sidebar: React.FC = () => {
 
       {/* ─── 3. NAVIGATION PILLARS ───────────────────────────────────────── */}
       <nav aria-label="Sections principales" className="shrink-0 px-2 py-1 space-y-0.5">
-        {navItems.map((item) => {
+        {SIDEBAR_NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activePage === item.key;
+          const label = t(item.labelKey);
 
           return (
             <button
@@ -407,12 +394,12 @@ export const Sidebar: React.FC = () => {
                   : "text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)]"
               }`}
               onClick={() => setActivePage(item.key)}
-              title={item.label}
+              title={label}
               type="button"
             >
               <Icon className="h-4 w-4 shrink-0 text-[var(--dsw-alias-label-secondary)]" strokeWidth={1.8} />
               {!collapsed && (
-                <span className="text-xs truncate">{item.label}</span>
+                <span className="text-xs truncate">{label}</span>
               )}
             </button>
           );

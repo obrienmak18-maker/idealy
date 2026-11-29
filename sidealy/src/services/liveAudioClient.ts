@@ -1,9 +1,9 @@
 import { getBearerToken } from "./firebase";
 import {
+  type GeminiLiveVoiceId,
   getStoredVoicePreference,
   getStoredVoiceStyle,
   resolveEffectiveVoice,
-  type GeminiLiveVoiceId,
 } from "./liveVoices";
 
 export type LiveSessionStatus =
@@ -29,10 +29,12 @@ export const WAY_VOICE_MAP: Record<string, string> = {
   professional: "Charon",
 };
 
-export function getVoiceForWay(way?: string | null): string {
-  if (!way) return "Puck";
+export function getVoiceForWay(way?: string | null): string | null {
+  if (!way) {
+    return null;
+  }
   const normalized = way.toLowerCase().trim();
-  return WAY_VOICE_MAP[normalized] || "Puck";
+  return WAY_VOICE_MAP[normalized] ?? null;
 }
 
 const PCM_CHUNK_SAMPLES = 2048;
@@ -60,8 +62,17 @@ export class LiveAudioClient {
     this.callbacks.onStatusChange?.(status);
   }
 
-  public async connect(voiceOverride?: GeminiLiveVoiceId): Promise<void> {
+  public async connect(
+    voiceOverride?: GeminiLiveVoiceId,
+    profileWay?: string | null
+  ): Promise<void> {
     if (this.status !== "disconnected" && this.status !== "error") {
+      return;
+    }
+    if (!profileWay || !Object.hasOwn(WAY_VOICE_MAP, profileWay)) {
+      const error = "Choose a Way in your profile before starting Live voice.";
+      this.setStatus("error");
+      this.callbacks.onError?.(error);
       return;
     }
     this.connectionFailed = false;
@@ -97,10 +108,14 @@ export class LiveAudioClient {
       if (bearer) {
         headers.Authorization = `Bearer ${bearer}`;
       }
-      const way = localStorage.getItem("idealy_user_way") || "ninja";
+      const way = profileWay;
       const lang = localStorage.getItem("idealy_language") || "en";
       const storedPref = voiceOverride ?? getStoredVoicePreference();
-      const effectiveVoice = resolveEffectiveVoice(way, storedPref);
+      const effectiveVoice =
+        resolveEffectiveVoice(way, storedPref) ?? getVoiceForWay(way);
+      if (!effectiveVoice) {
+        throw new Error("Choose a Way in your profile before starting Live voice.");
+      }
       const voiceStyle = getStoredVoiceStyle();
       headers["x-idealy-way"] = way;
       headers["x-idealy-lang"] = lang;
@@ -150,7 +165,7 @@ export class LiveAudioClient {
         );
       }
 
-      const resolvedVoice = config.voiceName || effectiveVoice || getVoiceForWay(way);
+      const resolvedVoice = config.voiceName?.trim() || effectiveVoice;
       this.callbacks.onVoiceResolved?.(resolvedVoice);
 
       this.ws = new WebSocket(config.wsUrl);
@@ -437,7 +452,10 @@ export class LiveAudioClient {
       audioBuffer.getChannelData(0).set(float32);
 
       // Sequential playback scheduling to prevent overlapping audio chunks
-      if (!this.nextPlayTime || this.nextPlayTime < this.audioContext.currentTime) {
+      if (
+        !this.nextPlayTime ||
+        this.nextPlayTime < this.audioContext.currentTime
+      ) {
         this.nextPlayTime = this.audioContext.currentTime;
       }
 

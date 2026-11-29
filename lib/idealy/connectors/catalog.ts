@@ -441,6 +441,33 @@ export const connectorCatalog: readonly ConnectorDefinition[] = [
     scopes: ["image:generate"],
     secretEnvNames: ["FAL_KEY", "FAL_AI_API_KEY"],
   },
+  {
+    auth: "api-key",
+    authorizationUrl: "https://www.pexels.com/api/documentation/",
+    availability: "configured",
+    category: "design",
+    dataBoundary: "user-selected-assets",
+    description:
+      "Rechercher des photos libres de droits et ajouter uniquement les images choisies au projet.",
+    docsUrl: "https://www.pexels.com/api/documentation/",
+    id: "pexels",
+    label: "Pexels",
+    notes: [
+      "La clé API reste côté serveur.",
+      "Les photos ne sont intégrées au projet qu’après sélection par l’utilisateur.",
+    ],
+    operations: [
+      readOperation(
+        "search-stock-photos",
+        "Rechercher des photos libres de droits",
+        "design-assets-read"
+      ),
+    ],
+    provider: "pexels",
+    runtime: "idealy-server",
+    scopes: [],
+    secretEnvNames: ["PEXELS_API_KEY"],
+  },
 ];
 
 export function listConnectorDefinitions() {

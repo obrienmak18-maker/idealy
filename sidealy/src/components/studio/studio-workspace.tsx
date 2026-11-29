@@ -27,10 +27,10 @@ import { Composer } from "../chat/Composer";
 import { MessageList } from "../chat/MessageList";
 import { Header } from "../layout/Header";
 import { ClarifyingQuestionsCard } from "./clarifying-questions-card";
+import { NotificationBanner } from "./notification-banner";
 import { CodePane } from "./code-pane";
 import { DatabasePane } from "./database-pane";
 import { MorePane } from "./more-pane";
-import { NotificationBanner } from "./notification-banner";
 import { PreviewPane } from "./preview-pane";
 import { StudioLayout, type StudioTab } from "./studio-layout";
 import { StudioTopBar } from "./studio-top-bar";
@@ -605,7 +605,7 @@ export const StudioWorkspace: React.FC = () => {
       >
         <MessageList />
         <ClarifyingQuestionsCard />
-        <NotificationBanner />
+        <NotificationBanner isBuilding={isProjectGenerationStreaming} />
         {activeMessages.length > 0 && <Composer />}
       </main>
     </div>

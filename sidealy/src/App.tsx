@@ -17,7 +17,6 @@ import { ConfirmModal } from "./components/modals/ConfirmModal";
 import { SettingsModal } from "./components/modals/SettingsModal";
 import { SpaceModal } from "./components/modals/SpaceModal";
 import { ClarifyingQuestionsCard } from "./components/studio/clarifying-questions-card";
-import { NotificationBanner } from "./components/studio/notification-banner";
 import { AppProvider, useApp } from "./context/AppContext";
 import { useTranslation } from "./services/i18n";
 import { hasConversationWorkspace } from "./services/conversationWorkspace";
@@ -498,7 +497,6 @@ const AppContent: React.FC = () => {
                 id="main-content"
               >
                 <MessageList />
-                <NotificationBanner />
                 <ClarifyingQuestionsCard />
                 {activeMessages.length > 0 && <Composer />}
               </main>

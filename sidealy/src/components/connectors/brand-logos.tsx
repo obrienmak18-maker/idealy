@@ -1,4 +1,5 @@
 import type React from "react";
+import { Cloud, Database, Search, Sparkles } from "lucide-react";
 
 export function GitHubLogo({
   size = 18,
@@ -407,6 +408,14 @@ export function getConnectorBrandLogo(
     );
   }
   switch (canonicalId) {
+    case "exa":
+      return <Search aria-hidden="true" className={className} size={size} />;
+    case "fal":
+      return <Sparkles aria-hidden="true" className={className} size={size} />;
+    case "google-cloud":
+      return <Cloud aria-hidden="true" className={className} size={size} />;
+    case "postgres":
+      return <Database aria-hidden="true" className={className} size={size} />;
     case "canva":
       return <CanvaLogo size={size} className={className} />;
     case "slack":

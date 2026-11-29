@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { useLanguageStore, type SupportedLanguage } from "./language-store";
 import fr from "@/locales/fr.json";
 import en from "@/locales/en.json";
@@ -64,7 +64,7 @@ export function LanguageProvider({
     document.documentElement.lang = currentLang;
   }, [currentLang]);
 
-  const t = (
+  const t = useCallback((
     path: string,
     paramsOrFallback?: Record<string, string | number> | string,
     fallbackText?: string
@@ -111,7 +111,7 @@ export function LanguageProvider({
       result = result.replace(new RegExp(`\\{${key}\\}`, "g"), String(value));
     }
     return result;
-  };
+  }, [dict]);
 
 
   return (

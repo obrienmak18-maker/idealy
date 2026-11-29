@@ -1,15 +1,12 @@
 import {
   Archive,
-  Bot,
   ChevronDown,
   Download,
   Edit3,
   FileText,
   LayoutGrid,
-  MessageSquare,
   MoreHorizontal,
   Pin,
-  Plug,
   Search,
   SquarePen,
   Trash2,
@@ -20,6 +17,7 @@ import { useEffect, useRef, useState } from "react";
 import { useApp, type AppPage } from "../../context/AppContext";
 import { useTranslation } from "../../services/i18n";
 import { hasConversationActivity } from "../../services/conversationVisibility";
+import { SIDEBAR_NAV_ITEMS } from "../../services/sidebarNavigation";
 import { AccountChip } from "./AccountChip";
 import { CreditsPill } from "../credits/CreditsPill";
 import { IdealyLogo } from "../branding/IdealyLogo";
@@ -161,12 +159,7 @@ export const MobileDrawer: React.FC = () => {
                   aria-label="Épinglée"
                   className="h-3 w-3 shrink-0 text-[var(--idealy-teal-petrol)]"
                 />
-              ) : (
-                <MessageSquare
-                  aria-hidden="true"
-                  className="h-3 w-3 shrink-0 opacity-70"
-                />
-              )}
+              ) : null}
               <span className="truncate">{conversation.title}</span>
             </span>
             {hasDraft && (
@@ -279,60 +272,37 @@ export const MobileDrawer: React.FC = () => {
 
         <div className="shrink-0 space-y-0.5 px-2.5 pb-2 pt-2">
           <button
-            className="sidebar-new-chat flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-xs font-semibold bg-[var(--idealy-teal-bg)] text-[var(--idealy-teal-petrol)] border border-[var(--idealy-teal-border)] shadow-xs transition-colors focus-ring"
+            className="flex h-8 w-full items-center justify-start gap-2 rounded-lg px-2.5 text-xs font-semibold tracking-tight bg-gradient-to-r from-[var(--idealy-teal-petrol)] to-[var(--idealy-indigo)] text-white shadow-xs transition-all duration-150 hover:opacity-90 active:scale-[0.98] focus-ring"
             onClick={() => {
               createConversation();
               setIsMobileDrawerOpen(false);
             }}
             type="button"
           >
-            <SquarePen aria-hidden="true" className="h-3.5 w-3.5" />
+            <SquarePen aria-hidden="true" className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
             <span>{t("sidebar.newChat")}</span>
           </button>
 
-          <button
-            aria-current={activePage === "agents" ? "page" : undefined}
-            className={`flex h-8 w-full items-center justify-between rounded-lg px-2.5 text-xs transition-colors focus-ring ${
-              activePage === "agents"
-                ? "bg-[var(--idealy-indigo-bg)] text-[var(--idealy-indigo)] font-semibold"
-                : "text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)]"
-            }`}
-            onClick={() => navigateTo("agents")}
-            type="button"
-          >
-            <div className="flex items-center gap-2">
-              <Bot aria-hidden="true" className="h-3.5 w-3.5 text-[var(--idealy-indigo)]" />
-              <span>{t("sidebar.agents")}</span>
-            </div>
-          </button>
-
-          <button
-            aria-current={activePage === "library" ? "page" : undefined}
-            className={`flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-xs transition-colors focus-ring ${activePage === "library" ? "sidebar-item-active text-[var(--dsw-alias-label-primary)] font-medium" : "text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)]"}`}
-            onClick={() => navigateTo("library")}
-            type="button"
-          >
-            <LayoutGrid aria-hidden="true" className="h-3.5 w-3.5" />
-            <span>{t("sidebar.library")}</span>
-          </button>
-          <button
-            aria-current={activePage === "connectors" ? "page" : undefined}
-            className={`flex h-8 w-full items-center justify-between rounded-lg px-2.5 text-xs transition-colors focus-ring ${
-              activePage === "connectors"
-                ? "sidebar-item-active text-[var(--dsw-alias-label-primary)] font-medium"
-                : "text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)]"
-            }`}
-            onClick={() => {
-              setActivePage("connectors");
-              setIsMobileDrawerOpen(false);
-            }}
-            type="button"
-          >
-            <div className="flex items-center gap-2">
-              <Plug aria-hidden="true" className="h-3.5 w-3.5 text-violet-500" />
-              <span>{t("sidebar.connectors")}</span>
-            </div>
-          </button>
+          {SIDEBAR_NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = activePage === item.key;
+            return (
+              <button
+                aria-current={isActive ? "page" : undefined}
+                className={`flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-xs transition-colors focus-ring ${isActive ? "sidebar-item-active text-[var(--dsw-alias-label-primary)] font-medium" : "text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)]"}`}
+                key={item.key}
+                onClick={() => navigateTo(item.key)}
+                type="button"
+              >
+                <Icon
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0 text-[var(--dsw-alias-label-secondary)]"
+                  strokeWidth={1.8}
+                />
+                <span>{t(item.labelKey)}</span>
+              </button>
+            );
+          })}
           <button
             className="flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-xs text-[var(--dsw-alias-label-secondary)] transition-colors hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)] focus-ring"
             onClick={() => {

@@ -144,6 +144,9 @@ CHOIX DE STACK ET ARBORESCENCE MULTIFICHIERS OBLIGATOIRE :
 - Respecte les autres frameworks explicitement demandés (Vue/Nuxt, Svelte/SvelteKit, Astro, Angular, Remix, Python Django/FastAPI/Flask, PHP/Laravel, Ruby on Rails, Node.js, Go, Rust) avec leur arborescence native et manifestes exacts (package.json, pyproject.toml/requirements.txt, Cargo.toml, go.mod, etc.) — ne transforme pas automatiquement un autre framework en React/Vite.
 - Le plan sépare le frontend, le backend, la base de données, le gestionnaire de paquets et les langages d’appoint. Pour chaque package importé dans les fichiers source, vérifie sa présence dans package.json ou le manifeste correspondant.
 - Avant de créer des interfaces, applique les consignes de design system et préserve .idealy/* en gardant des états réels (hover, focus-visible, loading, empty, error), du responsive mobile-first et prefers-reduced-motion.
+- Utilise un texte produit crédible : évite lorem ipsum, libellés factices, fausses réussites et emoji décoratifs à la place d’icônes, sauf demande explicite.
+- Vérifie le rendu à 390 px, 820 px et 1440 px, corrige les débordements et les commandes trop serrées, puis relis le résultat visuel et les interactions principales.
+- Garde une architecture modulaire avec des composants réutilisables et des fichiers adaptés aux composants, données, styles et hooks distincts.
 - N’écris JAMAIS de placeholder (« // TODO », « // rest of code », stubs factices) ni de lockfile fabriqué.
 
 PROGRESSION ET SÉCURITÉ :

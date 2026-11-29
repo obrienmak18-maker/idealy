@@ -20,7 +20,6 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useTheme } from "next-themes";
 import { motion, AnimatePresence } from "framer-motion";
@@ -45,6 +44,7 @@ const formatPoints = (value: number) =>
 const wayWorkspaceCopy = {
   fr: {
     active: "Voie active",
+    choose: "Choisissez une Voie ci-dessus pour découvrir ses priorités et ses spécialistes.",
     resource: "Ressource",
     specialists: "spécialistes",
     focus: "Ce que cette Voie privilégie",
@@ -57,6 +57,7 @@ const wayWorkspaceCopy = {
   },
   en: {
     active: "Active Way",
+    choose: "Choose a Way above to see its priorities and specialists.",
     resource: "Resource",
     specialists: "specialists",
     focus: "What this Way prioritizes",
@@ -69,6 +70,7 @@ const wayWorkspaceCopy = {
   },
   es: {
     active: "Vía activa",
+    choose: "Elige una Vía arriba para ver sus prioridades y especialistas.",
     resource: "Recurso",
     specialists: "especialistas",
     focus: "Lo que prioriza esta Vía",
@@ -142,6 +144,7 @@ const betaPolicyCopy = {
     ],
     betaNotice:
       "Pendant la bêta, aucun paiement n’est demandé pour découvrir Idealy. Les formules affichées présentent les offres envisagées.",
+    included: "Inclus sans carte bancaire",
   },
   en: {
     tag: "Beta · evaluation access",
@@ -170,6 +173,7 @@ const betaPolicyCopy = {
     ],
     betaNotice:
       "During the beta, no payment is required to explore Idealy. The listed plans describe the intended offers.",
+    included: "Included without a credit card",
   },
   es: {
     tag: "Beta · acceso de evaluación",
@@ -198,14 +202,14 @@ const betaPolicyCopy = {
     ],
     betaNotice:
       "Durante la beta, no necesitas pagar para descubrir Idealy. Los planes mostrados presentan las ofertas previstas.",
+    included: "Incluido sin tarjeta de crédito",
   },
 } as const;
 
 export default function WelcomePage() {
-  const router = useRouter();
   const { language: lang, setLanguage: handleLangChange } = useTranslation();
   const [step, setStep] = useState(0);
-  const [selectedWay, setSelectedWay] = useState<IdealyWay>("ninja");
+  const [selectedWay, setSelectedWay] = useState<IdealyWay | null>(null);
   const { theme, setTheme, resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
@@ -251,7 +255,7 @@ export default function WelcomePage() {
         </Link>
 
         {/* Center links */}
-        <div className="hidden items-center gap-1 rounded-full border border-white/10 bg-white/5 px-4 py-1.5 backdrop-blur-xl md:flex">
+        <div className="hidden items-center gap-1 rounded-full border border-white/10 bg-white/5 px-4 py-1.5 backdrop-blur-xl lg:flex">
           <Link
             className="rounded-full px-3 py-1.5 text-xs text-white/70 transition hover:bg-white/10 hover:text-white"
             href="#product"
@@ -285,9 +289,9 @@ export default function WelcomePage() {
         </div>
 
         {/* Right tools (Language, Theme, Auth) */}
-        <div className="flex items-center gap-2.5">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
           {/* Language Switcher */}
-          <div className="flex shrink-0 items-center rounded-xl border border-white/10 bg-white/5 p-1 backdrop-blur">
+          <div aria-label={t.nav.language} className="flex shrink-0 items-center rounded-xl border border-white/10 bg-white/5 p-1 backdrop-blur" role="group">
             <Globe className="ml-1.5 mr-1 size-3.5 text-white/50" />
             {(["fr", "en", "es"] as const).map((l) => (
               <button
@@ -309,7 +313,7 @@ export default function WelcomePage() {
           {mounted ? (
             <button
               aria-label={resolvedTheme === "dark" ? (lang === "fr" ? "Activer le thème clair" : lang === "es" ? "Activar tema claro" : "Enable light theme") : (lang === "fr" ? "Activer le thème sombre" : lang === "es" ? "Activar tema oscuro" : "Enable dark theme")} title={resolvedTheme === "dark" ? (lang === "fr" ? "Thème clair" : lang === "es" ? "Tema claro" : "Light theme") : (lang === "fr" ? "Thème sombre" : lang === "es" ? "Tema oscuro" : "Dark theme")}
-              className="flex size-8 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/70 backdrop-blur transition hover:bg-white/15 hover:text-white"
+              className="hidden size-8 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/70 backdrop-blur transition hover:bg-white/15 hover:text-white md:flex"
               onClick={() =>
                 setTheme(resolvedTheme === "dark" ? "light" : "dark")
               }
@@ -325,7 +329,7 @@ export default function WelcomePage() {
 
           {/* Auth Actions */}
           <Link
-            className="hidden rounded-xl px-3 py-2 text-xs text-white/75 transition hover:bg-white/10 hover:text-white sm:inline-flex"
+            className="hidden rounded-xl px-3 py-2 text-xs text-white/75 transition hover:bg-white/10 hover:text-white md:inline-flex"
             href="/login"
           >
             {t.nav.signIn}
@@ -508,7 +512,8 @@ export default function WelcomePage() {
         </div>
 
         {/* The Way expresses a working style; product capabilities remain the same. */}
-        <AnimatePresence mode="wait">
+        {selectedWay ? (
+          <AnimatePresence mode="wait">
           <motion.div
             animate={{ opacity: 1, y: 0 }}
             className="mt-8 border-y border-white/10 py-8 sm:px-2"
@@ -571,7 +576,12 @@ export default function WelcomePage() {
               </Link>
             </div>
           </motion.div>
-        </AnimatePresence>
+          </AnimatePresence>
+        ) : (
+          <p className="border-y border-white/10 py-8 text-center text-sm text-white/60">
+            {wayCopy.choose}
+          </p>
+        )}
       </section>
 
       {/* Closed Beta & Power Transparency Section */}
@@ -612,7 +622,7 @@ export default function WelcomePage() {
                   </div>
                   <div className="mt-4 pt-3 border-t border-white/5 flex items-center gap-1.5 text-[11px] text-emerald-400 font-medium">
                     <CheckIcon className="size-3.5" />
-                    <span>Included without a credit card</span>
+                    <span>{betaCopy.included}</span>
                   </div>
                 </motion.div>
               );
@@ -869,7 +879,7 @@ export default function WelcomePage() {
                   <div className="mt-6 grid gap-2.5">
                     <Link
                       className="rounded-2xl bg-gradient-to-r from-sky-400 via-violet-500 to-orange-400 px-4 py-3.5 text-center text-xs font-semibold text-white shadow-lg shadow-violet-500/20 hover:opacity-95 transition cursor-pointer"
-                      href={`/register?way=${selectedWay}`}
+                      href={selectedWay ? `/register?way=${selectedWay}` : "/register"}
                     >
                       {t.modal.createAccount}
                     </Link>

@@ -55,6 +55,9 @@ jobs:
       - name: Mission files contract
         run: pnpm test:mission-files
 
+      - name: Preview compiler isolation contract
+        run: pnpm test:preview-compiler
+
       - name: Connector registry contract
         run: pnpm test:connectors
 
