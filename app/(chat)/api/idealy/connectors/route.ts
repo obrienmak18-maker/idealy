@@ -50,9 +50,12 @@ export async function GET(request: Request) {
   const runtime = valueInSet(searchParams.get("runtime"), runtimes);
   const connectors = filterConnectorCatalog({ category, capability, runtime });
 
-  return Response.json({
-    connectors: connectors.map(toPublicConnectorDefinition),
-    source: "idealy-connector-registry",
-    version: 1,
-  });
+  return Response.json(
+    {
+      connectors: connectors.map(toPublicConnectorDefinition),
+      source: "idealy-connector-registry",
+      version: 1,
+    },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }

@@ -4,8 +4,6 @@ import { ChatbotError } from "@/lib/errors";
 import { searchPexelsImages } from "@/lib/idealy/connectors/pexels";
 import { checkIpRateLimit } from "@/lib/ratelimit";
 
-export const dynamic = "force-dynamic";
-
 function json(body: Record<string, unknown>, status = 200) {
   return NextResponse.json(body, {
     headers: { "Cache-Control": "no-store" },

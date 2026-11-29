@@ -22,7 +22,7 @@ async function main() {
     vercelConnect,
     vercelCallback,
   ] = await Promise.all([
-    readFile("app/api/idealy/connectors/route.ts", "utf8"),
+    readFile("app/(chat)/api/idealy/connectors/route.ts", "utf8"),
     readFile("app/api/idealy/images/route.ts", "utf8"),
     readFile("app/api/idealy/connectors/status/route.ts", "utf8"),
     readFile("app/api/idealy/connectors/start/route.ts", "utf8"),
@@ -35,7 +35,7 @@ async function main() {
 
   assert.match(
     catalogRoute,
-    /listConnectorDefinitions\(\)\.map\(\s*toPublicConnectorDefinition\s*\)/s
+    /connectors\.map\(\s*toPublicConnectorDefinition\s*\)/s
   );
   assert.match(catalogRoute, /Cache-Control.*no-store/);
   assert.match(imageRoute, /getSafeToken\(request\)/);
