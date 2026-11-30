@@ -229,6 +229,7 @@ Do not call this production-ready. Keep PR #22 open and draft until all required
 - The Chat request contract failure was a stale formatting-sensitive regex: implementation already preserves vision-capable file parts inside a braced `if` block. Updated the assertion to require that same behavior independent of brace formatting; `node scripts/test-chat-request-contract.mjs` now passes.
 - Vercel's deployment status for this commit remained pending, although the Vercel Preview Comments check completed. No authenticated preview or browser control surface was available for screenshots and end-to-end generation evidence.
 - The global lint failure remains open and blocks a green CI claim. Keep the PR in draft and unmerged while the follow-up commit's checks run.
+- The next `a2501104...` run exposed two more brittle assertions in the local workspace demo contract (line wrapping and the current `manager` variable). Updated the contract to assert the actual build-command behavior without depending on whitespace or the old variable name; `node scripts/test-local-workspace-demo-contract.mjs` now passes. The refreshed CI must verify it.
 
 ## 2026-11-30 continuation — quota, connector identity and transient AI failures
 
