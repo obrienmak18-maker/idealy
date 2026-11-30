@@ -49,6 +49,9 @@ jobs:
       - name: AI transient network failover contract
         run: pnpm test:ai-failover
 
+      - name: Idealy Edge AI response stream contract
+        run: pnpm test:ai-edge-stream
+
       - name: Typecheck application
         run: pnpm typecheck
 

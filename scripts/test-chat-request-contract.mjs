@@ -9,6 +9,10 @@ const route = await readFile(
   new URL("../app/(chat)/api/chat/route.ts", import.meta.url),
   "utf8"
 );
+const edgeStream = await readFile(
+  new URL("../lib/ai/idealy-edge-stream.ts", import.meta.url),
+  "utf8"
+);
 const hook = await readFile(
   new URL("../hooks/use-active-chat.tsx", import.meta.url),
   "utf8"
@@ -280,9 +284,24 @@ assert.match(
   "A completed tool call must publish its real result state."
 );
 assert.match(
-  route,
-  /parsed\.type === "idealy_tool_activity"/,
+  edgeStream,
+  /payload\.type === "idealy_tool_activity"/,
   "The production stream adapter must forward real tool activity."
+);
+assert.match(
+  route,
+  /readIdealyEdgeStream\(response\)/,
+  "The chat route must use the validated Edge stream parser."
+);
+assert.match(
+  route,
+  /signal: request\.signal/,
+  "Stopping the chat must cancel the Edge Function request."
+);
+assert.match(
+  edgeStream,
+  /completed without assistant content/,
+  "The stream adapter must reject a successful but empty AI response."
 );
 assert.match(
   route,

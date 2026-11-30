@@ -211,6 +211,18 @@ The following remain unverified and must not be treated as PASS until actual CI/
 
 No production-ready claim is made. Keep PR #22 open and in draft until every required gate has actual passing evidence.
 
+## 2026-12-01 continuation — live AI response investigation
+
+- Rechecked PR #22 and its current head `6641be49c97235d99d50d43ce603df51e94e0dff` on the existing branch `fix/idealy-production-readiness-final`; it remains open, draft and unmerged into `feat/idealy-live-backend`. No branch was created.
+- Fresh GitHub Actions for this commit (Playwright #680, Idealy Live Quality #771, Sidealy #178): Sidealy Workspace Quality passed; Backend parity and Next build passed; Local Supabase migration/RLS passed; Playwright Tests failed; Application lint and Local Stripe webhook contract failed. The GitHub UI requires an authenticated session to show full job logs, so the Playwright failure detail remains unknown rather than inferred.
+- Opened the branch Vercel preview in the user's authenticated Chrome session. `/studio/connectors` rendered the catalog instead of the previous empty state: Supabase is shown as available; GitHub, Vercel, Stripe, PostgreSQL, Exa, Fal.ai and Pexels say server configuration is required; Canva, Google Drive, Figma, Notion, Slack and Google Cloud are marked planned. This confirms catalog visibility; it does not verify each OAuth/API connector end to end.
+- `/studio/settings` showed 186 free generations remaining out of 200, while the separate Mana indicator showed 200/250. These are presented as two distinct counters; their backend sources still need reconciliation before treating them as one quota.
+- A single minimal chat smoke prompt reached the authenticated app and produced a completed assistant turn with an empty visible body. This is direct evidence that the preview's AI response path is not healthy yet.
+- The Next-to-Supabase stream adapter previously emitted `text-start` before reading the upstream body and silently ignored successful responses without an OpenAI SSE `choices[].delta.content` frame. Added a shared Edge response reader for SSE and JSON, explicit rejection of successful empty responses, and request abort propagation in both chat and workspace proxy fetches.
+- Added `pnpm test:ai-edge-stream` covering split UTF-8 SSE, JSON completion payloads, tool/file events, provider errors and empty streams; added the check to `Idealy Live Quality` and tightened the chat/proxy cancellation contracts. Focused stream, chat and proxy contracts pass; `pnpm typecheck` passes; targeted lint for the new parser and stream contract passes; Sidealy unit tests pass (34 files, 169 tests).
+- `pnpm build` passes: Sidealy Vite and Next.js production builds completed, including TypeScript and static generation of 78 pages. Vite still warns that its main chunk is about 852 KB.
+- Full repository lint is still a blocking failure in the latest Actions run. The latest preview has not yet received this AI stream fix. Commit/push and fresh deployment verification are pending. The PR remains unmerged and not production-ready.
+
 ## 2026-11-30 continuation — verification before push
 
 - Rechecked GitHub immediately before this push: PR #22 is still open and draft, from `fix/idealy-production-readiness-final` into `feat/idealy-live-backend`; source head remains `54d440c4aa9216f0cadc54825d32cd575aaae04a`, base `57e0f037c34c50c220c301ade8440bbbeb374348`. No branch was created and no merge was attempted.

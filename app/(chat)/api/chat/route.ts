@@ -37,6 +37,7 @@ import type { UserType } from "@/app/(auth)/auth";
 import { entitlementsByUserType } from "@/lib/ai/entitlements";
 import { createFailoverUIStream } from "@/lib/ai/failover";
 import { getGreetingReply, isSimpleGreeting } from "@/lib/ai/greeting-handler";
+import { readIdealyEdgeStream } from "@/lib/ai/idealy-edge-stream";
 import {
   chatModels,
   DEFAULT_CHAT_MODEL,
@@ -528,6 +529,7 @@ async function streamIdealyEdgeResponse({
       "x-client-info": "idealy-next-chat",
     },
     method: "POST",
+    signal: request.signal,
   });
 
   if (!response.ok || !response.body) {
@@ -540,68 +542,40 @@ async function streamIdealyEdgeResponse({
   }
 
   const assistantId = generateId();
-  dataStream.write({ id: assistantId, type: "text-start" });
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let pending = "";
+  let textStarted = false;
 
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) {
-        break;
+  for await (const event of readIdealyEdgeStream(response)) {
+    if (event.kind === "text") {
+      if (!textStarted) {
+        dataStream.write({ id: assistantId, type: "text-start" });
+        textStarted = true;
       }
-      pending += decoder.decode(value, { stream: true });
-      const lines = pending.split("\n");
-      pending = lines.pop() ?? "";
-      for (const line of lines) {
-        if (!line.startsWith("data: ")) {
-          continue;
-        }
-        const raw = line.slice(6).trim();
-        if (!raw || raw === "[DONE]") {
-          continue;
-        }
-        try {
-          const parsed = JSON.parse(raw) as {
-            choices?: Array<{ delta?: { content?: string } }>;
-            activity?: IdealyChatToolActivity;
-            event?: unknown;
-            type?: string;
-          };
-          if (
-            parsed.type === "idealy_tool_activity" &&
-            parsed.activity &&
-            typeof parsed.activity.toolCallId === "string"
-          ) {
-            dataStream.write({
-              data: parsed.activity,
-              id: parsed.activity.toolCallId,
-              type: "data-idealy-tool-activity",
-            });
-            continue;
-          }
-          if (parsed.type === "idealy_file_event" && parsed.event) {
-            dataStream.write({
-              data: parsed.event as never,
-              type: "data-idealy-file-event",
-            });
-            continue;
-          }
-          const delta = parsed.choices?.[0]?.delta?.content;
-          if (delta) {
-            dataStream.write({ delta, id: assistantId, type: "text-delta" });
-          }
-        } catch {
-          // Ignore incomplete provider frames; the next chunk completes them.
-        }
-      }
+      dataStream.write({
+        delta: event.text,
+        id: assistantId,
+        type: "text-delta",
+      });
+      continue;
     }
-  } finally {
-    await reader.cancel().catch(() => undefined);
+
+    if (event.kind === "tool-activity") {
+      dataStream.write({
+        data: event.activity as IdealyChatToolActivity,
+        id: String(event.activity.toolCallId),
+        type: "data-idealy-tool-activity",
+      });
+      continue;
+    }
+
+    dataStream.write({
+      data: event.event as never,
+      type: "data-idealy-file-event",
+    });
   }
 
-  dataStream.write({ id: assistantId, type: "text-end" });
+  if (textStarted) {
+    dataStream.write({ id: assistantId, type: "text-end" });
+  }
 }
 
 const HEALTH_CHECK_DELAY_MS = 9000;
