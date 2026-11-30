@@ -223,6 +223,13 @@ No production-ready claim is made. Keep PR #22 open and in draft until every req
 
 Do not call this production-ready. Keep PR #22 open and draft until all required gates have fresh passing evidence.
 
+## 2026-11-30 continuation — fresh CI follow-up
+
+- Fresh checks for pushed commit `a8baac688da8e2aecd981dfc6c379c74fbf1a869`: Sidealy Workspace Quality passed. Idealy Live Quality failed at the static Chat request contract and full application lint; its backend manifest, quota/failover, typecheck, connector/auth contracts and other earlier steps passed. Playwright was still running the three consecutive cross-browser suites when checked.
+- The Chat request contract failure was a stale formatting-sensitive regex: implementation already preserves vision-capable file parts inside a braced `if` block. Updated the assertion to require that same behavior independent of brace formatting; `node scripts/test-chat-request-contract.mjs` now passes.
+- Vercel's deployment status for this commit remained pending, although the Vercel Preview Comments check completed. No authenticated preview or browser control surface was available for screenshots and end-to-end generation evidence.
+- The global lint failure remains open and blocks a green CI claim. Keep the PR in draft and unmerged while the follow-up commit's checks run.
+
 ## 2026-11-30 continuation — quota, connector identity and transient AI failures
 
 - Rechecked GitHub before publishing: PR #22 remains open, draft and unmerged at `54d440c4aa9216f0cadc54825d32cd575aaae04a`; the newest Actions runs still correspond to this old head. The previous Live Quality run failed its repository-wide lint job with 4,753 diagnostics across 698 files; Playwright also failed on this same head. No fresh run could exist until a new commit is pushed.
