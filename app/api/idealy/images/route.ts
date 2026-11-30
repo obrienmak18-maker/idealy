@@ -74,6 +74,6 @@ export async function GET(request: Request) {
         url: "https://www.pexels.com/",
       },
     },
-    result.configured ? 200 : 503,
+    result.configured ? 200 : 503
   );
 }

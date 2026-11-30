@@ -1,5 +1,6 @@
 "use client";
 
+import { PricingExperience } from "@/components/billing/pricing-experience";
 import {
   Dialog,
   DialogContent,
@@ -7,13 +8,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { PricingExperience } from "@/components/billing/pricing-experience";
 import { useTranslation } from "@/lib/i18n/provider";
 import { useGamificationStore } from "@/lib/stores/use-gamification-store";
 
 interface UpgradeModalProps {
-  open: boolean;
   onOpenChange: (open: boolean) => void;
+  open: boolean;
 }
 
 export function UpgradeModal({ open, onOpenChange }: UpgradeModalProps) {
@@ -35,7 +35,7 @@ export function UpgradeModal({ open, onOpenChange }: UpgradeModalProps) {
         : "Comparez les formules et choisissez celle qui convient à votre prochain projet.";
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent
         className="flex max-h-[92dvh] w-[calc(100vw-1rem)] max-w-6xl flex-col gap-0 overflow-hidden rounded-2xl border border-white/10 bg-[#090a11] p-0 text-white shadow-2xl shadow-black/40 sm:w-[calc(100vw-2rem)] sm:rounded-3xl"
         data-testid="upgrade-modal"
@@ -51,9 +51,9 @@ export function UpgradeModal({ open, onOpenChange }: UpgradeModalProps) {
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <PricingExperience
-            way={currentWay}
             locale={locale}
             presentation="dialog"
+            way={currentWay}
           />
         </div>
       </DialogContent>

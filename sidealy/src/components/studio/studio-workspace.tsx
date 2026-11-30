@@ -27,10 +27,10 @@ import { Composer } from "../chat/Composer";
 import { MessageList } from "../chat/MessageList";
 import { Header } from "../layout/Header";
 import { ClarifyingQuestionsCard } from "./clarifying-questions-card";
-import { NotificationBanner } from "./notification-banner";
 import { CodePane } from "./code-pane";
 import { DatabasePane } from "./database-pane";
 import { MorePane } from "./more-pane";
+import { NotificationBanner } from "./notification-banner";
 import { PreviewPane } from "./preview-pane";
 import { StudioLayout, type StudioTab } from "./studio-layout";
 import { StudioTopBar } from "./studio-top-bar";
@@ -120,18 +120,17 @@ export const StudioWorkspace: React.FC = () => {
   const lastFailedSignalRef = useRef<RuntimeFailureSignal | null>(null);
 
   // Full conversation workspace files from both mission snapshots and artifacts
-  const workspaceFiles = useMemo<MissionWorkspaceFile[]>(() => {
-    return getConversationWorkspaceFiles(
-      activeMessages,
-      artifacts,
-      conversationId
-    );
-  }, [activeMessages, artifacts, conversationId]);
+  const workspaceFiles = useMemo<MissionWorkspaceFile[]>(
+    () =>
+      getConversationWorkspaceFiles(activeMessages, artifacts, conversationId),
+    [activeMessages, artifacts, conversationId]
+  );
 
   const isProjectGenerationStreaming =
     generationStatus === "receiving" &&
     activeMessages.some(
-      (message) => message.role === "assistant" && message.mission?.status === "building"
+      (message) =>
+        message.role === "assistant" && message.mission?.status === "building"
     );
 
   // Extract available routes dynamically
@@ -142,13 +141,15 @@ export const StudioWorkspace: React.FC = () => {
 
   // A local source document is shown only when it can render on its own.
   // Framework projects use the actual project runtime below.
-  const compiledResult = useMemo(() => {
-    return compileWorkspacePreview({
-      activePath: activeRoute,
-      files: workspaceFiles,
-      isStreaming: isProjectGenerationStreaming,
-    });
-  }, [workspaceFiles, isProjectGenerationStreaming, activeRoute]);
+  const compiledResult = useMemo(
+    () =>
+      compileWorkspacePreview({
+        activePath: activeRoute,
+        files: workspaceFiles,
+        isStreaming: isProjectGenerationStreaming,
+      }),
+    [workspaceFiles, isProjectGenerationStreaming, activeRoute]
+  );
 
   const missionId = useMemo<string | null>(() => {
     for (let i = activeMessages.length - 1; i >= 0; i--) {
@@ -185,7 +186,9 @@ export const StudioWorkspace: React.FC = () => {
           created_at: new Date(turn.startedAt).toISOString(),
           event_type: `agent_${turn.state}`,
           id: `${message.id}:${turn.agentId}:${turn.startedAt}`,
-          summary: (turn.content || turn.reasoning).replace(/\s+/g, " ").slice(0, 180),
+          summary: (turn.content || turn.reasoning)
+            .replace(/\s+/g, " ")
+            .slice(0, 180),
         });
         for (const [index, artifact] of (turn.artifacts ?? []).entries()) {
           events.push({
@@ -226,7 +229,10 @@ export const StudioWorkspace: React.FC = () => {
     };
     window.addEventListener("idealy:switch-workspace-tab", handleSwitchTab);
     return () =>
-      window.removeEventListener("idealy:switch-workspace-tab", handleSwitchTab);
+      window.removeEventListener(
+        "idealy:switch-workspace-tab",
+        handleSwitchTab
+      );
   }, [activeArtifact, closeArtifact]);
 
   // Start dev server via single runtime controller
@@ -381,7 +387,9 @@ export const StudioWorkspace: React.FC = () => {
       try {
         const runtime = await import("../../services/projectRuntime");
         for (const path of changedPaths) {
-          if (cancelled) return;
+          if (cancelled) {
+            return;
+          }
           const nextContent = filesMap.get(path);
           if (typeof nextContent === "string") {
             await runtime.updateProjectPreviewFile(path, nextContent);
@@ -434,7 +442,9 @@ export const StudioWorkspace: React.FC = () => {
         const result = await runtime.executeProjectCommand({
           kind: "tsc-noemit",
         });
-        if (cancelled) return;
+        if (cancelled) {
+          return;
+        }
         if (result.output.trim()) {
           setRuntimeOutput((prev) =>
             `${prev}\n$ npx tsc --noEmit\n${result.output}`.slice(-18_000)
@@ -551,7 +561,12 @@ export const StudioWorkspace: React.FC = () => {
       // that the canonical workspace accepted the edit.
       let savedFile: MissionWorkspaceFile | null = null;
       if (missionId) {
-        savedFile = await persistMissionFileEdit(fetch, missionId, path, content);
+        savedFile = await persistMissionFileEdit(
+          fetch,
+          missionId,
+          path,
+          content
+        );
       }
 
       // Update the local mission snapshot only after canonical persistence succeeds.
@@ -561,7 +576,9 @@ export const StudioWorkspace: React.FC = () => {
 
       // Keep artifact-only projects working; for mission projects this mirrors
       // the canonical response into the existing local artifact cache.
-      if (conversationId) updateArtifactContent(conversationId, path, content);
+      if (conversationId) {
+        updateArtifactContent(conversationId, path, content);
+      }
 
       // Hot-update the existing runtime after the canonical save.
       if (runtimeState === "ready") {
@@ -573,16 +590,24 @@ export const StudioWorkspace: React.FC = () => {
         }
       }
     },
-    [conversationId, missionId, runtimeState, updateArtifactContent, updateMissionFile]
+    [
+      conversationId,
+      missionId,
+      runtimeState,
+      updateArtifactContent,
+      updateMissionFile,
+    ]
   );
 
   const handleExecuteCommand = useCallback(
     async (
       command: import("../../services/runtime/types").AllowedCommand,
-      options?: { onOutput?: (chunk: string) => void },
+      options?: { onOutput?: (chunk: string) => void }
     ) => {
       if (runtimeState !== "ready") {
-        throw new Error("Start the project preview before running terminal commands.");
+        throw new Error(
+          "Start the project preview before running terminal commands."
+        );
       }
       const runtime = await import("../../services/projectRuntime");
       return runtime.executeProjectCommand(command, options);
@@ -612,67 +637,70 @@ export const StudioWorkspace: React.FC = () => {
   );
 
   // Right Pane: Either dedicated Artifact Viewer OR tabbed Studio Workspace
-  const rightPane = isNonCodeArtifactActive && activeArtifact ? (
-    <Suspense
-      fallback={
-        <div className="flex h-full items-center justify-center bg-[var(--dsw-alias-bg-base)] text-xs text-[var(--dsw-alias-label-secondary)]">
-          Opening document…
-        </div>
-      }
-    >
-      <ArtifactViewer artifact={activeArtifact} onClose={closeArtifact} />
-    </Suspense>
-  ) : (
-    (() => {
-      switch (activeTab) {
-        case "preview":
-          return (
-            <PreviewPane
-              activeRoute={activeRoute}
-              autoFixing={autoRepairInFlight}
-              compilationStatus={compiledResult.status}
-              compiledHtml={compiledResult.html}
-              device={device}
-              hasProjectManifest={hasProjectManifest}
-              onAutoFixError={handleManualAutoFix}
-              onDeviceChange={setDevice}
-              onOpenCode={() => setActiveTab("code")}
-              onOpenExternal={openExternal}
-              onRefresh={refreshPreview}
-              onRouteChange={setActiveRoute}
-              onRuntimePreviewError={handleRuntimePreviewError}
-              onStartPreview={startPreview}
-              onStopPreview={stopPreview}
-              previewUrl={runtimeUrl}
-              routes={routes}
-              runtimeError={runtimeError}
-              runtimeOutput={runtimeOutput}
-              runtimeState={runtimeState}
-            />
-          );
-        case "code":
-          return (
-            <CodePane
-              files={workspaceFiles}
-              isStreaming={isProjectGenerationStreaming}
-              missionEvents={missionEvents}
-              onDownloadProject={
-                workspaceFiles.length > 0 ? downloadProject : undefined
-              }
-              onExecuteCommand={runtimeState === "ready" ? handleExecuteCommand : undefined}
-              onSaveFile={handleSaveFile}
-              terminalOutput={runtimeOutput}
-            />
-          );
-        case "database":
-          return <DatabasePane missionId={missionId} />;
-        case "more":
-          return <MorePane onPublish={() => setPublishOpen(true)} />;
-        default:
-          return null;
-      }
-    })()
-  );
+  const rightPane =
+    isNonCodeArtifactActive && activeArtifact ? (
+      <Suspense
+        fallback={
+          <div className="flex h-full items-center justify-center bg-[var(--dsw-alias-bg-base)] text-xs text-[var(--dsw-alias-label-secondary)]">
+            Opening document…
+          </div>
+        }
+      >
+        <ArtifactViewer artifact={activeArtifact} onClose={closeArtifact} />
+      </Suspense>
+    ) : (
+      (() => {
+        switch (activeTab) {
+          case "preview":
+            return (
+              <PreviewPane
+                activeRoute={activeRoute}
+                autoFixing={autoRepairInFlight}
+                compilationStatus={compiledResult.status}
+                compiledHtml={compiledResult.html}
+                device={device}
+                hasProjectManifest={hasProjectManifest}
+                onAutoFixError={handleManualAutoFix}
+                onDeviceChange={setDevice}
+                onOpenCode={() => setActiveTab("code")}
+                onOpenExternal={openExternal}
+                onRefresh={refreshPreview}
+                onRouteChange={setActiveRoute}
+                onRuntimePreviewError={handleRuntimePreviewError}
+                onStartPreview={startPreview}
+                onStopPreview={stopPreview}
+                previewUrl={runtimeUrl}
+                routes={routes}
+                runtimeError={runtimeError}
+                runtimeOutput={runtimeOutput}
+                runtimeState={runtimeState}
+              />
+            );
+          case "code":
+            return (
+              <CodePane
+                files={workspaceFiles}
+                isStreaming={isProjectGenerationStreaming}
+                missionEvents={missionEvents}
+                onDownloadProject={
+                  workspaceFiles.length > 0 ? downloadProject : undefined
+                }
+                onExecuteCommand={
+                  runtimeState === "ready" ? handleExecuteCommand : undefined
+                }
+                onSaveFile={handleSaveFile}
+                terminalOutput={runtimeOutput}
+              />
+            );
+          case "database":
+            return <DatabasePane missionId={missionId} />;
+          case "more":
+            return <MorePane onPublish={() => setPublishOpen(true)} />;
+          default:
+            return null;
+        }
+      })()
+    );
 
   const topBar = (
     <StudioTopBar
@@ -708,10 +736,10 @@ export const StudioWorkspace: React.FC = () => {
       {publishOpen && (
         <Suspense fallback={null}>
           <MissionWorkspaceModal
-            missionId={missionId ?? ""}
-            projectName={activeConversation?.title || "Project"}
             initialFiles={workspaceFiles}
+            missionId={missionId ?? ""}
             onClose={() => setPublishOpen(false)}
+            projectName={activeConversation?.title || "Project"}
           />
         </Suspense>
       )}

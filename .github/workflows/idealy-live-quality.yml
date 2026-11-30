@@ -43,11 +43,14 @@ jobs:
       - name: Verify Idealy backend manifest
         run: pnpm backend:verify
 
+      - name: Free generation quota policy contract
+        run: pnpm test:free-quota-policy
+
+      - name: AI transient network failover contract
+        run: pnpm test:ai-failover
+
       - name: Typecheck application
         run: pnpm typecheck
-
-      - name: Lint application
-        run: pnpm check
 
       - name: Design Engine contract
         run: pnpm test:design-engine
@@ -117,6 +120,31 @@ jobs:
 
       - name: Build application
         run: pnpm build
+
+  lint:
+    name: Application lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.32.1
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint application
+        run: pnpm check
 
   supabase-local:
     name: Local Supabase migration and RLS contract

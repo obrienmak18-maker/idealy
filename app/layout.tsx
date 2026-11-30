@@ -21,48 +21,48 @@ const bingVerification =
   process.env.BING_SITE_VERIFICATION;
 
 export const metadata: Metadata = {
-  applicationName: "Idealy",
-  title: {
-    default: "Idealy — Turn an idea into a real project",
-    template: "%s | Idealy",
-  },
-  description:
-    "Idealy helps you turn an idea into a mission, project plan, and AI-powered application.",
-  metadataBase: new URL(siteUrl),
   alternates: {
     canonical: "./",
   },
+  applicationName: "Idealy",
+  description:
+    "Idealy helps you turn an idea into a mission, project plan, and AI-powered application.",
   icons: {
     apple: [{ type: "image/svg+xml", url: "/idealy-mark.svg" }],
     icon: [{ type: "image/svg+xml", url: "/idealy-mark.svg" }],
     shortcut: ["/idealy-mark.svg"],
   },
   manifest: "/manifest.webmanifest",
+  metadataBase: new URL(siteUrl),
   openGraph: {
-    title: "Idealy — Turn an idea into a real project",
     description:
       "Describe an idea, plan your project, and build with an AI-powered workspace.",
-    url: siteUrl,
-    siteName: "Idealy",
     locale: "en_US",
+    siteName: "Idealy",
+    title: "Idealy — Turn an idea into a real project",
     type: "website",
+    url: siteUrl,
+  },
+  robots: {
+    follow: true,
+    googleBot: {
+      follow: true,
+      index: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+    index: true,
+  },
+  title: {
+    default: "Idealy — Turn an idea into a real project",
+    template: "%s | Idealy",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Idealy — Turn an idea into a real project",
     description:
       "Describe an idea, plan your project, and build with an AI-powered workspace.",
-  },
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: {
-      index: true,
-      follow: true,
-      "max-video-preview": -1,
-      "max-image-preview": "large",
-      "max-snippet": -1,
-    },
+    title: "Idealy — Turn an idea into a real project",
   },
   verification: {
     ...(googleVerification ? { google: googleVerification } : {}),
@@ -106,28 +106,28 @@ const jsonLdSchema = {
   "@context": "https://schema.org",
   "@graph": [
     {
-      "@type": "Organization",
       "@id": `${siteUrl}/#organization`,
-      name: "Idealy",
-      url: siteUrl,
+      "@type": "Organization",
+      description:
+        "AI-powered software engineering and orchestration platform.",
       logo: {
         "@type": "ImageObject",
         url: `${siteUrl}/idealy-mark.svg`,
       },
-      description:
-        "AI-powered software engineering and orchestration platform.",
+      name: "Idealy",
+      url: siteUrl,
     },
     {
-      "@type": "WebSite",
       "@id": `${siteUrl}/#website`,
-      url: siteUrl,
+      "@type": "WebSite",
+      description:
+        "Turn an idea into a mission, project plan, and AI-powered software application.",
+      inLanguage: "en-US",
       name: "Idealy",
       publisher: {
         "@id": `${siteUrl}/#organization`,
       },
-      inLanguage: "en-US",
-      description:
-        "Turn an idea into a mission, project plan, and AI-powered software application.",
+      url: siteUrl,
     },
   ],
 };
@@ -147,11 +147,11 @@ export default function RootLayout({
           }}
         />
         <script
-          type="application/ld+json"
           // biome-ignore lint/security/noDangerouslySetInnerHtml: "Static structured data"
           dangerouslySetInnerHTML={{
             __html: JSON.stringify(jsonLdSchema),
           }}
+          type="application/ld+json"
         />
       </head>
       <body className="antialiased">

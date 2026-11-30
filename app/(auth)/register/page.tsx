@@ -1,9 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useActionState, useCallback, useEffect, useState } from "react";
+import {
+  startTransition,
+  useActionState,
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 
 import { FirebaseProviderActions } from "@/components/auth/firebase-provider-actions";
+import { TurnstileField } from "@/components/auth/turnstile-field";
 import { AuthForm } from "@/components/chat/auth-form";
 import { SubmitButton } from "@/components/chat/submit-button";
 import { toast } from "@/components/chat/toast";
@@ -14,7 +21,6 @@ import {
   signUpWithEmailFirebase,
 } from "@/lib/firebase/client";
 import { isIdealyWay } from "@/lib/idealy/product-contract";
-import { TurnstileField } from "@/components/auth/turnstile-field";
 import { type RegisterActionState, register } from "../actions";
 
 const registerMessageKeys = {
@@ -29,10 +35,16 @@ const registerMessageKeys = {
 
 function firebaseErrorCode(error: unknown) {
   if (typeof error === "object" && error !== null) {
-    if ("code" in error && typeof (error as { code: unknown }).code === "string") {
+    if (
+      "code" in error &&
+      typeof (error as { code: unknown }).code === "string"
+    ) {
       return (error as { code: string }).code;
     }
-    if ("message" in error && typeof (error as { message: unknown }).message === "string") {
+    if (
+      "message" in error &&
+      typeof (error as { message: unknown }).message === "string"
+    ) {
       return (error as { message: string }).message;
     }
   }
@@ -89,10 +101,14 @@ export default function Page() {
         : "/studio";
     const onboarding = new URLSearchParams();
     onboarding.set("next", safeNext);
-    if (isIdealyWay(selectedWay)) onboarding.set("way", selectedWay);
+    if (isIdealyWay(selectedWay)) {
+      onboarding.set("way", selectedWay);
+    }
     for (const key of ["plan", "level", "cycle", "power"]) {
       const value = params.get(key);
-      if (value && value.length <= 32) onboarding.set(key, value);
+      if (value && value.length <= 32) {
+        onboarding.set(key, value);
+      }
     }
     const query = onboarding.toString();
     return query ? `/onboarding?${query}` : "/onboarding";
@@ -135,7 +151,9 @@ export default function Page() {
   }, [getOnboardingUrl, state.status, t]);
 
   const handleSubmit = async (formData: FormData) => {
-    const emailValue = String(formData.get("email") ?? "").trim().toLowerCase();
+    const emailValue = String(formData.get("email") ?? "")
+      .trim()
+      .toLowerCase();
     const passwordValue = String(formData.get("password") ?? "");
     setEmail(emailValue);
     setFirebaseError(null);
@@ -146,7 +164,10 @@ export default function Page() {
       return;
     }
 
-    if (turnstileClientEnabled && !String(formData.get("turnstileToken") ?? "").trim()) {
+    if (
+      turnstileClientEnabled &&
+      !String(formData.get("turnstileToken") ?? "").trim()
+    ) {
       setFirebaseError(t("auth.turnstileRequiredForRegister"));
       return;
     }
@@ -161,12 +182,12 @@ export default function Page() {
 
     try {
       const preflight = await fetch("/api/auth/register/preflight", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email: emailValue,
           turnstileToken: String(formData.get("turnstileToken") ?? ""),
         }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
       });
       const result = (await preflight.json().catch(() => ({}))) as {
         error?: string;
@@ -261,65 +282,87 @@ export default function Page() {
           ) : null}
         </div>
       ) : null}
-      <TurnstileField action="register" value={turnstileToken} onChange={setTurnstileToken} />
+      <TurnstileField
+        action="register"
+        onChange={setTurnstileToken}
+        value={turnstileToken}
+      />
       {pendingConfirmation ? (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-foreground" role="status">
+        <div
+          className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-foreground"
+          role="status"
+        >
           <p className="font-semibold">{t("auth.verifyEmailHeading")}</p>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
             {t("auth.verifyEmailSent")} {email}.
           </p>
-          <Link className="mt-3 inline-flex text-xs font-semibold underline underline-offset-4" href="/login">
+          <Link
+            className="mt-3 inline-flex text-xs font-semibold underline underline-offset-4"
+            href="/login"
+          >
             {t("auth.emailConfirmedSignIn")}
           </Link>
         </div>
       ) : (
-      <AuthForm action={handleSubmit} defaultEmail={email} passwordAutoComplete="new-password">
-        <input name="turnstileToken" type="hidden" value={turnstileToken} />
-        <label className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground cursor-pointer select-none">
-          <input
-            checked={termsAccepted}
-            className="mt-0.5 size-4 shrink-0 accent-foreground cursor-pointer"
-            name="terms"
-            onChange={handleTermsChange}
-            required
-            type="checkbox"
-          />
-          <span>
-            {t("auth.termsPrefix", "I accept the")}{" "}
-            <Link className="text-foreground underline" href="/terms" prefetch={true}>
-              {t("auth.termsLink", "terms of service")}
-            </Link>{" "}
-            {t("auth.termsConnector", "and")}{" "}
-            <Link className="text-foreground underline" href="/privacy" prefetch={true}>
-              {t("auth.privacyLink", "privacy policy")}
+        <AuthForm
+          action={handleSubmit}
+          defaultEmail={email}
+          passwordAutoComplete="new-password"
+        >
+          <input name="turnstileToken" type="hidden" value={turnstileToken} />
+          <label className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground cursor-pointer select-none">
+            <input
+              checked={termsAccepted}
+              className="mt-0.5 size-4 shrink-0 accent-foreground cursor-pointer"
+              name="terms"
+              onChange={handleTermsChange}
+              required
+              type="checkbox"
+            />
+            <span>
+              {t("auth.termsPrefix", "I accept the")}{" "}
+              <Link
+                className="text-foreground underline"
+                href="/terms"
+                prefetch={true}
+              >
+                {t("auth.termsLink", "terms of service")}
+              </Link>{" "}
+              {t("auth.termsConnector", "and")}{" "}
+              <Link
+                className="text-foreground underline"
+                href="/privacy"
+                prefetch={true}
+              >
+                {t("auth.privacyLink", "privacy policy")}
+              </Link>
+              .
+            </span>
+          </label>
+          <SubmitButton isSuccessful={isSuccessful}>
+            {t("auth.submitRegister", "Create account")}
+          </SubmitButton>
+          <p className="text-center text-[13px] text-muted-foreground">
+            {t("auth.haveAccount", "Already have an account?")}{" "}
+            <Link
+              className="text-foreground underline-offset-4 hover:underline"
+              href="/login"
+              prefetch={true}
+            >
+              {t("auth.submitLogin", "Sign in")}
             </Link>
-            .
-          </span>
-        </label>
-        <SubmitButton isSuccessful={isSuccessful}>
-          {t("auth.submitRegister", "Create account")}
-        </SubmitButton>
-        <p className="text-center text-[13px] text-muted-foreground">
-          {t("auth.haveAccount", "Already have an account?")}{" "}
-          <Link
-            className="text-foreground underline-offset-4 hover:underline"
-            href="/login"
-            prefetch={true}
-          >
-            {t("auth.submitLogin", "Sign in")}
-          </Link>
-        </p>
-      </AuthForm>
+          </p>
+        </AuthForm>
       )}
-      {!pendingConfirmation ? (
+      {pendingConfirmation ? null : (
         <FirebaseProviderActions
           nextPath={getOnboardingUrl()}
+          onTurnstileTokenChange={setTurnstileToken}
           requireTerms={true}
           termsAccepted={termsAccepted}
           turnstileToken={turnstileToken}
-          onTurnstileTokenChange={setTurnstileToken}
         />
-      ) : null}
+      )}
     </>
   );
 }

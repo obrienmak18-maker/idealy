@@ -59,7 +59,7 @@ SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 DECLARE
-  v_limit INTEGER := LEAST(GREATEST(COALESCE(p_limit, 5), 1), 100);
+  v_limit INTEGER := LEAST(GREATEST(COALESCE(p_limit, 5), 1), 200);
   v_used INTEGER;
 BEGIN
   IF p_user_id IS NULL THEN
@@ -103,7 +103,7 @@ SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 DECLARE
-  v_limit INTEGER := LEAST(GREATEST(COALESCE(p_limit, 5), 1), 100);
+  v_limit INTEGER := LEAST(GREATEST(COALESCE(p_limit, 5), 1), 200);
   v_action_type TEXT := COALESCE(NULLIF(BTRIM(p_action_type), ''), 'generation');
   v_existing_status TEXT;
   v_existing_found BOOLEAN;

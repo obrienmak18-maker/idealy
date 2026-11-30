@@ -14,13 +14,13 @@ import {
 } from "lucide-react";
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
-import { useApp, type AppPage } from "../../context/AppContext";
-import { useTranslation } from "../../services/i18n";
+import { type AppPage, useApp } from "../../context/AppContext";
 import { hasConversationActivity } from "../../services/conversationVisibility";
+import { useTranslation } from "../../services/i18n";
 import { SIDEBAR_NAV_ITEMS } from "../../services/sidebarNavigation";
-import { AccountChip } from "./AccountChip";
-import { CreditsPill } from "../credits/CreditsPill";
 import { IdealyLogo } from "../branding/IdealyLogo";
+import { CreditsPill } from "../credits/CreditsPill";
+import { AccountChip } from "./AccountChip";
 
 export const MobileDrawer: React.FC = () => {
   const { t } = useTranslation();
@@ -86,7 +86,9 @@ export const MobileDrawer: React.FC = () => {
   }, [isMobileDrawerOpen]);
 
   useEffect(() => {
-    if (!openActionsId) return;
+    if (!openActionsId) {
+      return;
+    }
     const closeOutside = (event: PointerEvent) => {
       if (!actionsRef.current?.contains(event.target as Node)) {
         setOpenActionsId(null);
@@ -105,7 +107,7 @@ export const MobileDrawer: React.FC = () => {
       (conversation) =>
         conversation.spaceId === activeSpace?.id &&
         !conversation.isArchived &&
-        hasConversationActivity(conversation, messages),
+        hasConversationActivity(conversation, messages)
     )
     .sort((a, b) => b.updatedAt - a.updatedAt);
   const visibleConversations = showAllRecent
@@ -117,7 +119,7 @@ export const MobileDrawer: React.FC = () => {
   };
 
   const renderConversation = (
-    conversation: (typeof spaceConversations)[number],
+    conversation: (typeof spaceConversations)[number]
   ) => {
     const isActive = activeConversation?.id === conversation.id;
     const hasDraft = Boolean(conversation.draft?.trim());
@@ -171,11 +173,13 @@ export const MobileDrawer: React.FC = () => {
           </button>
           <div className="relative">
             <button
-              aria-expanded={menuOpen}
               aria-controls={`mobile-conversation-actions-${conversation.id}`}
+              aria-expanded={menuOpen}
               aria-label={`Options de ${conversation.title}`}
               className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[var(--dsw-alias-label-tertiary)] transition-colors hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)] focus-ring ${menuOpen ? "bg-[var(--dsw-alias-interactive-bg-hover)] text-[var(--dsw-alias-label-primary)]" : ""}`}
-              onClick={() => setOpenActionsId(menuOpen ? null : conversation.id)}
+              onClick={() =>
+                setOpenActionsId(menuOpen ? null : conversation.id)
+              }
               ref={menuOpen ? actionsTriggerRef : undefined}
               type="button"
             >
@@ -185,9 +189,9 @@ export const MobileDrawer: React.FC = () => {
         </div>
         {menuOpen && (
           <div
-            id={`mobile-conversation-actions-${conversation.id}`}
-            className="ml-2 mt-0.5 rounded-lg border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-1)] p-0.5 shadow-[var(--dsw-elevation-panel)]"
             aria-label={`Actions pour ${conversation.title}`}
+            className="ml-2 mt-0.5 rounded-lg border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-1)] p-0.5 shadow-[var(--dsw-elevation-panel)]"
+            id={`mobile-conversation-actions-${conversation.id}`}
             role="group"
           >
             <button
@@ -223,7 +227,9 @@ export const MobileDrawer: React.FC = () => {
               type="button"
             >
               <Archive aria-hidden="true" className="h-3 w-3" />
-              {conversation.isArchived ? t("sidebar.unarchive") : t("sidebar.archive")}
+              {conversation.isArchived
+                ? t("sidebar.unarchive")
+                : t("sidebar.archive")}
             </button>
             <button
               className="flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[11px] text-[var(--dsw-alias-state-error-primary)] hover:bg-red-500/10 focus-ring"
@@ -279,7 +285,11 @@ export const MobileDrawer: React.FC = () => {
             }}
             type="button"
           >
-            <SquarePen aria-hidden="true" className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+            <SquarePen
+              aria-hidden="true"
+              className="h-3.5 w-3.5 shrink-0"
+              strokeWidth={2}
+            />
             <span>{t("sidebar.newChat")}</span>
           </button>
 
@@ -381,7 +391,7 @@ export const MobileDrawer: React.FC = () => {
               </h2>
               <nav aria-label="Conversations" className="space-y-px">
                 {visibleConversations.map((conversation) =>
-                  renderConversation(conversation),
+                  renderConversation(conversation)
                 )}
               </nav>
               {(spaceConversations.length > 5 || conversationsHasMore) && (
@@ -390,7 +400,9 @@ export const MobileDrawer: React.FC = () => {
                   className="mt-0.5 flex h-8 w-full items-center justify-between rounded-lg px-2.5 text-[11px] text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] focus-ring"
                   onClick={() => {
                     setShowAllRecent((value) => !value);
-                    if (conversationsHasMore) void loadMoreConversations();
+                    if (conversationsHasMore) {
+                      void loadMoreConversations();
+                    }
                   }}
                   type="button"
                 >

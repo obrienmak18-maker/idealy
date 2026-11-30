@@ -33,18 +33,19 @@ export type PublicConnectorDefinition = {
 
 export function toUiConnectorDefinition(
   item: PublicConnectorDefinition,
-  categoryLabel: (category: "all" | "dev" | "data" | "productivity") => string,
+  categoryLabel: (category: "all" | "dev" | "data" | "productivity") => string
 ): ConnectorDefinition {
-  const category = item.category === "code" || item.category === "deploy"
-    ? "dev"
-    : item.category === "data" || item.category === "billing"
-      ? "data"
-      : "productivity";
+  const category =
+    item.category === "code" || item.category === "deploy"
+      ? "dev"
+      : item.category === "data" || item.category === "billing"
+        ? "data"
+        : "productivity";
 
   return {
-    available: false,
-    availability: item.availability,
     auth: item.auth,
+    availability: item.availability,
+    available: false,
     category,
     categoryLabel: categoryLabel(category),
     configurationRequired: item.requiresServerConfiguration,
@@ -52,12 +53,18 @@ export function toUiConnectorDefinition(
     id: item.id,
     installed: false,
     name: item.label,
-    status: item.availability === "planned" ? "planned" : "configuration_required",
+    status:
+      item.availability === "planned" ? "planned" : "configuration_required",
     tools: item.operations.map((operation) => ({
       description: operation.description,
       id: operation.id,
       label: operation.label,
-      risk: operation.risk === "read" ? "low" : operation.risk === "financial" ? "high" : "medium",
+      risk:
+        operation.risk === "read"
+          ? "low"
+          : operation.risk === "financial"
+            ? "high"
+            : "medium",
     })),
     version: "1.0.0",
   };

@@ -114,7 +114,9 @@ export class LiveAudioClient {
       const effectiveVoice =
         resolveEffectiveVoice(way, storedPref) ?? getVoiceForWay(way);
       if (!effectiveVoice) {
-        throw new Error("Choose a Way in your profile before starting Live voice.");
+        throw new Error(
+          "Choose a Way in your profile before starting Live voice."
+        );
       }
       const voiceStyle = getStoredVoiceStyle();
       headers["x-idealy-way"] = way;

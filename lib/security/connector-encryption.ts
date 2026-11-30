@@ -1,8 +1,4 @@
-import {
-  createCipheriv,
-  createDecipheriv,
-  randomBytes,
-} from "node:crypto";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
 /**
  * Reads the dedicated AES-256 key. No authentication secret or development
@@ -12,7 +8,9 @@ import {
 function getDerivedKey(): Buffer {
   const encoded = process.env.INTEGRATION_ENCRYPTION_KEY?.trim();
   if (!encoded) {
-    throw new Error("INTEGRATION_ENCRYPTION_KEY is required to access connector credentials.");
+    throw new Error(
+      "INTEGRATION_ENCRYPTION_KEY is required to access connector credentials."
+    );
   }
 
   const normalized = encoded.replace(/-/g, "+").replace(/_/g, "/");
@@ -21,10 +19,12 @@ function getDerivedKey(): Buffer {
   }
 
   const key = Buffer.from(normalized, "base64");
-  const canonicalInput = normalized.replace(/=+$/, "");
-  const canonicalKey = key.toString("base64").replace(/=+$/, "");
+  const canonicalInput = normalized.replace(/[=]+$/, "");
+  const canonicalKey = key.toString("base64").replace(/[=]+$/, "");
   if (key.byteLength !== 32 || canonicalKey !== canonicalInput) {
-    throw new Error("INTEGRATION_ENCRYPTION_KEY must decode to exactly 32 bytes.");
+    throw new Error(
+      "INTEGRATION_ENCRYPTION_KEY must decode to exactly 32 bytes."
+    );
   }
 
   return key;
@@ -63,7 +63,7 @@ export function encryptConnectorToken(plaintext: string): {
  */
 export function decryptConnectorToken(
   ciphertextBase64: string,
-  ivBase64: string,
+  ivBase64: string
 ): string {
   const key = getDerivedKey();
   const iv = Buffer.from(ivBase64, "base64");

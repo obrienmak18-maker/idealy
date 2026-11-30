@@ -17,10 +17,9 @@ import { toast } from "sonner";
 import { useSWRConfig } from "swr";
 import { unstable_serialize } from "swr/infinite";
 import { IdealyLogo } from "@/components/branding/idealy-logo";
-import { PowerStatusBadge } from "@/components/chat/power-status";
+import { LanguageSwitcher } from "@/components/branding/language-switcher";
 import { FreeQuotaBadge } from "@/components/chat/free-quota-badge";
-import { voiesCatalog } from "@/lib/idealy/voies-catalog";
-import { cn } from "@/lib/utils";
+import { PowerStatusBadge } from "@/components/chat/power-status";
 import {
   getChatHistoryPaginationKey,
   SidebarHistory,
@@ -49,8 +48,9 @@ import {
 import { useActiveChat } from "@/hooks/use-active-chat";
 import { usePowerStatus } from "@/hooks/use-power-status";
 import { useTranslation } from "@/lib/i18n/provider";
-import { useGamificationStore } from "@/lib/stores/use-gamification-store";
 import { isIdealyWay } from "@/lib/idealy/product-contract";
+import { voiesCatalog } from "@/lib/idealy/voies-catalog";
+import { useGamificationStore } from "@/lib/stores/use-gamification-store";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -62,7 +62,6 @@ import {
   AlertDialogTitle,
 } from "../ui/alert-dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
-import { LanguageSwitcher } from "@/components/branding/language-switcher";
 
 /** Capitalise first letter of plan name for display. */
 function planDisplayName(plan: string | undefined, language: string): string {
@@ -70,9 +69,9 @@ function planDisplayName(plan: string | undefined, language: string): string {
     return "—";
   }
   const names: Record<string, Record<string, string>> = {
-    fr: { business: "Business", free: "Découverte", pro: "Pro" },
     en: { business: "Business", free: "Free", pro: "Pro" },
     es: { business: "Business", free: "Gratis", pro: "Pro" },
+    fr: { business: "Business", free: "Découverte", pro: "Pro" },
   };
   const localized = names[language] ?? names.fr;
   return localized[plan] ?? plan.charAt(0).toUpperCase() + plan.slice(1);
@@ -93,14 +92,22 @@ export function AppSidebar({ user }: { user: User | undefined }) {
     let active = true;
     fetch("/api/idealy/profile/preferences", { cache: "no-store" })
       .then(async (response) => {
-        if (!response.ok) return;
+        if (!response.ok) {
+          return;
+        }
         const payload = (await response.json()) as { way?: unknown };
-        if (active) setWay(isIdealyWay(payload.way) ? payload.way : null);
+        if (active) {
+          setWay(isIdealyWay(payload.way) ? payload.way : null);
+        }
       })
       .catch(() => {
-        if (active) setWay(null);
+        if (active) {
+          setWay(null);
+        }
       });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [setWay]);
   const activeWay = currentWay ? voiesCatalog[currentWay] : null;
   const { loading: powerLoading, status: powerStatus } = usePowerStatus();
@@ -206,7 +213,9 @@ export function AppSidebar({ user }: { user: User | undefined }) {
                     tooltip={t("sidebar.newChat") || "Nouvelle discussion"}
                   >
                     <PenSquareIcon className="size-4" />
-                    <span className="font-medium">{t("sidebar.newChat") || "Nouvelle discussion"}</span>
+                    <span className="font-medium">
+                      {t("sidebar.newChat") || "Nouvelle discussion"}
+                    </span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               </SidebarMenu>
@@ -254,11 +263,15 @@ export function AppSidebar({ user }: { user: User | undefined }) {
                       <div className="text-[11px] font-semibold text-sidebar-foreground flex items-center gap-1">
                         <span>{t("sidebar.activeMission") || "Mission"}</span>
                         <span className="text-[10px] font-normal text-muted-foreground">
-                          {activeWay ? `• ${activeWay.label}` : t("sidebar.chooseWay")}
+                          {activeWay
+                            ? `• ${activeWay.label}`
+                            : t("sidebar.chooseWay")}
                         </span>
                       </div>
                       <div className="text-[9.5px] text-sidebar-foreground/50">
-                        {activeWay ? `${activeWay.resourceLabel} ${t("sidebar.remaining")}` : t("sidebar.chooseWay")}
+                        {activeWay
+                          ? `${activeWay.resourceLabel} ${t("sidebar.remaining")}`
+                          : t("sidebar.chooseWay")}
                       </div>
                     </div>
                   </div>
@@ -269,11 +282,15 @@ export function AppSidebar({ user }: { user: User | undefined }) {
                       <ZapIcon className="size-3 text-amber-400" />
                       {activeWay.resourceLabel}
                     </span>
-                  ) : <span>{t("sidebar.chooseWay")}</span>}
+                  ) : (
+                    <span>{t("sidebar.chooseWay")}</span>
+                  )}
                   {activeWay ? <PowerStatusBadge /> : null}
                 </div>
                 <div className="mt-1.5 flex items-center justify-between pt-1 border-t border-sidebar-border/40 text-[9.5px] text-sidebar-foreground/60">
-                  <span className="font-medium text-sidebar-foreground/70">Générations</span>
+                  <span className="font-medium text-sidebar-foreground/70">
+                    Générations
+                  </span>
                   <FreeQuotaBadge compact />
                 </div>
               </div>
@@ -302,7 +319,7 @@ export function AppSidebar({ user }: { user: User | undefined }) {
                   </span>
                 </Link>
               </TooltipTrigger>
-              <TooltipContent side="right" hidden={state !== "collapsed"}>
+              <TooltipContent hidden={state !== "collapsed"} side="right">
                 {t("sidebar.settings") || "Paramètres"}
               </TooltipContent>
             </Tooltip>
@@ -312,11 +329,16 @@ export function AppSidebar({ user }: { user: User | undefined }) {
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button
-                    aria-label={t("sidebar.workspaceOptions", "Workspace options")}
+                    aria-label={t(
+                      "sidebar.workspaceOptions",
+                      "Workspace options"
+                    )}
                     className="shrink-0 rounded-lg p-1.5 text-sidebar-foreground/50 transition-colors hover:bg-sidebar-accent/50 hover:text-sidebar-foreground cursor-pointer"
                     type="button"
                   >
-                    <span className="sr-only">{t("sidebar.options", "Options")}</span>
+                    <span className="sr-only">
+                      {t("sidebar.options", "Options")}
+                    </span>
                     <div className="flex size-4 flex-col items-center justify-center gap-0.5">
                       <span className="size-0.5 rounded-full bg-current" />
                       <span className="size-0.5 rounded-full bg-current" />
@@ -332,7 +354,9 @@ export function AppSidebar({ user }: { user: User | undefined }) {
                   <div className="mb-1 rounded-lg bg-gradient-to-br from-violet-500/10 via-card to-orange-400/10 px-3 py-2.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-semibold">
-                        {powerLoading ? "—" : `Plan ${planDisplayName(powerStatus?.plan, language)}`}
+                        {powerLoading
+                          ? "—"
+                          : `Plan ${planDisplayName(powerStatus?.plan, language)}`}
                       </span>
                       <span className="text-[10px] text-muted-foreground">
                         {powerLoading
@@ -343,7 +367,10 @@ export function AppSidebar({ user }: { user: User | undefined }) {
                       </span>
                     </div>
                     <p className="mt-1 text-[10px] leading-relaxed text-muted-foreground">
-                      {t("sidebar.planUnlock", "Unlock more missions, connectors, and generations.")}
+                      {t(
+                        "sidebar.planUnlock",
+                        "Unlock more missions, connectors, and generations."
+                      )}
                     </p>
                     <Link
                       className="mt-2 inline-flex rounded-md bg-foreground px-2.5 py-1 text-[10px] font-medium text-background hover:opacity-85"
@@ -353,26 +380,40 @@ export function AppSidebar({ user }: { user: User | undefined }) {
                     </Link>
                   </div>
                   <DropdownMenuItem asChild>
-                    <Link href="/settings">{t("sidebar.general", "General")}</Link>
+                    <Link href="/settings">
+                      {t("sidebar.general", "General")}
+                    </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
-                    <Link href="/settings/appearance">{t("sidebar.appearance", "Appearance")}</Link>
+                    <Link href="/settings/appearance">
+                      {t("sidebar.appearance", "Appearance")}
+                    </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
-                    <Link href="/settings/notifications">{t("sidebar.notifications", "Notifications")}</Link>
+                    <Link href="/settings/notifications">
+                      {t("sidebar.notifications", "Notifications")}
+                    </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
-                    <Link href="/settings/privacy">{t("sidebar.privacy", "Privacy")}</Link>
+                    <Link href="/settings/privacy">
+                      {t("sidebar.privacy", "Privacy")}
+                    </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
-                    <Link href="/settings/data">{t("sidebar.dataMemory", "Data & memory")}</Link>
+                    <Link href="/settings/data">
+                      {t("sidebar.dataMemory", "Data & memory")}
+                    </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem asChild>
-                    <Link href="/settings/shortcuts">{t("sidebar.shortcuts", "Shortcuts")}</Link>
+                    <Link href="/settings/shortcuts">
+                      {t("sidebar.shortcuts", "Shortcuts")}
+                    </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
-                    <Link href="/settings#billing">{t("sidebar.billingPlan", "Billing & plan")}</Link>
+                    <Link href="/settings#billing">
+                      {t("sidebar.billingPlan", "Billing & plan")}
+                    </Link>
                   </DropdownMenuItem>
                   {user ? (
                     <>
@@ -382,7 +423,9 @@ export function AppSidebar({ user }: { user: User | undefined }) {
                         onClick={handleShowDeleteAllDialog}
                       >
                         <TrashIcon className="mr-2 size-3.5" />
-                        <span>{t("sidebar.clearHistory", "Clear history")}</span>
+                        <span>
+                          {t("sidebar.clearHistory", "Clear history")}
+                        </span>
                       </DropdownMenuItem>
                     </>
                   ) : null}

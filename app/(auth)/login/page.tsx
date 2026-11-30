@@ -2,7 +2,13 @@
 
 import Link from "next/link";
 import { signIn as signInWithAuthJs } from "next-auth/react";
-import { startTransition, useActionState, useCallback, useEffect, useState } from "react";
+import {
+  startTransition,
+  useActionState,
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 
 import { FirebaseProviderActions } from "@/components/auth/firebase-provider-actions";
 import { TurnstileField } from "@/components/auth/turnstile-field";
@@ -29,11 +35,17 @@ const loginMessageKeys = {
 
 function extractErrorCode(error: unknown): string {
   if (typeof error === "object" && error !== null) {
-    if ("code" in error && typeof (error as { code: unknown }).code === "string") {
+    if (
+      "code" in error &&
+      typeof (error as { code: unknown }).code === "string"
+    ) {
       const { code } = error as { code: string };
       return code;
     }
-    if ("message" in error && typeof (error as { message: unknown }).message === "string") {
+    if (
+      "message" in error &&
+      typeof (error as { message: unknown }).message === "string"
+    ) {
       const { message } = error as { message: string };
       return message;
     }
@@ -50,7 +62,8 @@ export default function Page() {
   const [isResettingPassword, setIsResettingPassword] = useState(false);
   const [firebaseError, setFirebaseError] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState("");
-  const [emailVerificationRequired, setEmailVerificationRequired] = useState(false);
+  const [emailVerificationRequired, setEmailVerificationRequired] =
+    useState(false);
   const [isResendingVerification, setIsResendingVerification] = useState(false);
   const turnstileClientEnabled = Boolean(
     process.env.NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY?.trim()
@@ -81,7 +94,9 @@ export default function Page() {
     }
     try {
       const destination = new URL(callbackUrl, window.location.origin);
-      if (destination.origin !== window.location.origin) return "/studio";
+      if (destination.origin !== window.location.origin) {
+        return "/studio";
+      }
       return `${destination.pathname}${destination.search}${destination.hash}`;
     } catch {
       return "/studio";
@@ -96,7 +111,10 @@ export default function Page() {
     const destination = getDestinationUrl();
     // Always let the onboarding route decide whether this account still needs
     // setup; completed accounts are redirected to this safe in-app destination.
-    if (destination === "/onboarding" || destination.startsWith("/onboarding?")) {
+    if (
+      destination === "/onboarding" ||
+      destination.startsWith("/onboarding?")
+    ) {
       return destination;
     }
     return `/onboarding?next=${encodeURIComponent(destination)}`;
@@ -155,7 +173,10 @@ export default function Page() {
     setFirebaseError(null);
     setEmailVerificationRequired(false);
 
-    if (turnstileClientEnabled && !String(formData.get("turnstileToken") ?? "").trim()) {
+    if (
+      turnstileClientEnabled &&
+      !String(formData.get("turnstileToken") ?? "").trim()
+    ) {
       setFirebaseError(t("auth.turnstileRequiredForLogin"));
       return;
     }
@@ -206,8 +227,8 @@ export default function Page() {
       const supabaseIdToken = await prepareFirebaseIdTokenForSupabase(idToken);
       const result = await signInWithAuthJs("firebase", {
         idToken: supabaseIdToken,
-        turnstileToken: String(formData.get("turnstileToken") ?? ""),
         redirect: false,
+        turnstileToken: String(formData.get("turnstileToken") ?? ""),
       });
 
       setTurnstileToken("");
@@ -235,9 +256,9 @@ export default function Page() {
     setIsResendingVerification(true);
     try {
       const response = await fetch("/api/auth/turnstile/verify", {
-        method: "POST",
+        body: JSON.stringify({ action: "login", token: turnstileToken }),
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: turnstileToken, action: "login" }),
+        method: "POST",
       });
       if (!response.ok) {
         setFirebaseError(t("auth.turnstileExpired"));
@@ -263,7 +284,10 @@ export default function Page() {
         {t("auth.loginTitle", "Welcome back to Idealy")}
       </h1>
       <p className="text-sm text-muted-foreground">
-        {t("auth.loginSubtitle", "Access your workspaces and continue building.")}
+        {t(
+          "auth.loginSubtitle",
+          "Access your workspaces and continue building."
+        )}
       </p>
       {feedback ? (
         <div
@@ -277,13 +301,24 @@ export default function Page() {
           </div>
           {state.status === "invalid_credentials" ? (
             <p className="text-xs text-muted-foreground/90 pl-4">
-              {t("auth.googleAccountHint", "If your account was created with Google, you can click \"Continue with Google\" below.")}
+              {t(
+                "auth.googleAccountHint",
+                'If your account was created with Google, you can click "Continue with Google" below.'
+              )}
             </p>
           ) : null}
         </div>
       ) : null}
-      <TurnstileField action="login" value={turnstileToken} onChange={setTurnstileToken} />
-      <AuthForm action={handleSubmit} defaultEmail={email} onEmailChange={setEmail}>
+      <TurnstileField
+        action="login"
+        onChange={setTurnstileToken}
+        value={turnstileToken}
+      />
+      <AuthForm
+        action={handleSubmit}
+        defaultEmail={email}
+        onEmailChange={setEmail}
+      >
         <input name="turnstileToken" type="hidden" value={turnstileToken} />
         <div className="-mt-2 flex justify-end">
           <button
@@ -292,7 +327,9 @@ export default function Page() {
             onClick={handlePasswordReset}
             type="button"
           >
-            {isResettingPassword ? t("auth.sendingReset", "Sending link…") : t("auth.forgotPassword", "Forgot your password?")}
+            {isResettingPassword
+              ? t("auth.sendingReset", "Sending link…")
+              : t("auth.forgotPassword", "Forgot your password?")}
           </button>
         </div>
         <SubmitButton isSuccessful={isSuccessful}>
@@ -316,13 +353,15 @@ export default function Page() {
           onClick={handleResendVerification}
           type="button"
         >
-          {isResendingVerification ? t("auth.sendingVerification", "Sending…") : t("auth.resendVerification", "Resend confirmation email")}
+          {isResendingVerification
+            ? t("auth.sendingVerification", "Sending…")
+            : t("auth.resendVerification", "Resend confirmation email")}
         </button>
       ) : null}
       <FirebaseProviderActions
         nextPath={getOnboardingUrl()}
-        turnstileToken={turnstileToken}
         onTurnstileTokenChange={setTurnstileToken}
+        turnstileToken={turnstileToken}
       />
     </>
   );

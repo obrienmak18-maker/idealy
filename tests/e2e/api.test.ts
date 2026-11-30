@@ -109,9 +109,9 @@ test.describe("Suggested Actions", () => {
     );
 
     const input = page.getByTestId("multimodal-input");
-    const firstSuggestion = page.locator(
-      "[data-testid='suggested-actions'] button"
-    ).first();
+    const firstSuggestion = page
+      .locator("[data-testid='suggested-actions'] button")
+      .first();
 
     await expect(firstSuggestion).toBeVisible();
     await firstSuggestion.click();
@@ -119,5 +119,28 @@ test.describe("Suggested Actions", () => {
     // Suggestions are editable drafts; the user explicitly decides when to send.
     await expect(input).toHaveValue(/\S/, { timeout: 5000 });
     await expect(page).toHaveURL("/");
+  });
+});
+
+test.describe("Connector catalog access", () => {
+  test("shows public connector metadata without opening the private status route", async ({
+    request,
+  }) => {
+    const catalogResponse = await request.get("/api/idealy/connectors");
+    expect(catalogResponse.status()).toBe(200);
+
+    const catalog = (await catalogResponse.json()) as {
+      connectors?: Array<Record<string, unknown> & { id?: string }>;
+    };
+    expect(catalog.connectors?.length).toBeGreaterThan(0);
+    expect(
+      catalog.connectors?.some((connector) => connector.id === "github")
+    ).toBe(true);
+    for (const connector of catalog.connectors ?? []) {
+      expect(connector).not.toHaveProperty("secretEnvNames");
+    }
+
+    const statusResponse = await request.get("/api/idealy/connectors/status");
+    expect(statusResponse.status()).toBe(401);
   });
 });

@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { useApp } from "../../context/AppContext";
 import { useTranslation } from "../../services/i18n";
 
-export const NotificationBanner: React.FC<{ isBuilding: boolean }> = ({ isBuilding }) => {
+export const NotificationBanner: React.FC<{ isBuilding: boolean }> = ({
+  isBuilding,
+}) => {
   const { t } = useTranslation();
   const { generationStatus } = useApp();
   const [isVisible, setIsVisible] = useState(false);
@@ -14,22 +16,36 @@ export const NotificationBanner: React.FC<{ isBuilding: boolean }> = ({ isBuildi
   useEffect(() => {
     const wasBuilding = previousBuilding.current;
     previousBuilding.current = isBuilding;
-    if (typeof window === "undefined" || !("Notification" in window)) return;
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      return;
+    }
     setIsSupported(true);
 
     if (isBuilding && !wasBuilding) {
       let resolved = false;
       try {
-        resolved = localStorage.getItem("idealy_notification_prompt_resolved") === "true" ||
-          localStorage.getItem("idealy_notification_banner_dismissed") === "true";
+        resolved =
+          localStorage.getItem("idealy_notification_prompt_resolved") ===
+            "true" ||
+          localStorage.getItem("idealy_notification_banner_dismissed") ===
+            "true";
       } catch {
         resolved = true;
       }
-      if (!resolved && Notification.permission === "default") setIsVisible(true);
+      if (!resolved && Notification.permission === "default") {
+        setIsVisible(true);
+      }
     }
 
-    if (!isBuilding) setIsVisible(false);
-    if (wasBuilding && !isBuilding && generationStatus === "completed" && Notification.permission === "granted") {
+    if (!isBuilding) {
+      setIsVisible(false);
+    }
+    if (
+      wasBuilding &&
+      !isBuilding &&
+      generationStatus === "completed" &&
+      Notification.permission === "granted"
+    ) {
       try {
         new Notification("Idealy", {
           body: t("notification.buildComplete"),
@@ -56,7 +72,9 @@ export const NotificationBanner: React.FC<{ isBuilding: boolean }> = ({ isBuildi
     }
     try {
       const permission = await Notification.requestPermission();
-      if (permission === "denied" || permission === "default") markPromptResolved();
+      if (permission === "denied" || permission === "default") {
+        markPromptResolved();
+      }
     } catch {
       // Permission prompt failed or was dismissed
       markPromptResolved();

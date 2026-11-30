@@ -5,13 +5,13 @@ import { compileProjectPreview } from "../lib/idealy/preview-compiler.ts";
 const selfContained = compileProjectPreview({
   files: [
     {
-      path: "src/App.tsx",
       content: `import React, { useState } from "react";
 import { ArrowRight as ContinueIcon } from "lucide-react";
 export default function App() { const [count, setCount] = useState(0); return <button onClick={() => setCount(count + 1)}><ContinueIcon />{count}</button>; }`,
+      path: "src/App.tsx",
     },
   ],
-  projectTitle: `</title><script>parent.pwned=true</script>`,
+  projectTitle: "</title><script>parent.pwned=true</script>",
 });
 assert.equal(selfContained.status, "ready");
 assert.match(selfContained.html, /const ContinueIcon = createDynamicIcon/);
@@ -25,16 +25,18 @@ assert.doesNotMatch(selfContained.html, /Composant prêt sans export explicite/)
 const modularProject = compileProjectPreview({
   files: [
     {
-      path: "index.html",
       content: '<script type="module" src="/src/main.tsx"></script>',
+      path: "index.html",
     },
     {
+      content:
+        'import Header from "./components/Header"; export default function App() { return <Header />; }',
       path: "src/App.tsx",
-      content: 'import Header from "./components/Header"; export default function App() { return <Header />; }',
     },
     {
+      content:
+        "export default function Header() { return <header>Ready</header>; }",
       path: "src/components/Header.tsx",
-      content: 'export default function Header() { return <header>Ready</header>; }',
     },
   ],
 });
@@ -44,7 +46,10 @@ assert.match(modularProject.html, /\.\/components\/Header/);
 
 const artifact = readFileSync("components/chat/artifact.tsx", "utf8");
 assert.match(artifact, /sandbox="allow-scripts"/);
-assert.match(artifact, /event\.source !== previewIframeRef\.current\?\.contentWindow/);
+assert.match(
+  artifact,
+  /event\.source !== previewIframeRef\.current\?\.contentWindow/
+);
 assert.match(artifact, /document\.querySelector\("iframe"\)\.srcdoc=/);
 
 console.log("Preview compiler isolation and failure contract verified. ✓");

@@ -35,7 +35,6 @@ import {
   compileProjectPreview,
   extractAvailableRoutes,
 } from "@/lib/idealy/preview-compiler";
-import { voiesCatalog } from "@/lib/idealy/voies-catalog";
 import { useGamificationStore } from "@/lib/stores/use-gamification-store";
 import type { Attachment, ChatMessage } from "@/lib/types";
 import { fetcher } from "@/lib/utils";
@@ -143,7 +142,9 @@ function PureArtifact({
     isLoading: isDocumentsFetching,
     mutate: mutateDocuments,
   } = useSWR<Document[]>(
-    artifact.documentId !== "init" && artifact.status !== "streaming" && !isDemoMode
+    artifact.documentId !== "init" &&
+      artifact.status !== "streaming" &&
+      !isDemoMode
       ? `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/document?id=${artifact.documentId}`
       : null,
     fetcher
@@ -274,7 +275,7 @@ function PureArtifact({
   const openPreviewWindowForEvents = useCallback(() => {
     // Keep window.open in the original click stack so browser popup protection
     // does not silently discard a valid user action.
-    let html = previewHtmlForFrameRef.current || artifact.preview || "";
+    const html = previewHtmlForFrameRef.current || artifact.preview || "";
     if (!html.trim()) {
       toast.error(
         "L’aperçu n’est pas encore prêt. Attends la génération du premier fichier."

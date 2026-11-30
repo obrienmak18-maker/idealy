@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
+import type { ReactNode } from "react";
 import { SITE_URL } from "@/lib/seo/site-url";
 
 const metadataByLanguage = {
@@ -70,7 +70,11 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default async function WelcomeLayout({ children }: { children: ReactNode }) {
+export default async function WelcomeLayout({
+  children,
+}: {
+  children: ReactNode;
+}) {
   await connection();
   const locale = resolveLocale((await cookies()).get("NEXT_LOCALE")?.value);
   const baseUrl = SITE_URL;

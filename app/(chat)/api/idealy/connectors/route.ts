@@ -1,9 +1,9 @@
 import {
+  type ConnectorCapability,
+  type ConnectorCategory,
+  type ConnectorRuntime,
   filterConnectorCatalog,
   toPublicConnectorDefinition,
-  type ConnectorCategory,
-  type ConnectorCapability,
-  type ConnectorRuntime,
 } from "@/lib/idealy/connectors";
 
 const categories = new Set<ConnectorCategory>([
@@ -48,7 +48,7 @@ export async function GET(request: Request) {
   const category = valueInSet(searchParams.get("category"), categories);
   const capability = valueInSet(searchParams.get("capability"), capabilities);
   const runtime = valueInSet(searchParams.get("runtime"), runtimes);
-  const connectors = filterConnectorCatalog({ category, capability, runtime });
+  const connectors = filterConnectorCatalog({ capability, category, runtime });
 
   return Response.json(
     {

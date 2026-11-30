@@ -47,7 +47,9 @@ describe("NotificationBanner", () => {
 
     appState.generationStatus = "receiving";
     view.rerender(<NotificationBanner isBuilding />);
-    fireEvent.click(await screen.findByRole("button", { name: "notification.bannerEnable" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "notification.bannerEnable" })
+    );
     await waitFor(() => expect(requestPermission).toHaveBeenCalledTimes(1));
     expect(created).toHaveLength(0);
 
@@ -58,6 +60,8 @@ describe("NotificationBanner", () => {
 
     appState.generationStatus = "sending";
     view.rerender(<NotificationBanner isBuilding />);
-    expect(screen.queryByRole("button", { name: "notification.bannerEnable" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "notification.bannerEnable" })
+    ).not.toBeInTheDocument();
   });
 });

@@ -1,26 +1,26 @@
 import type { UseChatHelpers } from "@ai-sdk/react";
+import { AnimatePresence, motion } from "framer-motion";
 import { ArrowDownIcon, FileText, Sparkles } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { useMessages } from "@/hooks/use-messages";
 import { useArtifact } from "@/hooks/use-artifact";
+import { useMessages } from "@/hooks/use-messages";
 import type { Vote } from "@/lib/db/schema";
 import { useTranslation } from "@/lib/i18n/provider";
-import { AnimatePresence, motion } from "framer-motion";
-import type { ChatMessage } from "@/lib/types";
+import { alvinMessenger, voiesCatalog } from "@/lib/idealy/voies-catalog";
 import { redactLikelySecrets } from "@/lib/sensitive-text";
+import { useGamificationStore } from "@/lib/stores/use-gamification-store";
+import type { ChatMessage } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useDataStream } from "./data-stream-provider";
 import { Greeting } from "./greeting";
 import { IntakeSpecificationForm } from "./intake-specification-form";
-import { MissionPlanCard } from "./mission-plan-card";
 import { PreviewMessage, ThinkingMessage } from "./message";
+import { MissionBuildProgress } from "./mission-build-progress";
+import { MissionPlanCard } from "./mission-plan-card";
+import type { PlanOption } from "./plan-choices";
 import { SuggestedActions } from "./suggested-actions";
 import type { VisibilityType } from "./visibility-selector";
 import { WorkspaceTemplates } from "./workspace-templates";
-import { alvinMessenger, voiesCatalog } from "@/lib/idealy/voies-catalog";
-import { useGamificationStore } from "@/lib/stores/use-gamification-store";
-import type { PlanOption } from "./plan-choices";
-import { MissionBuildProgress } from "./mission-build-progress";
 
 type MessagesProps = {
   addToolApprovalResponse: UseChatHelpers<ChatMessage>["addToolApprovalResponse"];
@@ -62,10 +62,15 @@ function PureMessages({
   const { metadata } = useArtifact(chatId);
   const activeWayData = currentWay ? voiesCatalog[currentWay] : null;
   const chiefAgent =
-    activeWayData?.agents.find((agent) => agent.isChief) ?? activeWayData?.agents[0];
+    activeWayData?.agents.find((agent) => agent.isChief) ??
+    activeWayData?.agents[0];
 
-  const missionId = typeof metadata?.missionId === "string" ? metadata.missionId : null;
-  const missionSquadStatus = typeof metadata?.missionSquadStatus === "string" ? metadata.missionSquadStatus : null;
+  const missionId =
+    typeof metadata?.missionId === "string" ? metadata.missionId : null;
+  const missionSquadStatus =
+    typeof metadata?.missionSquadStatus === "string"
+      ? metadata.missionSquadStatus
+      : null;
   const missionIsActive =
     missionSquadStatus === "building" ||
     missionSquadStatus === "reviewing" ||
@@ -173,8 +178,7 @@ function PureMessages({
 
   const handlePlanSelection = useCallback(
     (option: PlanOption) => {
-      const brief =
-        `Je valide la direction « ${option.title} » : ${option.description}. Continue dans cette conversation à partir de ce choix, mets à jour le plan concret, puis exécute la mission. Ne prétends pas qu'une étape ou une intégration fonctionne tant qu'elle n'a pas été réellement vérifiée.`;
+      const brief = `Je valide la direction « ${option.title} » : ${option.description}. Continue dans cette conversation à partir de ce choix, mets à jour le plan concret, puis exécute la mission. Ne prétends pas qu'une étape ou une intégration fonctionne tant qu'elle n'a pas été réellement vérifiée.`;
       sendMessage({
         parts: [{ text: brief, type: "text" }],
         role: "user",
@@ -214,8 +218,7 @@ function PureMessages({
         candidate.role === "assistant" &&
         candidate.parts.some(
           (part) =>
-            part.type === "text" &&
-            /plan enregistré pour/i.test(part.text)
+            part.type === "text" && /plan enregistré pour/i.test(part.text)
         )
     )?.id;
 
@@ -269,9 +272,30 @@ function PureMessages({
               </div>
             </div>
 
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div key={activeHomeTab} className="w-full" initial={{ opacity: 0, y: 8, filter: "blur(3px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} exit={{ opacity: 0, y: -6, filter: "blur(2px)" }} transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}>
-                {activeHomeTab === "suggestions" ? <SuggestedActions chatId={chatId} onSuggestionSelect={onSuggestionSelect} selectedVisibilityType={selectedVisibilityType} sendMessage={sendMessage} /> : activeHomeTab === "templates" ? <WorkspaceTemplates onSelectTemplate={handleSelectTemplate} /> : <IntakeSpecificationForm onCancel={handleIntakeCancel} onSubmit={handleIntakeSubmit} />}
+            <AnimatePresence initial={false} mode="wait">
+              <motion.div
+                animate={{ filter: "blur(0px)", opacity: 1, y: 0 }}
+                className="w-full"
+                exit={{ filter: "blur(2px)", opacity: 0, y: -6 }}
+                initial={{ filter: "blur(3px)", opacity: 0, y: 8 }}
+                key={activeHomeTab}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              >
+                {activeHomeTab === "suggestions" ? (
+                  <SuggestedActions
+                    chatId={chatId}
+                    onSuggestionSelect={onSuggestionSelect}
+                    selectedVisibilityType={selectedVisibilityType}
+                    sendMessage={sendMessage}
+                  />
+                ) : activeHomeTab === "templates" ? (
+                  <WorkspaceTemplates onSelectTemplate={handleSelectTemplate} />
+                ) : (
+                  <IntakeSpecificationForm
+                    onCancel={handleIntakeCancel}
+                    onSubmit={handleIntakeSubmit}
+                  />
+                )}
               </motion.div>
             </AnimatePresence>
           </div>
@@ -304,9 +328,16 @@ function PureMessages({
                   priorUserText
                 );
 
-              const requestedAgentToken = priorUserText.match(/(?:^|\s)@([A-Za-z][A-Za-z0-9_-]{1,39})\b/)?.[1] ?? null;
+              const requestedAgentToken =
+                priorUserText.match(
+                  /(?:^|\s)@([A-Za-z][A-Za-z0-9_-]{1,39})\b/
+                )?.[1] ?? null;
               const requestedAgentName = requestedAgentToken
-                ? activeWayData?.agents.find((agent) => agent.name.toLowerCase() === requestedAgentToken.toLowerCase())?.name
+                ? activeWayData?.agents.find(
+                    (agent) =>
+                      agent.name.toLowerCase() ===
+                      requestedAgentToken.toLowerCase()
+                  )?.name
                 : undefined;
 
               const showsExecutionPlan =
@@ -319,11 +350,11 @@ function PureMessages({
                     addToolApprovalResponse={addToolApprovalResponse}
                     chatId={chatId}
                     isAlvinRequested={isAlvinRequested}
-                    requestedAgentName={requestedAgentName}
                     isFirstAssistantMessage={
                       message.role === "assistant" &&
-                      messages.find((candidate) => candidate.role === "assistant")?.id ===
-                        message.id
+                      messages.find(
+                        (candidate) => candidate.role === "assistant"
+                      )?.id === message.id
                     }
                     isLoading={
                       status === "streaming" && messages.length - 1 === index
@@ -333,6 +364,7 @@ function PureMessages({
                     onEdit={onEditMessage}
                     onPlanSelection={handlePlanSelection}
                     regenerate={regenerate}
+                    requestedAgentName={requestedAgentName}
                     requiresScrollPadding={
                       hasSentMessage && index === messages.length - 1
                     }
@@ -348,22 +380,26 @@ function PureMessages({
               );
             })}
 
-            {missionId && missionSquadStatus && missionSquadStatus !== "planned" ? (
-              <MissionBuildProgress missionId={missionId} status={missionSquadStatus} />
+            {missionId &&
+            missionSquadStatus &&
+            missionSquadStatus !== "planned" ? (
+              <MissionBuildProgress
+                missionId={missionId}
+                status={missionSquadStatus}
+              />
             ) : null}
-
 
             {status === "submitted" &&
               messages.at(-1)?.role !== "assistant" && (
                 <ThinkingMessage
                   agentAvatar={
-                    (missionIsActive || !!missionId)
-                      ? chiefAgent?.avatarUrl ?? alvinMessenger.avatarUrl
+                    missionIsActive || !!missionId
+                      ? (chiefAgent?.avatarUrl ?? alvinMessenger.avatarUrl)
                       : alvinMessenger.avatarUrl
                   }
                   agentName={
-                    (missionIsActive || !!missionId)
-                      ? chiefAgent?.name ?? "Chef d'équipe"
+                    missionIsActive || !!missionId
+                      ? (chiefAgent?.name ?? "Chef d'équipe")
                       : alvinMessenger.name
                   }
                 />

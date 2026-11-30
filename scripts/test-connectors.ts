@@ -6,10 +6,21 @@ import {
   listConnectorDefinitions,
   toPublicConnectorDefinition,
 } from "../lib/idealy/connectors";
+import { DEFAULT_CONNECTORS_CATALOG } from "../sidealy/src/components/connectors/default-connectors";
 
 async function main() {
   const definitions = listConnectorDefinitions();
   assert(definitions.length >= 8);
+  const fallbackIds = DEFAULT_CONNECTORS_CATALOG.map((connector) =>
+    connector.id === "google" ? "google-drive" : connector.id
+  ).sort((left, right) => left.localeCompare(right));
+  assert.deepEqual(
+    fallbackIds,
+    definitions
+      .map((connector) => connector.id)
+      .sort((left, right) => left.localeCompare(right)),
+    "The offline Sidealy catalog must contain every server connector."
+  );
 
   const [
     catalogRoute,
@@ -42,6 +53,21 @@ async function main() {
   assert.match(imageRoute, /checkIpRateLimit/);
   assert.match(connectorStatusRoute, /"pexels"/);
   assert.match(connectorStatusRoute, /hasEnvironmentValue\("PEXELS_API_KEY"\)/);
+  assert.match(connectorStatusRoute, /const supabaseUserId =/);
+  assert.match(
+    connectorStatusRoute,
+    /const admin = supabaseUserId \? getSupabaseAdmin\(\) : null;/
+  );
+  assert.match(
+    connectorStatusRoute,
+    /if \(accessToken && anonKey && !admin\)/,
+    "Use the Edge Function when the session has no Supabase user ID."
+  );
+  assert.match(
+    connectorStatusRoute,
+    /\.eq\("user_id", supabaseUserId\)/,
+    "The service-role lookup must use the authenticated Supabase user UUID."
+  );
 
   for (const provider of [
     "github",

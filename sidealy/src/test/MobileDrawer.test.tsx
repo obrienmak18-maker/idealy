@@ -71,10 +71,12 @@ describe("MobileDrawer navigation parity", () => {
     expect(screen.getByRole("button", { name: "Library" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Connectors" })).toBeVisible();
     expect(screen.queryByRole("button", { name: /agents/i })).toBeNull();
-    expect(screen.getByRole("button", { name: "Friendly greeting" })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Friendly greeting" })
+    ).toBeVisible();
     expect(container.querySelector(".lucide-message-square")).toBeNull();
     expect(screen.getByRole("button", { name: "New chat" })).toHaveClass(
-      "bg-gradient-to-r",
+      "bg-gradient-to-r"
     );
   });
 });

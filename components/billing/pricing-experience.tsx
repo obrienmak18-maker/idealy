@@ -5,8 +5,8 @@ import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useState } from "react";
 import { PRICING_DISPLAY } from "@/config/pricing-display";
-import type { IdealyWay } from "@/lib/idealy/product-contract";
 import { powerPlanPolicy } from "@/lib/idealy/power-policy";
+import type { IdealyWay } from "@/lib/idealy/product-contract";
 import { cn } from "@/lib/utils";
 
 type Locale = "fr" | "en" | "es";
@@ -27,6 +27,7 @@ const copy = {
     core: "All four work paths are included in every plan",
     footer:
       "Pro and Business payments are processed through Stripe. Enterprise is available by quote.",
+    levels: ["Starter", "Pro", "Business", "Enterprise"],
     loading: "Opening Stripe…",
     max: "Included Power to be confirmed",
     month: "Monthly",
@@ -35,7 +36,6 @@ const copy = {
     points: "Power Points per month",
     powerUnavailable: "Custom Power amounts are not billable yet.",
     quote: "Custom",
-    levels: ["Starter", "Pro", "Business", "Enterprise"],
     save: "≈ 16% annual savings",
     saveCompact: "≈ 16% saved",
     starts: "Core tools to create and guide your projects.",
@@ -54,6 +54,7 @@ const copy = {
     core: "Las cuatro vías de trabajo están incluidas en todos los planes",
     footer:
       "Los pagos de Pro y Business se procesan a través de Stripe. Enterprise está disponible bajo presupuesto.",
+    levels: ["Inicial", "Pro", "Business", "Enterprise"],
     loading: "Abriendo Stripe…",
     max: "Power incluido por confirmar",
     month: "Mensual",
@@ -63,7 +64,6 @@ const copy = {
     powerUnavailable:
       "Las cantidades personalizadas de Power aún no se pueden facturar.",
     quote: "A medida",
-    levels: ["Inicial", "Pro", "Business", "Enterprise"],
     save: "≈ 16% de ahorro anual",
     saveCompact: "≈ 16% de ahorro",
     starts: "Las herramientas esenciales para crear y gestionar proyectos.",
@@ -82,6 +82,7 @@ const copy = {
     core: "Les quatre voies de travail sont incluses dans chaque offre",
     footer:
       "Les paiements Pro et Business sont traités via Stripe. L’offre Enterprise est proposée sur devis.",
+    levels: ["Découverte", "Pro", "Business", "Enterprise"],
     loading: "Ouverture de Stripe…",
     max: "Power inclus à confirmer",
     month: "Mensuel",
@@ -91,7 +92,6 @@ const copy = {
     powerUnavailable:
       "La quantité personnalisée de Power n’est pas encore facturable.",
     quote: "Sur devis",
-    levels: ["Découverte", "Pro", "Business", "Enterprise"],
     save: "≈ 16 % d’économie annuelle",
     saveCompact: "≈ 16 % d’économie",
     starts: "Les outils essentiels pour créer et piloter vos projets.",
@@ -233,18 +233,37 @@ export function PricingExperience({
       )}
       id="plans"
     >
-      <header className={cn("mx-auto max-w-3xl text-center", isDialog ? "mb-5 sm:mb-6" : "mb-9 sm:mb-12")}>
+      <header
+        className={cn(
+          "mx-auto max-w-3xl text-center",
+          isDialog ? "mb-5 sm:mb-6" : "mb-9 sm:mb-12"
+        )}
+      >
         <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.045] px-3 py-1.5 text-xs text-white/70">
           <Sparkles aria-hidden="true" className="size-3.5 text-orange-300" />{" "}
           {text.tag}
         </div>
-        <h2 className={cn("mt-3 text-balance font-semibold tracking-[-0.04em] text-white", isDialog ? "text-2xl sm:text-3xl" : "mt-4 text-3xl sm:text-4xl")}>
+        <h2
+          className={cn(
+            "mt-3 text-balance font-semibold tracking-[-0.04em] text-white",
+            isDialog ? "text-2xl sm:text-3xl" : "mt-4 text-3xl sm:text-4xl"
+          )}
+        >
           {text.title}
         </h2>
-        <p className={cn("mx-auto mt-2 max-w-2xl text-pretty text-white/60", isDialog ? "text-xs leading-5 sm:text-sm sm:leading-6" : "mt-3 text-sm leading-6 sm:text-base")}>
+        <p
+          className={cn(
+            "mx-auto mt-2 max-w-2xl text-pretty text-white/60",
+            isDialog
+              ? "text-xs leading-5 sm:text-sm sm:leading-6"
+              : "mt-3 text-sm leading-6 sm:text-base"
+          )}
+        >
           {text.subtitle}
         </p>
-        <fieldset className={cn("min-w-0 border-0 p-0", isDialog ? "mt-4" : "mt-6")}>
+        <fieldset
+          className={cn("min-w-0 border-0 p-0", isDialog ? "mt-4" : "mt-6")}
+        >
           <legend className="sr-only">
             {locale === "fr"
               ? "Période de facturation"
@@ -256,7 +275,10 @@ export function PricingExperience({
             <button
               aria-pressed={!annual}
               className={cn(
-                cn("rounded-full py-2 text-sm transition-colors", isDialog ? "px-3 sm:px-4" : "px-4"),
+                cn(
+                  "rounded-full py-2 text-sm transition-colors",
+                  isDialog ? "px-3 sm:px-4" : "px-4"
+                ),
                 annual
                   ? "text-white/65 hover:text-white"
                   : "bg-white text-[#11111a]"
@@ -269,7 +291,10 @@ export function PricingExperience({
             <button
               aria-pressed={annual}
               className={cn(
-                cn("flex items-center gap-2 rounded-full py-2 text-sm transition-colors", isDialog ? "px-3 sm:px-4" : "px-4"),
+                cn(
+                  "flex items-center gap-2 rounded-full py-2 text-sm transition-colors",
+                  isDialog ? "px-3 sm:px-4" : "px-4"
+                ),
                 annual
                   ? "bg-white text-[#11111a]"
                   : "text-white/65 hover:text-white"
@@ -291,11 +316,23 @@ export function PricingExperience({
         </fieldset>
       </header>
 
-      <div className={cn("flex flex-wrap items-center gap-2 text-sm text-white/60", isDialog ? "mb-4" : "mb-5")}>
+      <div
+        className={cn(
+          "flex flex-wrap items-center gap-2 text-sm text-white/60",
+          isDialog ? "mb-4" : "mb-5"
+        )}
+      >
         <span className="font-medium">{text.core}</span>
       </div>
 
-      <div className={cn("grid items-stretch gap-4", isDialog ? "grid-cols-1 sm:grid-cols-2" : "sm:grid-cols-2 xl:grid-cols-4")}>
+      <div
+        className={cn(
+          "grid items-stretch gap-4",
+          isDialog
+            ? "grid-cols-1 sm:grid-cols-2"
+            : "sm:grid-cols-2 xl:grid-cols-4"
+        )}
+      >
         {chosenPlans.map((tier, index) => {
           const { id, points, features } = tier;
           const basePrice = tier.price;
@@ -328,16 +365,23 @@ export function PricingExperience({
             plan: billingPlan,
             power: points?.toString() ?? "custom",
           });
-          if (way) params.set("way", way);
+          if (way) {
+            params.set("way", way);
+          }
           const href = `/register?${params.toString()}`;
-          const paymentsEnabled = process.env.NEXT_PUBLIC_IDEALY_PAYMENTS_ENABLED === "true";
-          const planIsAvailable = (id === "pro" || id === "business") && paymentsEnabled;
+          const paymentsEnabled =
+            process.env.NEXT_PUBLIC_IDEALY_PAYMENTS_ENABLED === "true";
+          const planIsAvailable =
+            (id === "pro" || id === "business") && paymentsEnabled;
           return (
             <article
               aria-current={isSelected ? "true" : undefined}
               aria-label={`${label} — ${priceLabel}`}
               className={cn(
-                cn("relative flex min-w-0 flex-col rounded-[1.65rem] border", isDialog ? "p-4 sm:p-5" : "p-6"),
+                cn(
+                  "relative flex min-w-0 flex-col rounded-[1.65rem] border",
+                  isDialog ? "p-4 sm:p-5" : "p-6"
+                ),
                 isSelected
                   ? "border-orange-300/70 bg-orange-400/[0.08] ring-1 ring-orange-300/30"
                   : isPopular
@@ -364,7 +408,12 @@ export function PricingExperience({
                       : "Most chosen"}
                 </span>
               ) : null}
-              <h3 className={cn("mt-1 font-semibold tracking-tight text-white", isDialog ? "text-lg sm:text-xl" : "text-xl")}>
+              <h3
+                className={cn(
+                  "mt-1 font-semibold tracking-tight text-white",
+                  isDialog ? "text-lg sm:text-xl" : "text-xl"
+                )}
+              >
                 {label}
               </h3>
               <p className="mt-2 min-h-10 text-xs leading-5 text-white/55">
@@ -377,7 +426,12 @@ export function PricingExperience({
                   </span>
                 ) : (
                   <>
-                    <span className={cn("font-semibold tracking-[-.04em] text-white", isDialog ? "text-2xl sm:text-3xl" : "text-3xl")}>
+                    <span
+                      className={cn(
+                        "font-semibold tracking-[-.04em] text-white",
+                        isDialog ? "text-2xl sm:text-3xl" : "text-3xl"
+                      )}
+                    >
                       {shownPrice.toFixed(2)} €
                     </span>
                     <span className="ml-1 text-xs text-white/45">
@@ -398,18 +452,23 @@ export function PricingExperience({
                 )}
               </div>
               <div className="my-4 flex min-h-[3.75rem] items-center border-y border-white/10 py-3 text-xs text-white/70">
-                {points !== null ? (
+                {points === null ? (
+                  <span>{text.quote}</span>
+                ) : (
                   <span className="font-semibold text-white">
                     {points.toLocaleString(locale)} {text.points}
                   </span>
-                ) : (
-                  <span>{text.quote}</span>
                 )}
               </div>
               <p className="mb-2 text-[10px] font-medium uppercase tracking-[.12em] text-white/40">
                 {index > 1 ? text.all : text.starts}
               </p>
-              <ul className={cn("mb-6 flex-1 space-y-2.5 leading-5 text-white/75", isDialog ? "text-sm" : "text-xs")}>
+              <ul
+                className={cn(
+                  "mb-6 flex-1 space-y-2.5 leading-5 text-white/75",
+                  isDialog ? "text-sm" : "text-xs"
+                )}
+              >
                 {features.map((feature) => (
                   <li className="flex gap-2" key={feature}>
                     <Check
@@ -422,7 +481,10 @@ export function PricingExperience({
               </ul>
               {id === "free" ? (
                 <Link
-                  className={cn("inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-white/15 px-3 text-center font-medium text-white/80 transition hover:bg-white/[0.07]", isDialog ? "text-sm" : "text-xs")}
+                  className={cn(
+                    "inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-white/15 px-3 text-center font-medium text-white/80 transition hover:bg-white/[0.07]",
+                    isDialog ? "text-sm" : "text-xs"
+                  )}
                   href={href}
                 >
                   {locale === "fr"
@@ -437,7 +499,10 @@ export function PricingExperience({
                 session?.user?.type !== "guest" ? (
                   <button
                     className={cn(
-                      cn("inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-3 text-center font-semibold transition disabled:cursor-not-allowed disabled:opacity-50", isDialog ? "text-sm" : "text-xs"),
+                      cn(
+                        "inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-3 text-center font-semibold transition disabled:cursor-not-allowed disabled:opacity-50",
+                        isDialog ? "text-sm" : "text-xs"
+                      ),
                       isPopular
                         ? "bg-white text-[#11111a] hover:bg-white/90"
                         : "border border-white/15 text-white/80 hover:bg-white/[0.07]"
@@ -462,7 +527,10 @@ export function PricingExperience({
                 ) : (
                   <Link
                     className={cn(
-                      cn("inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-3 text-center font-semibold transition", isDialog ? "text-sm" : "text-xs"),
+                      cn(
+                        "inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-3 text-center font-semibold transition",
+                        isDialog ? "text-sm" : "text-xs"
+                      ),
                       isPopular
                         ? "bg-white text-[#11111a] hover:bg-white/90"
                         : "border border-white/15 text-white/80 hover:bg-white/[0.07]"
@@ -479,7 +547,10 @@ export function PricingExperience({
                 )
               ) : (
                 <button
-                  className={cn("inline-flex min-h-11 cursor-not-allowed items-center justify-center gap-2 rounded-full border border-white/10 px-3 text-center font-medium text-white/40", isDialog ? "text-sm" : "text-xs")}
+                  className={cn(
+                    "inline-flex min-h-11 cursor-not-allowed items-center justify-center gap-2 rounded-full border border-white/10 px-3 text-center font-medium text-white/40",
+                    isDialog ? "text-sm" : "text-xs"
+                  )}
                   disabled
                   title={text.unavailable}
                   type="button"
@@ -499,7 +570,12 @@ export function PricingExperience({
           {checkoutError}
         </p>
       ) : null}
-      <p className={cn("mx-auto max-w-3xl text-center leading-5 text-white/35", isDialog ? "mt-4 text-xs" : "mt-5 text-[11px]")}>
+      <p
+        className={cn(
+          "mx-auto max-w-3xl text-center leading-5 text-white/35",
+          isDialog ? "mt-4 text-xs" : "mt-5 text-[11px]"
+        )}
+      >
         {text.footer}
       </p>
     </section>

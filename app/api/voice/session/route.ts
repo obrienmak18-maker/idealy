@@ -23,7 +23,10 @@ export async function GET(request: Request) {
   try {
     profile = await getMyIdealyOnboardingStatus({ request });
   } catch (error) {
-    console.error("[Live Voice] Could not load the user's Idealy profile.", error);
+    console.error(
+      "[Live Voice] Could not load the user's Idealy profile.",
+      error
+    );
     return NextResponse.json(
       {
         configured: false,
@@ -38,7 +41,8 @@ export async function GET(request: Request) {
     return NextResponse.json(
       {
         configured: false,
-        error: "Choose a Way in your Idealy profile before starting Live voice.",
+        error:
+          "Choose a Way in your Idealy profile before starting Live voice.",
       },
       { headers: { "Cache-Control": "no-store" }, status: 409 }
     );
@@ -100,10 +104,10 @@ export async function GET(request: Request) {
     "https://generativelanguage.googleapis.com/v1beta/auth_tokens",
     {
       body: JSON.stringify({
-        expireTime: new Date(now + 30 * 60 * 1000).toISOString(),
         bidiGenerateContentSetup: {
           model: `models/${LIVE_MODEL}`,
         },
+        expireTime: new Date(now + 30 * 60 * 1000).toISOString(),
         fieldMask: "model",
         newSessionExpireTime: new Date(now + 60 * 1000).toISOString(),
         uses: 1,

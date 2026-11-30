@@ -202,8 +202,8 @@ export const {
     Credentials({
       async authorize(credentials) {
         const email = String(credentials.email ?? "demo@idealy.local")
-            .trim()
-            .toLowerCase();
+          .trim()
+          .toLowerCase();
         const password = String(credentials.password ?? "demo-password");
 
         try {
@@ -234,7 +234,9 @@ export const {
           try {
             supabaseAuth = await signInWithSupabasePassword(email, password);
           } catch (error) {
-            throw new IdealyCredentialsSignin("service_unavailable", { cause: error });
+            throw new IdealyCredentialsSignin("service_unavailable", {
+              cause: error,
+            });
           }
 
           if (supabaseAuth.status === "confirmation_required") {
@@ -242,12 +244,15 @@ export const {
           }
 
           if (supabaseAuth.status === "invalid_credentials") {
-            let foundUser: Awaited<ReturnType<typeof getUser>>[number] | null = null;
+            let foundUser: Awaited<ReturnType<typeof getUser>>[number] | null =
+              null;
             try {
               const [found] = await getUser(email);
               foundUser = found ?? null;
             } catch (error) {
-              throw new IdealyCredentialsSignin("invalid_credentials", { cause: error });
+              throw new IdealyCredentialsSignin("invalid_credentials", {
+                cause: error,
+              });
             }
 
             if (
@@ -295,7 +300,9 @@ export const {
                   );
                 }
                 await updateUserPassword({ password, userId: foundUser.id });
-                const bridge = await signInFirebaseUserThroughSupabase(email).catch(() => null);
+                const bridge = await signInFirebaseUserThroughSupabase(
+                  email
+                ).catch(() => null);
                 return {
                   ...foundUser,
                   email,
@@ -328,12 +335,15 @@ export const {
             throw new IdealyCredentialsSignin("service_unavailable");
           }
 
-          let localUser: Awaited<ReturnType<typeof getUser>>[number] | null = null;
+          let localUser: Awaited<ReturnType<typeof getUser>>[number] | null =
+            null;
           try {
             const [found] = await getUser(email);
             localUser = found ?? null;
           } catch (error) {
-            throw new IdealyCredentialsSignin("service_unavailable", { cause: error });
+            throw new IdealyCredentialsSignin("service_unavailable", {
+              cause: error,
+            });
           }
 
           if (!localUser) {
@@ -343,14 +353,18 @@ export const {
                 const [created] = await getUser(email);
                 localUser = created ?? null;
               } catch (error) {
-                throw new IdealyCredentialsSignin("service_unavailable", { cause: error });
+                throw new IdealyCredentialsSignin("service_unavailable", {
+                  cause: error,
+                });
               }
             } else {
               try {
                 const [created] = await createUser(email, password);
                 localUser = created ?? null;
               } catch (error) {
-                throw new IdealyCredentialsSignin("service_unavailable", { cause: error });
+                throw new IdealyCredentialsSignin("service_unavailable", {
+                  cause: error,
+                });
               }
             }
           }
@@ -365,7 +379,9 @@ export const {
               supabaseUserId: supabaseAuth.userId,
             });
           } catch (error) {
-            throw new IdealyCredentialsSignin("service_unavailable", { cause: error });
+            throw new IdealyCredentialsSignin("service_unavailable", {
+              cause: error,
+            });
           }
 
           return {
@@ -444,16 +460,17 @@ export const {
               console.error(
                 "[Firebase sign-in] Supabase bridge did not establish a session.",
                 {
-                configured: supabaseAuth.configured,
-                hasAccessToken: Boolean(supabaseAuth.accessToken),
-                hasAuthSecret: Boolean(process.env.AUTH_SECRET?.trim()),
-                hasServiceRoleKey: Boolean(
+                  configured: supabaseAuth.configured,
+                  hasAccessToken: Boolean(supabaseAuth.accessToken),
+                  hasAuthSecret: Boolean(process.env.AUTH_SECRET?.trim()),
+                  hasServiceRoleKey: Boolean(
                     process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
                   ),
-                hasSupabaseUrl: Boolean(process.env.SUPABASE_URL?.trim()),
-                hasUserId: Boolean(supabaseAuth.userId),
-                status: supabaseAuth.status,
-              });
+                  hasSupabaseUrl: Boolean(process.env.SUPABASE_URL?.trim()),
+                  hasUserId: Boolean(supabaseAuth.userId),
+                  status: supabaseAuth.status,
+                }
+              );
               throw new IdealyCredentialsSignin("service_unavailable");
             }
           }
@@ -511,7 +528,7 @@ export const {
             try {
               const [createdUser] = await createUser(
                 effectiveEmail,
-                `firebase-${generateUUID()}`,
+                `firebase-${generateUUID()}`
               );
 
               if (!createdUser) {

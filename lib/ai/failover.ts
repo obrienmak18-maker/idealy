@@ -1,7 +1,7 @@
 import {
+  type InferUIMessageChunk,
   streamText,
   toUIMessageStream,
-  type InferUIMessageChunk,
   type UIMessage,
   type UIMessageChunk,
 } from "ai";
@@ -17,7 +17,7 @@ const RETRYABLE_ERROR_PATTERNS = [
   /invalid api key/i,
   /tool_use_failed|failed to parse tool call arguments|invalid tool/i,
   /quota|rate[\s_-]*limit|high demand|service[_\s-]*unavailable|overloaded|temporarily unavailable|no longer available/i,
-  /econnreset|etimedout|timeout|stalled|fetch failed/i,
+  /econnreset|econnrefused|etimedout|ehostunreach|enetunreach|und_err_connect|socket hang up|connection (?:reset|closed)|timeout|stalled|fetch failed/i,
 ];
 
 const FIRST_OUTPUT_TIMEOUT_MS = 25_000;
@@ -32,12 +32,18 @@ async function readWithTimeout<T>(
       reader.read(),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
-          reject(new Error(`Model stream stalled without output after ${timeoutMs}ms (timeout)`));
+          reject(
+            new Error(
+              `Model stream stalled without output after ${timeoutMs}ms (timeout)`
+            )
+          );
         }, timeoutMs);
       }),
     ]);
   } finally {
-    if (timer) clearTimeout(timer);
+    if (timer) {
+      clearTimeout(timer);
+    }
   }
 }
 
@@ -54,32 +60,61 @@ const SUBSTANTIVE_UI_CHUNKS = new Set([
   "file",
 ]);
 
+function getErrorChain(error: unknown): unknown[] {
+  const chain: unknown[] = [];
+  const visited = new Set<object>();
+  let current = error;
+
+  while (current !== null && current !== undefined && chain.length < 6) {
+    if (typeof current !== "object") {
+      chain.push(current);
+      break;
+    }
+    if (visited.has(current)) {
+      break;
+    }
+
+    visited.add(current);
+    chain.push(current);
+    current = (current as { cause?: unknown }).cause;
+  }
+
+  return chain;
+}
+
 function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message;
-  }
-  if (typeof error === "string") {
-    return error;
-  }
-  try {
-    return JSON.stringify(error);
-  } catch {
-    return String(error);
-  }
+  const details = getErrorChain(error).flatMap((entry) => {
+    if (entry instanceof Error) {
+      return [entry.message];
+    }
+    if (typeof entry === "string") {
+      return [entry];
+    }
+    if (typeof entry === "object" && entry !== null) {
+      const record = entry as { code?: unknown; message?: unknown };
+      return [record.message, record.code].filter(
+        (value): value is string => typeof value === "string"
+      );
+    }
+    return [];
+  });
+
+  return details.join(" ") || String(error);
 }
 
 function getHttpStatusCode(error: unknown): number | undefined {
-  if (!error || typeof error !== "object") {
-    return undefined;
+  for (const entry of getErrorChain(error)) {
+    if (typeof entry !== "object" || entry === null) {
+      continue;
+    }
+    const record = entry as { statusCode?: unknown; status?: unknown };
+    if (typeof record.statusCode === "number") {
+      return record.statusCode;
+    }
+    if (typeof record.status === "number") {
+      return record.status;
+    }
   }
-  const record = error as { statusCode?: unknown; status?: unknown };
-  if (typeof record.statusCode === "number") {
-    return record.statusCode;
-  }
-  if (typeof record.status === "number") {
-    return record.status;
-  }
-  return undefined;
 }
 
 /**
@@ -168,9 +203,12 @@ export function createFailoverUIStream<
 
         try {
           const result = runAttempt(activeModelId);
-          type StreamPart = Parameters<typeof toUIMessageStream>[0]["stream"] extends ReadableStream<infer P>
-            ? P
-            : unknown;
+          type StreamPart =
+            Parameters<
+              typeof toUIMessageStream
+            >[0]["stream"] extends ReadableStream<infer P>
+              ? P
+              : unknown;
           const tappedStream = result.stream.pipeThrough(
             new TransformStream<StreamPart, StreamPart>({
               transform(part, transformController) {
@@ -207,14 +245,21 @@ export function createFailoverUIStream<
             }
 
             if (value.type === "error") {
-              const rawError = capturedRawStreamError ?? value.errorText ?? "Model stream error";
+              const rawError =
+                capturedRawStreamError ??
+                value.errorText ??
+                "Model stream error";
               const shouldRetryPreOutput =
                 !hasEmittedSubstantiveChunk &&
                 index < candidateIds.length - 1 &&
-                (isRetryableModelError(rawError) || value.errorText === "An error occurred.");
+                (isRetryableModelError(rawError) ||
+                  value.errorText === "An error occurred.");
 
               if (shouldRetryPreOutput) {
-                lastError = rawError instanceof Error ? rawError : new Error(extractErrorMessage(rawError));
+                lastError =
+                  rawError instanceof Error
+                    ? rawError
+                    : new Error(extractErrorMessage(rawError));
                 shouldRetryNextCandidate = true;
                 break;
               }
@@ -275,7 +320,11 @@ export function createFailoverUIStream<
       controller.error(
         lastError instanceof Error
           ? lastError
-          : new Error(extractErrorMessage(lastError ?? "All configured AI providers failed."))
+          : new Error(
+              extractErrorMessage(
+                lastError ?? "All configured AI providers failed."
+              )
+            )
       );
     },
   }) as unknown as ReadableStream<InferUIMessageChunk<UI_MESSAGE>>;
@@ -296,7 +345,9 @@ export async function streamTextDeltaWithFailover({
   primaryModelId: string;
   instructions: string;
   prompt: string;
-  experimentalTransform?: Parameters<typeof streamText>[0]["experimental_transform"];
+  experimentalTransform?: Parameters<
+    typeof streamText
+  >[0]["experimental_transform"];
   maxOutputTokens?: number;
   onDelta: (textDelta: string) => void;
 }): Promise<string> {
@@ -335,7 +386,9 @@ export async function streamTextDeltaWithFailover({
       if (emittedText.length > 0) {
         return emittedText;
       }
-      throw new Error(`Model "${activeModelId}" ended without emitting content.`);
+      throw new Error(
+        `Model "${activeModelId}" ended without emitting content.`
+      );
     } catch (error) {
       lastError = error;
       if (
@@ -354,5 +407,7 @@ export async function streamTextDeltaWithFailover({
 
   throw lastError instanceof Error
     ? lastError
-    : new Error("All configured AI providers failed to generate artifact content.");
+    : new Error(
+        "All configured AI providers failed to generate artifact content."
+      );
 }

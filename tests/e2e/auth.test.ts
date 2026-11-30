@@ -6,53 +6,87 @@ test.describe("Authentication Pages", () => {
     locale: "en" | "fr"
   ) {
     await page.context().addCookies([
-        {
-          domain: "localhost",
-          name: "NEXT_LOCALE",
-          path: "/",
-          value: locale,
-        },
-      ]);
+      {
+        domain: "localhost",
+        name: "NEXT_LOCALE",
+        path: "/",
+        value: locale,
+      },
+    ]);
   }
 
   test("login page renders correctly", async ({ page }) => {
     await setLocale(page, "en");
     await page.goto("/login");
     await expect(
-      page.getByRole("heading", { exact: true, name: "Welcome back" })
+      page.getByRole("heading", { exact: true, name: "Welcome back to Idealy" })
     ).toBeVisible();
-    await expect(page.getByRole("link", { exact: true, name: "Back to Idealy" })).toBeVisible();
     await expect(
-      page.getByText("AI can make mistakes. Verify important information before acting.")
+      page.getByRole("link", { exact: true, name: "Back to Idealy" })
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        "AI can make mistakes. Verify important information before acting."
+      )
     ).toBeVisible();
     await expect(page.getByLabel("Email address")).toBeVisible();
     const passwordInput = page.locator('input[name="password"]');
     await expect(passwordInput).toBeVisible();
     await expect(passwordInput).toHaveAttribute("type", "password");
     await expect(
-      page.getByRole("button", { exact: true, name: "Sign in" })
+      page.getByRole("button", { exact: true, name: "Sign In" })
     ).toBeVisible();
     await expect(
-      page.getByRole("link", { exact: true, name: "Create an account" })
+      page.getByRole("link", { exact: true, name: "Create My Account" })
     ).toBeVisible();
+    await expect(page.getByText("or", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("button", { exact: true, name: "Google" })
+    ).toBeVisible();
+    await expect(
+      page.getByText("auth.googleButton", { exact: true })
+    ).toHaveCount(0);
   });
 
-  test("public language choice survives refresh and updates page metadata", async ({ page }) => {
+  test("public language choice survives refresh and updates page metadata", async ({
+    page,
+  }) => {
     await page.goto("/welcome");
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
 
-    await page.getByRole("button", { exact: true, name: "fr" }).click();
+    const frenchButton = page.getByRole("button", {
+      exact: true,
+      name: "fr",
+    });
+    if (await page.evaluate(() => "ontouchstart" in window)) {
+      const buttonBox = await frenchButton.boundingBox();
+      if (!buttonBox) {
+        throw new Error("The French language button is not visible.");
+      }
+      await page.touchscreen.tap(
+        buttonBox.x + buttonBox.width / 2,
+        buttonBox.y + buttonBox.height / 2
+      );
+    } else {
+      await frenchButton.click();
+    }
+    await expect(page.locator("html")).toHaveAttribute("lang", "fr");
     await page.reload();
 
     await expect(page.locator("html")).toHaveAttribute("lang", "fr");
     await expect(page).toHaveTitle(/Passez de l’idée à un projet \| Idealy/);
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+      "content",
+      /Idealy vous aide à clarifier une idée/
+    );
     await expect(
-      page.locator('meta[name="description"]')
-    ).toHaveAttribute("content", /Idealy vous aide à clarifier une idée/);
-    await expect(page.getByText("Inclus sans carte bancaire").first()).toBeVisible();
+      page.getByText("Inclus sans carte bancaire").first()
+    ).toBeVisible();
   });
 
-  test("French authentication pages use translated copy and stay private", async ({ page }) => {
+  test("French authentication pages use translated copy and stay private", async ({
+    page,
+  }) => {
     await setLocale(page, "fr");
     const loginResponse = await page.goto("/login");
 
@@ -60,15 +94,23 @@ test.describe("Authentication Pages", () => {
     await expect(
       page.getByRole("heading", { exact: true, name: "Bon retour sur Idealy" })
     ).toBeVisible();
-    await expect(page.getByRole("link", { exact: true, name: "Retour à Idealy" })).toBeVisible();
     await expect(
-      page.getByText("L’IA peut se tromper. Vérifiez les informations importantes avant d’agir.")
+      page.getByRole("link", { exact: true, name: "Retour à Idealy" })
     ).toBeVisible();
     await expect(
-      page.getByText("Retrouvez vos workspaces et poursuivez vos développements.")
+      page.getByText(
+        "L’IA peut se tromper. Vérifiez les informations importantes avant d’agir."
+      )
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        "Retrouvez vos workspaces et poursuivez vos développements."
+      )
     ).toBeVisible();
     await expect(page.getByLabel("Adresse e-mail")).toBeVisible();
-    await expect(page.getByLabel("Mot de passe")).toBeVisible();
+    await expect(
+      page.getByLabel("Mot de passe", { exact: true })
+    ).toBeVisible();
     await expect(
       page.getByRole("button", { exact: true, name: "Se connecter" })
     ).toBeVisible();
@@ -78,7 +120,9 @@ test.describe("Authentication Pages", () => {
     await expect(
       page.getByRole("button", { exact: true, name: "Google" })
     ).toBeVisible();
-    await expect(page.getByText("auth.googleButton", { exact: true })).toHaveCount(0);
+    await expect(
+      page.getByText("auth.googleButton", { exact: true })
+    ).toHaveCount(0);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
       "content",
       /noindex/
@@ -87,7 +131,10 @@ test.describe("Authentication Pages", () => {
 
     await page.goto("/register");
     await expect(
-      page.getByRole("heading", { exact: true, name: "Créez votre espace Idealy" })
+      page.getByRole("heading", {
+        exact: true,
+        name: "Créez votre espace Idealy",
+      })
     ).toBeVisible();
     await expect(
       page.getByRole("button", { exact: true, name: "Google" })
@@ -109,7 +156,7 @@ test.describe("Authentication Pages", () => {
     ).toBeVisible();
     await expect(
       page.getByRole("checkbox", {
-        name: "I accept the terms of service and privacy policy.",
+        name: "I agree to the terms of service and the privacy policy.",
       })
     ).toBeVisible();
     await expect(
@@ -119,10 +166,10 @@ test.describe("Authentication Pages", () => {
       page.getByRole("link", { exact: true, name: "privacy policy" })
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { exact: true, name: "Create account" })
+      page.getByRole("button", { exact: true, name: "Create My Account" })
     ).toBeVisible();
     await expect(
-      page.getByRole("link", { exact: true, name: "Sign in" })
+      page.getByRole("link", { exact: true, name: "Sign In" })
     ).toBeVisible();
   });
 
@@ -130,7 +177,7 @@ test.describe("Authentication Pages", () => {
     await setLocale(page, "en");
     await page.goto("/login");
     await page
-      .getByRole("link", { exact: true, name: "Create an account" })
+      .getByRole("link", { exact: true, name: "Create My Account" })
       .click();
     await expect(page).toHaveURL("/register");
   });
@@ -138,7 +185,7 @@ test.describe("Authentication Pages", () => {
   test("can navigate from register to login", async ({ page }) => {
     await setLocale(page, "en");
     await page.goto("/register");
-    await page.getByRole("link", { exact: true, name: "Sign in" }).click();
+    await page.getByRole("link", { exact: true, name: "Sign In" }).click();
     await expect(page).toHaveURL("/login");
   });
 
@@ -156,7 +203,7 @@ test.describe("Authentication Pages", () => {
       page
         .getByRole("alert")
         .filter({
-          hasText: "Google n’a pas terminé la connexion.",
+          hasText: "La connexion Google n’a pas abouti.",
         })
         .first()
     ).toBeVisible();

@@ -22,12 +22,12 @@ import {
   getAgentsForWay,
   STATIC_AGENT_REGISTRY,
 } from "../../services/agentRegistry";
-import { authenticatedFetch } from "../../services/firebase";
 import {
   CHAT_EXECUTABLE_CONNECTOR_IDS,
-  toUiConnectorDefinition,
   type PublicConnectorDefinition,
+  toUiConnectorDefinition,
 } from "../../services/connectors";
+import { authenticatedFetch } from "../../services/firebase";
 import { useTranslation } from "../../services/i18n";
 import type { Attachment } from "../../types";
 import { getConnectorBrandLogo } from "../connectors/brand-logos";
@@ -324,7 +324,9 @@ export const Composer: React.FC<ComposerProps> = ({
   const [verifiedConnectorIds, setVerifiedConnectorIds] = useState<Set<string>>(
     new Set()
   );
-  const [connectorCatalog, setConnectorCatalog] = useState(DEFAULT_CONNECTORS_CATALOG);
+  const [connectorCatalog, setConnectorCatalog] = useState(
+    DEFAULT_CONNECTORS_CATALOG
+  );
 
   useEffect(() => {
     let active = true;
@@ -333,10 +335,14 @@ export const Composer: React.FC<ComposerProps> = ({
       credentials: "same-origin",
     })
       .then(async (response: Response) => {
-        if (!response.ok) return;
+        if (!response.ok) {
+          return;
+        }
         const payload = await response.json().catch(() => null);
         if (active && Array.isArray(payload?.connectors)) {
-          const apiCatalog = (payload.connectors as PublicConnectorDefinition[]).map((item) =>
+          const apiCatalog = (
+            payload.connectors as PublicConnectorDefinition[]
+          ).map((item) =>
             toUiConnectorDefinition(item, (category) => category)
           );
           setConnectorCatalog(apiCatalog);
@@ -363,9 +369,10 @@ export const Composer: React.FC<ComposerProps> = ({
           const connected = new Set<string>();
           for (const item of data.integrations) {
             const connectionType = item.connectionType ?? item.connection_type;
-            const isUsable = connectionType === "oauth"
-              ? ["active", "connected"].includes(item.status)
-              : ["available", "active", "connected"].includes(item.status);
+            const isUsable =
+              connectionType === "oauth"
+                ? ["active", "connected"].includes(item.status)
+                : ["available", "active", "connected"].includes(item.status);
             if (item.serverReady && isUsable) {
               connected.add(item.provider);
               if (item.provider === "google-drive") {
@@ -383,9 +390,10 @@ export const Composer: React.FC<ComposerProps> = ({
   }, []);
 
   const availableConnectors = useMemo(() => {
-    const catalog = connectorCatalog.filter((connector) =>
-      CHAT_EXECUTABLE_CONNECTOR_IDS.has(connector.id) &&
-      verifiedConnectorIds.has(connector.id)
+    const catalog = connectorCatalog.filter(
+      (connector) =>
+        CHAT_EXECUTABLE_CONNECTOR_IDS.has(connector.id) &&
+        verifiedConnectorIds.has(connector.id)
     );
     if (!slashQuery) {
       return catalog;
@@ -1225,9 +1233,10 @@ export const Composer: React.FC<ComposerProps> = ({
 
             {/* Attached Connectors Badges (colored brand icon + color name) */}
             {attachedConnectors.map((cId) => {
-              const connector = connectorCatalog.find(
-                (c) => c.id === cId
-              ) || { id: cId, name: cId };
+              const connector = connectorCatalog.find((c) => c.id === cId) || {
+                id: cId,
+                name: cId,
+              };
               return (
                 <div
                   className="flex items-center gap-1.5 rounded-xl bg-bg-surface border border-border-subtle px-2.5 py-1 text-xs font-semibold shadow-xs animate-scale-in text-text-main"
@@ -1580,8 +1589,14 @@ export const Composer: React.FC<ComposerProps> = ({
                       </div>
 
                       <div className="space-y-1 px-0.5">
-                        {connectorCatalog.filter((connector) => CHAT_EXECUTABLE_CONNECTOR_IDS.has(connector.id) && verifiedConnectorIds.has(connector.id)).slice(0, 5).map(
-                          (connector) => {
+                        {connectorCatalog
+                          .filter(
+                            (connector) =>
+                              CHAT_EXECUTABLE_CONNECTOR_IDS.has(connector.id) &&
+                              verifiedConnectorIds.has(connector.id)
+                          )
+                          .slice(0, 5)
+                          .map((connector) => {
                             const isAttached = attachedConnectors.includes(
                               connector.id
                             );
@@ -1619,8 +1634,7 @@ export const Composer: React.FC<ComposerProps> = ({
                                 </span>
                               </button>
                             );
-                          }
-                        )}
+                          })}
                       </div>
 
                       <div className="pt-1.5 border-t border-[var(--dsw-alias-border-l1)]">

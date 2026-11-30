@@ -1,4 +1,5 @@
-import { useApp } from "../context/AppContext";
+import { useCallback, useContext } from "react";
+import { AppContext } from "../context/AppContext";
 
 export type LanguageCode = "en" | "fr" | "es";
 
@@ -164,39 +165,48 @@ export const DICTIONARIES: Record<LanguageCode, Record<string, string>> = {
     "composer.toConnect": "Connect first",
     "composer.webSearch": "Web Search",
     "connectors.accountLabel": "Connected account",
-    "connectors.accountStatusUnknown": "The catalog is available, but Idealy could not verify your account connection.",
+    "connectors.accountStatusUnknown":
+      "The catalog is available, but Idealy could not verify your account connection.",
     "connectors.all": "All",
     "connectors.available": "Available",
+    "connectors.catalogUnavailable":
+      "The connector catalog could not be refreshed. Showing the saved catalog.",
     "connectors.category.all": "All",
     "connectors.category.data": "Files & data",
     "connectors.category.dev": "Development",
     "connectors.category.productivity": "Productivity",
     "connectors.clearSearch": "Clear search",
+    "connectors.configurationRequired": "Server setup required",
     "connectors.configured": "Configured",
     "connectors.connect": "Connect",
     "connectors.connected": "Connected",
-    "connectors.configurationRequired": "Server setup required",
     "connectors.connectWith": "Connect {name}",
     "connectors.description.canva":
       "Connect Canva to find, create, and export designs.",
+    "connectors.description.exa":
+      "Search the web and retrieve sourced information with Exa.",
+    "connectors.description.fal":
+      "Generate images through the configured Idealy server.",
     "connectors.description.figma":
       "Connect Figma to read files and export approved design assets.",
     "connectors.description.github":
       "Connect GitHub to work with repositories and pull requests.",
     "connectors.description.google":
       "Connect Google Drive to use files you authorize.",
+    "connectors.description.google-cloud":
+      "Google Cloud access is planned for a later release.",
     "connectors.description.notion":
       "Connect Notion to work with pages you authorize.",
+    "connectors.description.postgres":
+      "Use an existing PostgreSQL database through the server.",
     "connectors.description.slack":
       "Connect Slack to use approved workspace actions.",
+    "connectors.description.stripe":
+      "Read billing data linked to your Idealy account.",
+    "connectors.description.supabase":
+      "Use Idealy project data through its secured backend.",
     "connectors.description.vercel":
       "Connect Vercel to review projects and manage deployments.",
-    "connectors.description.exa": "Search the web and retrieve sourced information with Exa.",
-    "connectors.description.fal": "Generate images through the configured Idealy server.",
-    "connectors.description.google-cloud": "Google Cloud access is planned for a later release.",
-    "connectors.description.postgres": "Use an existing PostgreSQL database through the server.",
-    "connectors.description.stripe": "Read billing data linked to your Idealy account.",
-    "connectors.description.supabase": "Use Idealy project data through its secured backend.",
     "connectors.disconnect": "Disconnect",
     "connectors.disconnected": "Disconnected from {name}.",
     "connectors.disconnectFailed": "Could not disconnect this account.",
@@ -206,20 +216,22 @@ export const DICTIONARIES: Record<LanguageCode, Record<string, string>> = {
     "connectors.error": "Connection error",
     "connectors.expired": "Reconnect required",
     "connectors.loading": "Loading available connectors…",
+    "connectors.notConnected": "Not connected",
     "connectors.oauthNote":
       "You will sign in on the provider’s website. Idealy never asks you to paste an API key.",
-    "connectors.notConnected": "Not connected",
-    "connectors.planned": "Planned",
-    "connectors.plannedDescription": "This connector is not available yet.",
-    "connectors.serverConfigurationRequired": "This connector needs server setup before you can connect it.",
-    "connectors.serverManagedDescription": "Idealy manages this connector on the server. No separate account connection is needed.",
     "connectors.openNavigation": "Open navigation",
     "connectors.permissionsTitle": "What Idealy can do",
+    "connectors.planned": "Planned",
+    "connectors.plannedDescription": "This connector is not available yet.",
     "connectors.redirecting": "Opening secure sign-in…",
     "connectors.returnError": "Connection failed: {error}",
     "connectors.returnSuccess": "Connected to {name}.",
     "connectors.searchLabel": "Search connectors",
     "connectors.searchPlaceholder": "Search connectors",
+    "connectors.serverConfigurationRequired":
+      "This connector needs server setup before you can connect it.",
+    "connectors.serverManagedDescription":
+      "Idealy manages this connector on the server. No separate account connection is needed.",
     "connectors.startFailed": "Could not start secure sign-in.",
     "connectors.statusUnavailable":
       "Connector status is unavailable right now.",
@@ -344,7 +356,7 @@ export const DICTIONARIES: Record<LanguageCode, Record<string, string>> = {
       "Your browser calls same-origin APIs. Provider secrets remain server-side. Prompts and workspace context sent to models are processed by the configured AI provider.",
     "settings.privacyTitle": "Privacy and access",
     "settings.quotaOutOf": " out of {limit}",
-    "settings.quotaRemaining": "Quota: {remaining} remaining",
+    "settings.quotaRemaining": "Free generations: {remaining}",
     "settings.readPrivacyPolicy": "Read privacy policy",
     "settings.remainingChanges": "mode changes available this month",
     "settings.resourceCredits": "Resource credits",
@@ -685,39 +697,49 @@ export const DICTIONARIES: Record<LanguageCode, Record<string, string>> = {
     "composer.toConnect": "Conectar primero",
     "composer.webSearch": "Búsqueda web",
     "connectors.accountLabel": "Cuenta conectada",
-    "connectors.accountStatusUnknown": "El catálogo está disponible, pero Idealy no pudo verificar la conexión de tu cuenta.",
+    "connectors.accountStatusUnknown":
+      "El catálogo está disponible, pero Idealy no pudo verificar la conexión de tu cuenta.",
     "connectors.all": "Todos",
     "connectors.available": "Disponibles",
+    "connectors.catalogUnavailable":
+      "No se pudo actualizar el catálogo de conectores. Se muestra la copia guardada.",
     "connectors.category.all": "Todos",
     "connectors.category.data": "Archivos y datos",
     "connectors.category.dev": "Desarrollo",
     "connectors.category.productivity": "Productividad",
     "connectors.clearSearch": "Borrar búsqueda",
+    "connectors.configurationRequired":
+      "Se requiere configuración del servidor",
     "connectors.configured": "Configurado",
     "connectors.connect": "Conectar",
     "connectors.connected": "Conectado",
-    "connectors.configurationRequired": "Se requiere configuración del servidor",
     "connectors.connectWith": "Conectar {name}",
     "connectors.description.canva":
       "Conecta Canva para buscar, crear y exportar diseños.",
+    "connectors.description.exa":
+      "Busca en la web y recupera información con fuentes mediante Exa.",
+    "connectors.description.fal":
+      "Genera imágenes desde el servidor configurado de Idealy.",
     "connectors.description.figma":
       "Conecta Figma para leer archivos y exportar recursos de diseño aprobados.",
     "connectors.description.github":
       "Conecta GitHub para trabajar con repositorios y pull requests.",
     "connectors.description.google":
       "Conecta Google Drive para usar los archivos que autorices.",
+    "connectors.description.google-cloud":
+      "El acceso a Google Cloud está previsto para una versión futura.",
     "connectors.description.notion":
       "Conecta Notion para trabajar con las páginas que autorices.",
+    "connectors.description.postgres":
+      "Usa una base de datos PostgreSQL existente desde el servidor.",
     "connectors.description.slack":
       "Conecta Slack para usar las acciones aprobadas del espacio.",
+    "connectors.description.stripe":
+      "Consulta los datos de facturación vinculados a tu cuenta de Idealy.",
+    "connectors.description.supabase":
+      "Usa los datos del proyecto Idealy mediante el backend seguro.",
     "connectors.description.vercel":
       "Conecta Vercel para revisar proyectos y gestionar despliegues.",
-    "connectors.description.exa": "Busca en la web y recupera información con fuentes mediante Exa.",
-    "connectors.description.fal": "Genera imágenes desde el servidor configurado de Idealy.",
-    "connectors.description.google-cloud": "El acceso a Google Cloud está previsto para una versión futura.",
-    "connectors.description.postgres": "Usa una base de datos PostgreSQL existente desde el servidor.",
-    "connectors.description.stripe": "Consulta los datos de facturación vinculados a tu cuenta de Idealy.",
-    "connectors.description.supabase": "Usa los datos del proyecto Idealy mediante el backend seguro.",
     "connectors.disconnect": "Desconectar",
     "connectors.disconnected": "Se desconectó {name}.",
     "connectors.disconnectFailed": "No se pudo desconectar esta cuenta.",
@@ -727,20 +749,23 @@ export const DICTIONARIES: Record<LanguageCode, Record<string, string>> = {
     "connectors.error": "Error de conexión",
     "connectors.expired": "Se requiere volver a conectar",
     "connectors.loading": "Cargando conectores disponibles…",
+    "connectors.notConnected": "No conectado",
     "connectors.oauthNote":
       "Iniciarás sesión en el sitio del proveedor. Idealy nunca te pide que pegues una clave API.",
-    "connectors.notConnected": "No conectado",
-    "connectors.planned": "Planificado",
-    "connectors.plannedDescription": "Este conector todavía no está disponible.",
-    "connectors.serverConfigurationRequired": "Este conector necesita configuración del servidor antes de conectarse.",
-    "connectors.serverManagedDescription": "Idealy gestiona este conector en el servidor. No necesita conectar otra cuenta.",
     "connectors.openNavigation": "Abrir navegación",
     "connectors.permissionsTitle": "Lo que Idealy puede hacer",
+    "connectors.planned": "Planificado",
+    "connectors.plannedDescription":
+      "Este conector todavía no está disponible.",
     "connectors.redirecting": "Abriendo inicio de sesión seguro…",
     "connectors.returnError": "Error de conexión: {error}",
     "connectors.returnSuccess": "Conexión con {name} completada.",
     "connectors.searchLabel": "Buscar conectores",
     "connectors.searchPlaceholder": "Buscar conectores",
+    "connectors.serverConfigurationRequired":
+      "Este conector necesita configuración del servidor antes de conectarse.",
+    "connectors.serverManagedDescription":
+      "Idealy gestiona este conector en el servidor. No necesita conectar otra cuenta.",
     "connectors.startFailed": "No se pudo iniciar el acceso seguro.",
     "connectors.statusUnavailable":
       "El estado de los conectores no está disponible ahora.",
@@ -868,7 +893,7 @@ export const DICTIONARIES: Record<LanguageCode, Record<string, string>> = {
       "El navegador se comunica con las APIs del mismo origen. Los secretos se mantienen en el servidor. Los contenidos son procesados por el proveedor de IA configurado.",
     "settings.privacyTitle": "Privacidad y acceso",
     "settings.quotaOutOf": " de {limit}",
-    "settings.quotaRemaining": "Cuota: {remaining} restante",
+    "settings.quotaRemaining": "Generaciones gratuitas: {remaining}",
     "settings.readPrivacyPolicy": "Leer política de privacidad",
     "settings.remainingChanges": "cambios de modo disponibles este mes",
     "settings.resourceCredits": "Créditos de recurso",
@@ -1213,39 +1238,48 @@ export const DICTIONARIES: Record<LanguageCode, Record<string, string>> = {
     "composer.toConnect": "À connecter",
     "composer.webSearch": "Recherche Web",
     "connectors.accountLabel": "Compte connecté",
-    "connectors.accountStatusUnknown": "Le catalogue est disponible, mais Idealy n’a pas pu vérifier la connexion de votre compte.",
+    "connectors.accountStatusUnknown":
+      "Le catalogue est disponible, mais Idealy n’a pas pu vérifier la connexion de votre compte.",
     "connectors.all": "Tous",
     "connectors.available": "Disponibles",
+    "connectors.catalogUnavailable":
+      "Le catalogue n’a pas pu être actualisé. La copie enregistrée s’affiche.",
     "connectors.category.all": "Tous",
     "connectors.category.data": "Fichiers et données",
     "connectors.category.dev": "Développement",
     "connectors.category.productivity": "Productivité",
     "connectors.clearSearch": "Effacer la recherche",
+    "connectors.configurationRequired": "Configuration du serveur requise",
     "connectors.configured": "Configuré",
     "connectors.connect": "Connecter",
     "connectors.connected": "Connecté",
-    "connectors.configurationRequired": "Configuration du serveur requise",
     "connectors.connectWith": "Connecter {name}",
     "connectors.description.canva":
       "Connectez Canva pour rechercher, créer et exporter des designs.",
+    "connectors.description.exa":
+      "Recherchez sur le Web et récupérez des informations sourcées avec Exa.",
+    "connectors.description.fal":
+      "Générez des images via le serveur Idealy configuré.",
     "connectors.description.figma":
       "Connectez Figma pour lire vos fichiers et exporter les ressources approuvées.",
     "connectors.description.github":
       "Connectez GitHub pour travailler avec vos dépôts et demandes de fusion.",
     "connectors.description.google":
       "Connectez Google Drive pour utiliser les fichiers que vous autorisez.",
+    "connectors.description.google-cloud":
+      "L’accès à Google Cloud est prévu dans une prochaine version.",
     "connectors.description.notion":
       "Connectez Notion pour travailler avec les pages que vous autorisez.",
+    "connectors.description.postgres":
+      "Utilisez une base PostgreSQL existante via le serveur.",
     "connectors.description.slack":
       "Connectez Slack pour utiliser les actions approuvées de votre espace.",
+    "connectors.description.stripe":
+      "Consultez les données de facturation liées à votre compte Idealy.",
+    "connectors.description.supabase":
+      "Utilisez les données du projet Idealy via son backend sécurisé.",
     "connectors.description.vercel":
       "Connectez Vercel pour consulter vos projets et gérer vos déploiements.",
-    "connectors.description.exa": "Recherchez sur le Web et récupérez des informations sourcées avec Exa.",
-    "connectors.description.fal": "Générez des images via le serveur Idealy configuré.",
-    "connectors.description.google-cloud": "L’accès à Google Cloud est prévu dans une prochaine version.",
-    "connectors.description.postgres": "Utilisez une base PostgreSQL existante via le serveur.",
-    "connectors.description.stripe": "Consultez les données de facturation liées à votre compte Idealy.",
-    "connectors.description.supabase": "Utilisez les données du projet Idealy via son backend sécurisé.",
     "connectors.disconnect": "Déconnecter",
     "connectors.disconnected": "{name} a été déconnecté.",
     "connectors.disconnectFailed": "Impossible de déconnecter ce compte.",
@@ -1255,20 +1289,23 @@ export const DICTIONARIES: Record<LanguageCode, Record<string, string>> = {
     "connectors.error": "Erreur de connexion",
     "connectors.expired": "Reconnexion requise",
     "connectors.loading": "Chargement des connecteurs disponibles…",
+    "connectors.notConnected": "Non connecté",
     "connectors.oauthNote":
       "La connexion se fait sur le site du service. Idealy ne vous demande jamais de coller une clé API.",
-    "connectors.notConnected": "Non connecté",
-    "connectors.planned": "Prévu",
-    "connectors.plannedDescription": "Ce connecteur n’est pas encore disponible.",
-    "connectors.serverConfigurationRequired": "Ce connecteur nécessite une configuration serveur avant de pouvoir être connecté.",
-    "connectors.serverManagedDescription": "Idealy gère ce connecteur côté serveur. Aucune autre connexion de compte n’est nécessaire.",
     "connectors.openNavigation": "Ouvrir la navigation",
     "connectors.permissionsTitle": "Ce qu’Idealy peut faire",
+    "connectors.planned": "Prévu",
+    "connectors.plannedDescription":
+      "Ce connecteur n’est pas encore disponible.",
     "connectors.redirecting": "Ouverture de la connexion sécurisée…",
     "connectors.returnError": "Échec de la connexion : {error}",
     "connectors.returnSuccess": "Connexion à {name} réussie.",
     "connectors.searchLabel": "Rechercher des connecteurs",
     "connectors.searchPlaceholder": "Rechercher un connecteur",
+    "connectors.serverConfigurationRequired":
+      "Ce connecteur nécessite une configuration serveur avant de pouvoir être connecté.",
+    "connectors.serverManagedDescription":
+      "Idealy gère ce connecteur côté serveur. Aucune autre connexion de compte n’est nécessaire.",
     "connectors.startFailed": "Impossible de démarrer la connexion sécurisée.",
     "connectors.statusUnavailable":
       "Le statut des connecteurs est indisponible pour le moment.",
@@ -1398,7 +1435,7 @@ export const DICTIONARIES: Record<LanguageCode, Record<string, string>> = {
       "Le navigateur appelle les API du même domaine. Les secrets restent côté serveur. Les contenus envoyés sont traités par le fournisseur configuré.",
     "settings.privacyTitle": "Confidentialité et accès",
     "settings.quotaOutOf": " sur {limit}",
-    "settings.quotaRemaining": "Quota : {remaining} restant",
+    "settings.quotaRemaining": "Générations gratuites : {remaining}",
     "settings.readPrivacyPolicy": "Lire la politique de confidentialité",
     "settings.remainingChanges": "changements de voie restants ce mois-ci",
     "settings.resourceCredits": "Crédits de ressource",
@@ -1584,15 +1621,8 @@ export const DICTIONARIES: Record<LanguageCode, Record<string, string>> = {
 };
 
 export function useTranslation() {
-  let language = "en";
-  try {
-    const app = useApp();
-    if (app?.language) {
-      language = app.language;
-    }
-  } catch {
-    // Outside of AppProvider (e.g. isolated unit tests)
-  }
+  const app = useContext(AppContext);
+  const { language = "en" } = app ?? {};
   const langKey = (
     language === "fr" || language === "es" || language === "en"
       ? language
@@ -1600,21 +1630,27 @@ export function useTranslation() {
   ) as LanguageCode;
   const dict = DICTIONARIES[langKey] || DICTIONARIES.en;
 
-  const t = (key: string, fallback?: string): string =>
-    dict[key] ?? DICTIONARIES.en[key] ?? fallback ?? key;
+  const t = useCallback(
+    (key: string, fallback?: string): string =>
+      dict[key] ?? DICTIONARIES.en[key] ?? fallback ?? key,
+    [dict]
+  );
 
   /** Interpolate `{key}` placeholders: `ti("auth.checkMailVerify", { email })` */
-  const ti = (
-    key: string,
-    vars: Record<string, string | number>,
-    fallback?: string
-  ): string => {
-    let result = t(key, fallback);
-    for (const [k, v] of Object.entries(vars)) {
-      result = result.replaceAll(`{${k}}`, String(v));
-    }
-    return result;
-  };
+  const ti = useCallback(
+    (
+      key: string,
+      vars: Record<string, string | number>,
+      fallback?: string
+    ): string => {
+      let result = t(key, fallback);
+      for (const [k, v] of Object.entries(vars)) {
+        result = result.replaceAll(`{${k}}`, String(v));
+      }
+      return result;
+    },
+    [t]
+  );
 
   return { language: langKey, t, ti };
 }

@@ -7,5 +7,7 @@ const vercelProductionUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
  */
 export const SITE_URL = (
   configuredSiteUrl ||
-  (vercelProductionUrl ? `https://${vercelProductionUrl}` : "https://idealy-ai.vercel.app")
+  (vercelProductionUrl
+    ? `https://${vercelProductionUrl}`
+    : "https://idealy-ai.vercel.app")
 ).replace(/\/$/, "");

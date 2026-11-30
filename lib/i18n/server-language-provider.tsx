@@ -1,6 +1,6 @@
-import { LanguageProvider } from "./provider";
 import { cookies } from "next/headers";
 import type { SupportedLanguage } from "./language-store";
+import { LanguageProvider } from "./provider";
 
 /**
  * Resolves the cookie-backed language within a Suspense boundary, then passes
@@ -13,9 +13,7 @@ export async function ServerLanguageProvider({
 }) {
   const cookieLanguage = (await cookies()).get("NEXT_LOCALE")?.value;
   const initialLanguage: SupportedLanguage =
-    cookieLanguage === "fr" || cookieLanguage === "es"
-      ? cookieLanguage
-      : "en";
+    cookieLanguage === "fr" || cookieLanguage === "es" ? cookieLanguage : "en";
 
   return (
     <LanguageProvider initialLanguage={initialLanguage}>

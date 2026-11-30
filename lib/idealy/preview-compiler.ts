@@ -1,10 +1,6 @@
 import type { MissionFile } from "./mission-files";
 
-export type PreviewCompilationStatus =
-  | "empty"
-  | "building"
-  | "ready"
-  | "error";
+export type PreviewCompilationStatus = "empty" | "building" | "ready" | "error";
 
 export type PreviewCompilationResult = {
   html: string;
@@ -21,14 +17,17 @@ function routePathFromFile(filePath: string): string | null {
   const path = filePath.replace(/^\/+/, "").replaceAll("\\", "/");
 
   // App Router: route groups such as (marketing) do not appear in the URL.
-  const appMatch = path.match(/^(?:src\/)?app\/(?:(.+)\/)?page\.(?:tsx|jsx|js|ts)$/);
+  const appMatch = path.match(
+    /^(?:src\/)?app\/(?:(.+)\/)?page\.(?:tsx|jsx|js|ts)$/
+  );
   if (appMatch) {
     const segments = (appMatch[1] ?? "")
       .split("/")
       .filter(Boolean)
-      .filter((segment) =>
-        !(segment.startsWith("(") && segment.endsWith(")")) &&
-        !segment.startsWith("@")
+      .filter(
+        (segment) =>
+          !(segment.startsWith("(") && segment.endsWith(")")) &&
+          !segment.startsWith("@")
       );
     return ("/" + segments.join("/")).replace(/\/+/g, "/");
   }
@@ -44,8 +43,11 @@ function routePathFromFile(filePath: string): string | null {
     ) {
       return null;
     }
-    if (pagePath === "index") pagePath = "";
-    else if (pagePath.endsWith("/index")) pagePath = pagePath.slice(0, -6);
+    if (pagePath === "index") {
+      pagePath = "";
+    } else if (pagePath.endsWith("/index")) {
+      pagePath = pagePath.slice(0, -6);
+    }
     return ("/" + pagePath).replace(/\/+/g, "/");
   }
 
@@ -73,7 +75,9 @@ export function extractAvailableRoutes(
   const routes = new Map<string, string>();
   for (const file of files) {
     const routePath = routePathFromFile(file.path);
-    if (routePath === null || routes.has(routePath)) continue;
+    if (routePath === null || routes.has(routePath)) {
+      continue;
+    }
 
     const label =
       routePath === "/"
@@ -84,7 +88,9 @@ export function extractAvailableRoutes(
             .map((segment) =>
               segment.replace(/^\[|\]$/g, "").replace(/[-_]/g, " ")
             )
-            .map((segment) => segment.charAt(0).toUpperCase() + segment.slice(1))
+            .map(
+              (segment) => segment.charAt(0).toUpperCase() + segment.slice(1)
+            )
             .join(" / ");
     routes.set(routePath, label);
   }
@@ -109,13 +115,12 @@ function escapePreviewHtml(value: string): string {
 function unsupportedPreviewResult(
   availableRoutes: Array<{ label: string; path: string }>,
   projectTitle: string,
-  imports: string[],
+  imports: string[]
 ): PreviewCompilationResult {
   const escapedTitle = escapePreviewHtml(projectTitle);
   const dependencyList = imports.map(escapePreviewHtml).join(", ");
   const errorMessage = `This preview cannot load unresolved project modules: ${imports.join(", ")}.`;
   return {
-    status: "error",
     availableRoutes,
     errorMessage,
     html: `<!doctype html>
@@ -137,6 +142,7 @@ function unsupportedPreviewResult(
   </main>
 </body>
 </html>`,
+    status: "error",
   };
 }
 
@@ -162,7 +168,6 @@ export function compileProjectPreview({
   // 1. If currently streaming: show live, high-tech animated construction view so it never flashes blank white
   if (isStreaming) {
     return {
-      status: "building",
       availableRoutes,
       html: `<!doctype html>
 <html lang="fr" class="dark">
@@ -339,13 +344,16 @@ export function compileProjectPreview({
   </div>
 </body>
 </html>`,
+      status: "building",
     };
   }
 
   // 2. If completely empty (no files and no code)
-  if ((!files || files.length === 0) && (!singleCodeContent || singleCodeContent.trim().length === 0)) {
+  if (
+    (!files || files.length === 0) &&
+    (!singleCodeContent || singleCodeContent.trim().length === 0)
+  ) {
     return {
-      status: "empty",
       availableRoutes: [{ label: "Aperçu", path: "/" }],
       html: `<!doctype html>
 <html lang="fr">
@@ -370,6 +378,7 @@ export function compileProjectPreview({
   </div>
 </body>
 </html>`,
+      status: "empty",
     };
   }
 
@@ -413,21 +422,33 @@ export function compileProjectPreview({
     );
   const generatedAppFile = hasBundlerModuleEntry
     ? files
-        .filter((file) => /^src\/App\.(?:tsx|jsx|js)$/i.test(file.path.replaceAll("\\", "/").replace(/^\/+/, "")))
+        .filter((file) =>
+          /^src\/App\.(?:tsx|jsx|js)$/i.test(
+            file.path.replaceAll("\\", "/").replace(/^\/+/, "")
+          )
+        )
         .sort((left, right) => (right.version ?? 0) - (left.version ?? 0))[0]
     : undefined;
 
   if (generatedAppFile) {
     codeSource = generatedAppFile.content ?? "";
     projectCssSource = files
-      .filter((file) => file.path.toLowerCase().endsWith(".css") && typeof file.content === "string")
+      .filter(
+        (file) =>
+          file.path.toLowerCase().endsWith(".css") &&
+          typeof file.content === "string"
+      )
       .map((file) => file.content ?? "")
       .join("\n")
       .replace(/<\/style/gi, "<\\/style");
   }
 
   // 4. If codeSource is raw HTML: inject Tailwind & safe error boundary
-  if (codeSource.includes("<!DOCTYPE") || codeSource.includes("<!doctype") || codeSource.includes("<html")) {
+  if (
+    codeSource.includes("<!DOCTYPE") ||
+    codeSource.includes("<!doctype") ||
+    codeSource.includes("<html")
+  ) {
     let completeHtml = codeSource;
     // Inject Tailwind CDN if missing
     if (!completeHtml.includes("tailwindcss.com")) {
@@ -449,16 +470,20 @@ export function compileProjectPreview({
     }
 
     return {
-      status: "ready",
       availableRoutes,
       html: completeHtml,
+      status: "ready",
     };
   }
 
   // 5. Keep unresolved imports visible as a concrete error instead of silently
   // stripping them and rendering an incomplete or blank application.
-  const importPattern = /^\s*import\s+(?:[^'";]*?\s+from\s*)?(['"])([^'"]+)\1\s*;?/gm;
-  const importSpecifiers = Array.from(codeSource.matchAll(importPattern), (match) => match[2]);
+  const importPattern =
+    /^\s*import\s+(?:[^'";]*?\s+from\s*)?(['"])([^'"]+)\1\s*;?/gm;
+  const importSpecifiers = Array.from(
+    codeSource.matchAll(importPattern),
+    (match) => match[2]
+  );
   const supportedImports = new Set([
     "react",
     "react-dom",
@@ -466,11 +491,17 @@ export function compileProjectPreview({
     "lucide-react",
   ]);
   const unsupportedImports = Array.from(new Set(importSpecifiers)).filter(
-    (specifier) => !specifier.toLowerCase().endsWith(".css") && !supportedImports.has(specifier),
+    (specifier) =>
+      !specifier.toLowerCase().endsWith(".css") &&
+      !supportedImports.has(specifier)
   );
 
   if (unsupportedImports.length > 0) {
-    return unsupportedPreviewResult(availableRoutes, projectTitle, unsupportedImports);
+    return unsupportedPreviewResult(
+      availableRoutes,
+      projectTitle,
+      unsupportedImports
+    );
   }
 
   const cleanCode = codeSource
@@ -478,12 +509,20 @@ export function compileProjectPreview({
     .replace(/^export\s+default\s+/gm, "window.__IDEALY_DEFAULT_COMPONENT = ");
   const escapedProjectTitle = escapePreviewHtml(projectTitle);
   const lucideBindings = Array.from(
-    codeSource.matchAll(/^\s*import\s+\{([\s\S]*?)\}\s+from\s+['"]lucide-react['"]\s*;?/gm),
+    codeSource.matchAll(
+      /^\s*import\s+\{([\s\S]*?)\}\s+from\s+['"]lucide-react['"]\s*;?/gm
+    )
   )
     .flatMap((match) => match[1].split(","))
     .map((binding) => binding.trim().split(/\s+as\s+/))
-    .filter((parts) => parts.length > 0 && /^[A-Za-z_$][\w$]*$/.test(parts.at(-1) ?? ""))
-    .map((parts) => `const ${parts.at(-1)} = createDynamicIcon(${JSON.stringify(parts[0])});`)
+    .filter(
+      (parts) =>
+        parts.length > 0 && /^[A-Za-z_$][\w$]*$/.test(parts.at(-1) ?? "")
+    )
+    .map(
+      (parts) =>
+        `const ${parts.at(-1)} = createDynamicIcon(${JSON.stringify(parts[0])});`
+    )
     .join("\n");
 
   const reactHarness = `<!doctype html>
@@ -620,8 +659,8 @@ export function compileProjectPreview({
 </html>`;
 
   return {
-    status: "ready",
     availableRoutes,
     html: reactHarness,
+    status: "ready",
   };
 }
