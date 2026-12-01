@@ -179,6 +179,31 @@ describe("Composer Component & Parasitic @agent Mention Stripping Contract", () 
     expect(options.agents).toEqual([]);
   });
 
+  it("keeps executable connectors visible when account status cannot be verified", async () => {
+    mockAuthenticatedFetch.mockImplementation(
+      async (input: RequestInfo | URL) => {
+        if (input === "/api/idealy/connectors/status") {
+          return new Response("{}", { status: 401 });
+        }
+        return new Response("{}", { status: 503 });
+      }
+    );
+
+    render(<Composer placement="conversation" />);
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "Message à Idealy" }),
+      {
+        target: { value: "/github" },
+      }
+    );
+
+    const githubOption = await screen.findByRole("option", {
+      name: /\/github.*GitHub/i,
+    });
+    expect(githubOption).toBeVisible();
+    expect(screen.getByText("Statut de connexion à vérifier")).toBeVisible();
+  });
+
   it("uses the authenticated server transcription path and inserts editable text without sending", async () => {
     const audio = installFakeDictationAudio();
     mockAuthenticatedFetch.mockImplementation(

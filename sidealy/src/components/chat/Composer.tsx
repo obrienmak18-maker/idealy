@@ -324,6 +324,9 @@ export const Composer: React.FC<ComposerProps> = ({
   const [verifiedConnectorIds, setVerifiedConnectorIds] = useState<Set<string>>(
     new Set()
   );
+  const [connectorStatusState, setConnectorStatusState] = useState<
+    "loading" | "ready" | "unavailable"
+  >("loading");
   const [connectorCatalog, setConnectorCatalog] = useState(
     DEFAULT_CONNECTORS_CATALOG
   );
@@ -362,6 +365,9 @@ export const Composer: React.FC<ComposerProps> = ({
     })
       .then(async (res: Response) => {
         if (!res.ok) {
+          if (active) {
+            setConnectorStatusState("unavailable");
+          }
           return;
         }
         const data = await res.json().catch(() => null);
@@ -381,19 +387,27 @@ export const Composer: React.FC<ComposerProps> = ({
             }
           }
           setVerifiedConnectorIds(connected);
+          setConnectorStatusState("ready");
+        } else if (active) {
+          setConnectorStatusState("unavailable");
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) {
+          setConnectorStatusState("unavailable");
+        }
+      });
     return () => {
       active = false;
     };
   }, []);
 
   const availableConnectors = useMemo(() => {
-    const catalog = connectorCatalog.filter(
-      (connector) =>
-        CHAT_EXECUTABLE_CONNECTOR_IDS.has(connector.id) &&
-        verifiedConnectorIds.has(connector.id)
+    // Keep the executable catalog visible even when account status cannot be
+    // verified. The server remains authoritative when a selected connector is
+    // used; a transient auth/status failure must not erase the user's options.
+    const catalog = connectorCatalog.filter((connector) =>
+      CHAT_EXECUTABLE_CONNECTOR_IDS.has(connector.id)
     );
     if (!slashQuery) {
       return catalog;
@@ -404,7 +418,7 @@ export const Composer: React.FC<ComposerProps> = ({
         c.id.toLowerCase().includes(slashQuery) ||
         c.categoryLabel.toLowerCase().includes(slashQuery)
     );
-  }, [connectorCatalog, slashQuery, verifiedConnectorIds]);
+  }, [connectorCatalog, slashQuery]);
 
   const insertAgentMention = (agentName: string) => {
     const agent = availableAgents.find(
@@ -1428,6 +1442,14 @@ export const Composer: React.FC<ComposerProps> = ({
                       <span className="text-[10px] font-medium text-emerald-400/80 bg-emerald-500/5 px-1.5 py-0.5 rounded">
                         {t("composer.connected")}
                       </span>
+                    ) : connectorStatusState === "loading" ? (
+                      <span className="text-[10px] text-zinc-500 bg-white/5 px-1.5 py-0.5 rounded">
+                        {t("composer.connectorStatusChecking")}
+                      </span>
+                    ) : connectorStatusState === "unavailable" ? (
+                      <span className="text-[10px] text-zinc-500 bg-white/5 px-1.5 py-0.5 rounded">
+                        {t("composer.connectorStatusUnknown")}
+                      </span>
                     ) : (
                       <span className="text-[10px] text-zinc-500 bg-white/5 px-1.5 py-0.5 rounded">
                         {t("composer.toConnect")}
@@ -1584,7 +1606,7 @@ export const Composer: React.FC<ComposerProps> = ({
                           <span>Retour</span>
                         </button>
                         <span className="text-[11px] font-semibold text-text-main">
-                          Connecteurs actifs
+                          {t("composer.connectors")}
                         </span>
                       </div>
 
@@ -1592,12 +1614,14 @@ export const Composer: React.FC<ComposerProps> = ({
                         {connectorCatalog
                           .filter(
                             (connector) =>
-                              CHAT_EXECUTABLE_CONNECTOR_IDS.has(connector.id) &&
-                              verifiedConnectorIds.has(connector.id)
+                              CHAT_EXECUTABLE_CONNECTOR_IDS.has(connector.id)
                           )
                           .slice(0, 5)
                           .map((connector) => {
                             const isAttached = attachedConnectors.includes(
+                              connector.id
+                            );
+                            const isVerified = verifiedConnectorIds.has(
                               connector.id
                             );
                             return (
@@ -1630,7 +1654,15 @@ export const Composer: React.FC<ComposerProps> = ({
                                       : "text-text-muted"
                                   }`}
                                 >
-                                  {isAttached ? "Attaché ✓" : "+ Attacher"}
+                                  {isAttached
+                                    ? t("composer.attached")
+                                    : isVerified
+                                      ? t("composer.connected")
+                                      : connectorStatusState === "loading"
+                                        ? t("composer.connectorStatusChecking")
+                                        : connectorStatusState === "unavailable"
+                                          ? t("composer.connectorStatusUnknown")
+                                          : t("composer.toConnect")}
                                 </span>
                               </button>
                             );
