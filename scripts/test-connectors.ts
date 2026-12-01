@@ -63,6 +63,16 @@ async function main() {
     /if \(accessToken && anonKey && !admin\)/,
     "Use the Edge Function when the session has no Supabase user ID."
   );
+  const oauthStorageReadiness = connectorStatusRoute.match(
+    /const storageReady = Boolean\(([\s\S]*?)\);/
+  )?.[1];
+  assert(oauthStorageReadiness, "OAuth status must check server storage readiness.");
+  assert.match(oauthStorageReadiness, /SUPABASE_SERVICE_ROLE_KEY/);
+  assert.doesNotMatch(
+    oauthStorageReadiness,
+    /INTEGRATION_ENCRYPTION_KEY/,
+    "Vercel status reads OAuth readiness; the encryption key stays in Supabase Edge Functions."
+  );
   assert.match(
     connectorStatusRoute,
     /\.eq\("user_id", supabaseUserId\)/,

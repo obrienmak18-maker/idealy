@@ -19,6 +19,11 @@ import {
   Sparkles,
   Star,
 } from "lucide-react";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  robots: { follow: false, index: false },
+};
 
 const chatLines = [
   "Mode clair réellement différent, plus lumineux et",

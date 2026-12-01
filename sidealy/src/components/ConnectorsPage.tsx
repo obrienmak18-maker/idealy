@@ -110,11 +110,18 @@ export const ConnectorsPage: React.FC = () => {
         : [];
       const hasRemoteCatalog =
         catalogResponse?.ok && remoteConnectors.length > 0;
-      const catalog = hasRemoteCatalog
-        ? remoteConnectors.map((item) =>
-            toUiConnectorDefinition(item, categoryLabel)
-          )
-        : initialConnectors;
+      const connectorsById = new Map<string, ConnectorDefinition>(
+        initialConnectors.map(
+          (connector) => [connector.id, connector] as const
+        )
+      );
+      if (hasRemoteCatalog) {
+        for (const item of remoteConnectors) {
+          const connector = toUiConnectorDefinition(item, categoryLabel);
+          connectorsById.set(connector.id, connector);
+        }
+      }
+      const catalog = [...connectorsById.values()];
       if (!catalogResponse?.ok || !hasRemoteCatalog) {
         setCatalogUnavailable(true);
       }

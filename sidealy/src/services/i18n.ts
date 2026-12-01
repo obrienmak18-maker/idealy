@@ -107,8 +107,12 @@ export const DICTIONARIES: Record<LanguageCode, Record<string, string>> = {
     "chat.confirmEditMessage":
       "Later replies and their conversation deliverables will be removed before Idealy answers the updated prompt.",
     "chat.confirmEditTitle": "Update this message?",
+    "chat.confirmRegenerateMessage":
+      "Later replies and their deliverables will be removed before this response is generated again.",
+    "chat.confirmRegenerateTitle": "Regenerate this response?",
     "chat.copyPrompt": "Copy prompt",
     "chat.editPrompt": "Edit prompt",
+    "chat.regenerate": "Regenerate",
     "chat.replaceAndSend": "Update and send",
     "clarification.badge": "Clarification needed for your project",
     "clarification.chosenOption": "Selected option:",
@@ -639,8 +643,12 @@ export const DICTIONARIES: Record<LanguageCode, Record<string, string>> = {
     "chat.confirmEditMessage":
       "Las respuestas posteriores y sus entregables se quitarán de esta conversación antes de que Idealy responda al mensaje actualizado.",
     "chat.confirmEditTitle": "¿Actualizar este mensaje?",
+    "chat.confirmRegenerateMessage":
+      "Las respuestas posteriores y sus entregables se quitarán antes de volver a generar esta respuesta.",
+    "chat.confirmRegenerateTitle": "¿Regenerar esta respuesta?",
     "chat.copyPrompt": "Copiar el mensaje",
     "chat.editPrompt": "Editar el mensaje",
+    "chat.regenerate": "Regenerar",
     "chat.replaceAndSend": "Actualizar y enviar",
     "clarification.badge": "Aclaración necesaria para su proyecto",
     "clarification.chosenOption": "Opción seleccionada:",
@@ -1180,8 +1188,12 @@ export const DICTIONARIES: Record<LanguageCode, Record<string, string>> = {
     "chat.confirmEditMessage":
       "Les réponses suivantes et leurs livrables dans cette discussion seront retirés avant la nouvelle réponse d’Idealy.",
     "chat.confirmEditTitle": "Modifier ce message ?",
+    "chat.confirmRegenerateMessage":
+      "Les réponses suivantes et leurs livrables seront retirés avant de générer cette réponse à nouveau.",
+    "chat.confirmRegenerateTitle": "Régénérer cette réponse ?",
     "chat.copyPrompt": "Copier le message",
     "chat.editPrompt": "Modifier le message",
+    "chat.regenerate": "Régénérer",
     "chat.replaceAndSend": "Modifier et envoyer",
     "clarification.badge": "Précision nécessaire pour votre projet",
     "clarification.chosenOption": "Option choisie :",

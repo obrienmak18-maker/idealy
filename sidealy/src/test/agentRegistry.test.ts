@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { getAgentsForWay, routeRun } from "../services/agentRegistry";
+import {
+  buildRunForMessage,
+  getAgentsForWay,
+  routeRun,
+} from "../services/agentRegistry";
 
 describe("profile Way routing", () => {
   it("does not infer a Way from a missing profile preference", () => {
@@ -18,5 +22,15 @@ describe("profile Way routing", () => {
         wayId: "professional",
       }).agents.map((agent) => agent.id)
     ).toEqual(["daniel", "kevin", "bill"]);
+  });
+
+  it("keeps a user-selected agent as the visible speaker", () => {
+    const run = buildRunForMessage("Hello", "Hi there", {
+      explicitAgent: "naruto",
+      wayId: "ninja",
+    });
+
+    expect(run.mode).toBe("solo");
+    expect(run.turns.map((turn) => turn.agentId)).toEqual(["naruto"]);
   });
 });

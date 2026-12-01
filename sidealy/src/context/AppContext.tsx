@@ -1183,6 +1183,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     // 2. Create placeholder assistant message with routed Run
     const initialRun = buildRunForMessage(content, "", {
       deepThink: useDeepThink,
+      explicitAgent: sendOpts?.agents?.[0],
       mode: currentMode,
       wayId: userWay,
     });
@@ -1267,6 +1268,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
                   content,
                   accumulatedContent,
                   {
+                    explicitAgent: sendOpts?.agents?.[0],
                     mode: currentMode,
                     reasoning: accumulatedReasoning,
                     wayId: userWay,
@@ -1291,6 +1293,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
                   content,
                   accumulatedContent,
                   {
+                    explicitAgent: sendOpts?.agents?.[0],
                     mode: currentMode,
                     reasoning: accumulatedReasoning,
                     wayId: userWay,
@@ -1482,6 +1485,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
                   content,
                   accumulatedContent,
                   {
+                    explicitAgent: sendOpts?.agents?.[0],
                     mode: currentMode,
                     reasoning: accumulatedReasoning,
                     wayId: userWay,

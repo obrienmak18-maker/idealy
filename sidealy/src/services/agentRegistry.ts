@@ -601,6 +601,7 @@ export function buildRunForMessage(
   options?: {
     artifacts?: RunArtifact[];
     deepThink?: boolean;
+    explicitAgent?: string;
     language?: string;
     mode?: "chat" | "explore" | "produce";
     reasoning?: string;
@@ -608,6 +609,7 @@ export function buildRunForMessage(
   }
 ): Run {
   const route = routeRun(userPrompt, {
+    explicitAgent: options?.explicitAgent,
     language: options?.language,
     mode: options?.mode,
     wayId: options?.wayId,

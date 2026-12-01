@@ -8,11 +8,6 @@ export default function robots(): MetadataRoute.Robots {
       {
         allow: "/",
         disallow: ["/api/"],
-        userAgent: ["Googlebot", "Bingbot", "OAI-SearchBot"],
-      },
-      {
-        allow: "/",
-        disallow: ["/api/"],
         userAgent: "*",
       },
       {

@@ -113,6 +113,43 @@ describe("ConnectorsPage Component & Security Suite", () => {
     expect(screen.getByText("Slack")).toBeInTheDocument();
   });
 
+  it("preserves built-in connectors when the server returns a partial catalog", async () => {
+    firebaseMocks.authenticatedFetch.mockImplementation(async (url: string) => {
+      if (String(url) === "/api/idealy/connectors") {
+        return new Response(
+          JSON.stringify({
+            connectors: [
+              {
+                auth: "oauth2",
+                availability: "configured",
+                category: "code",
+                description: "Connect GitHub repositories.",
+                id: "github",
+                label: "GitHub",
+                operations: [],
+                requiresServerConfiguration: true,
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({ integrations: [] }), {
+        status: 200,
+      });
+    });
+
+    render(<ConnectorsPage />);
+
+    expect(
+      await screen.findByRole("button", { name: /GitHub/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Supabase/i })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Pexels/i })).toBeInTheDocument();
+  });
+
   it("shows the local catalog immediately while account status is loading", async () => {
     let releaseStatus: (response: Response) => void = () => {};
     let statusRequestStarted = false;

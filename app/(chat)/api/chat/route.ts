@@ -868,6 +868,7 @@ export async function POST(request: Request) {
       }
 
       const greetingReply = getGreetingReply({
+        agentName: requestedAgent,
         displayName: userDisplayName,
         language: userLanguage,
         tone: userTone,
@@ -1160,6 +1161,7 @@ export async function POST(request: Request) {
           stopWaitingStatus();
           const assistantId = generateId();
           const greetingReply = getGreetingReply({
+            agentName: requestedAgent,
             displayName: userDisplayName,
             language: userLanguage,
             tone: userTone,

@@ -54,19 +54,6 @@ function hasEnvironmentValue(...names: string[]) {
   return names.some((name) => Boolean(process.env[name]?.trim()));
 }
 
-function isEncryptionKeyReady() {
-  const encoded = process.env.INTEGRATION_ENCRYPTION_KEY?.trim() ?? "";
-  if (!encoded) {
-    return false;
-  }
-  try {
-    const normalized = encoded.replace(/-/g, "+").replace(/_/g, "/");
-    return Buffer.from(normalized, "base64").byteLength === 32;
-  } catch {
-    return false;
-  }
-}
-
 function isProviderServerReady(provider: string) {
   const canonical = canonicalProvider(provider);
   if (canonical === "stripe") {
@@ -94,10 +81,12 @@ function isProviderServerReady(provider: string) {
     return hasEnvironmentValue("GOOGLE_APPLICATION_CREDENTIALS");
   }
 
+  // Integration token encryption happens inside Supabase Edge Functions.
+  // This route only reads the user-scoped connection status and must not
+  // require the Edge Function's encryption key from the Vercel environment.
   const storageReady = Boolean(
     process.env.SUPABASE_URL?.trim() &&
-      process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() &&
-      isEncryptionKeyReady()
+      process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
   );
   if (!storageReady) {
     return false;
