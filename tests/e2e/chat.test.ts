@@ -120,7 +120,10 @@ test.describe("Chat Page", () => {
       predicate: (request) => request === chatRequest,
       timeout: 5000,
     });
-    await stopButton.click();
+    // The composer tracks the live stream and can move while auto-scrolling.
+    // Force only Playwright's stability check; this still dispatches a real
+    // browser click and the following assertion verifies the request abort.
+    await stopButton.click({ force: true });
     const failedRequest = await abortedChatRequest;
     expect(await failedRequest.failure()).toBeTruthy();
     await expect(page.getByTestId("send-button")).toBeVisible();

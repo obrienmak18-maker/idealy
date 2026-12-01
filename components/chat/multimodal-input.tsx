@@ -64,12 +64,6 @@ import {
 } from "./slash-commands";
 import type { VisibilityType } from "./visibility-selector";
 
-function setCookie(name: string, value: string) {
-  const maxAge = 60 * 60 * 24 * 365;
-  // biome-ignore lint/suspicious/noDocumentCookie: needed for client-side cookie setting
-  document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=${maxAge}`;
-}
-
 function PureMultimodalInput({
   chatId,
   input,
@@ -78,14 +72,11 @@ function PureMultimodalInput({
   stop,
   attachments,
   setAttachments,
-  messages,
   setMessages,
   sendMessage,
   className,
-  selectedVisibilityType,
   editingMessage,
   onCancelEdit,
-  isLoading,
 }: {
   chatId: string;
   input: string;
@@ -122,7 +113,7 @@ function PureMultimodalInput({
   useEffect(() => {
     setComposerHydrated(true);
   }, []);
-  const { width } = useWindowSize();
+  const { width } = useWindowSize({ initializeWithValue: false });
   const hasAutoFocused = useRef(false);
   useEffect(() => {
     if (!hasAutoFocused.current && width) {
@@ -328,7 +319,7 @@ function PureMultimodalInput({
   // Listen for command palette set-chat-input
   useEffect(() => {
     const handleSetInput = (e: Event) => {
-      const detail = (e as CustomEvent<string>).detail;
+      const { detail } = e as CustomEvent<string>;
       if (typeof detail === "string") {
         setShowSensitiveDraft(false);
         setInput(detail);
@@ -532,6 +523,7 @@ function PureMultimodalInput({
     freeQuota.allowed,
     freeQuota.remaining,
     freeQuota.message,
+    language.startsWith,
   ]);
 
   const uploadFile = useCallback(async (file: File) => {

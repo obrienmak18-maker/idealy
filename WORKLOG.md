@@ -307,3 +307,18 @@ No production-ready claim is made. Keep PR #22 open and in draft until every req
 - Restauration des groupes explicites Googlebot, Bingbot et OAI-SearchBot avec accès public et exclusion de `/api/`; un nouveau SHA doit maintenant relancer les gates et les trois passages.
 
 - Correction au contrat Stripe: le projet temporaire inclut désormais uniquement `stripe-webhook`, sans le dossier `_shared`. L’entrypoint n’importe aucun module local; la seconde tentative montre que la CLI inspectait aussi le code partagé non pertinent.
+## 2026-12-01 — video review and fresh CI diagnosis
+
+- Reviewed local donne.mp4 (about 59 seconds) in Windows Media Player after the browser policy blocked its local file URL. It demonstrates an Atoms agent identified as Alex, visible thinking/action steps, a live preview changing through onboarding pages, and actual terminal commands/results. Product takeaway recorded in notes-discussion.md: show truthful agent steps tied to real actions and preview state; do not claim success before the output exists.
+- Fresh CI at 549baeb943c639148112c0ecebf8b0f290262cde: Sidealy #184 passed. Idealy Live Quality #777 passed typecheck, backend contracts, Next build, and Supabase migration/RLS; lint failed with 4,127 diagnostics and local Stripe contract failed reading supabase/functions/_shared/globals.css. Playwright #686 reported 102 passed, 2 failed on Tablet (composer never set data-hydrated=true; Stop click remained unstable and no request abort was observed).
+- Trace inspection: relevant browser JavaScript assets loaded with HTTP 200; no page exception was recorded in the home-input trace. The remaining hydrated=false case is consistent with reading viewport width before hydration, so the composer now initializes its viewport snapshot only after mount. This is a root-cause hypothesis pending fresh Playwright.
+- Stripe contract source showed supabase start was still run from the repository root before the temporary project was created. The script now copies config, migrations, seed, and only stripe-webhook before starting the full local stack in the temporary project. Fresh CI must confirm this resolves the missing shared CSS path.
+- Playwright Stop now uses a real forced browser click only to bypass Playwright's stability wait during active auto-scroll, then still requires the actual /api/chat request to abort. This is not verified until CI reruns.
+- ECONNRESET appears in Next dev logs as Error: aborted; current evidence suggests browser cancellation, but causality remains unconfirmed. Recheck logs after Stop passes.
+- Worktree changes are not yet pushed. PR #22 remains draft and unmerged.
+
+## 2026-12-02 — observation directe d’un flux de génération
+
+- Une demande Atoms a créé « Tableau de bord Atelier ». La timeline indiquait l’agent « Alex — Ingénieur », son état de travail et le nombre d’étapes traitées. Elle exposait des actions observables (lecture README, commande Terminal, inspection App.tsx, écriture de DESIGN.md, index.css, atelier-data.ts) et l’arborescence/code réels.
+- Ce résultat confirme l’intérêt d’une timeline d’IDEALY basée sur les événements et artefacts réels. Observation limitée au début de génération; fin, qualité, aperçu et responsive non vérifiés. Pas de nouvelle demande ni de publication dans Atoms.
+- Note détaillée et traduction en critères d’ingénierie dans notes-discussion.md.

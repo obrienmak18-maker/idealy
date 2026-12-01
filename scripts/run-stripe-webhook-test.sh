@@ -18,7 +18,7 @@ cleanup() {
     echo '--- stripe-webhook local log ---' >&2
     tail -n 120 "$FUNCTION_LOG" >&2 || true
   fi
-  (cd "$ROOT_DIR" && "${SUPABASE_CMD[@]}" stop --no-backup >/dev/null 2>&1) || true
+  (cd "$FUNCTION_PROJECT" && "${SUPABASE_CMD[@]}" stop --no-backup >/dev/null 2>&1) || true
   rm -f "$STATUS_FILE" "$FUNCTION_ENV" "$FUNCTION_LOG"
   rm -rf "$FUNCTION_PROJECT"
 }
@@ -35,6 +35,19 @@ fi
 command -v docker >/dev/null || { echo 'Docker is required for local Supabase.' >&2; exit 1; }
 
 cd "$ROOT_DIR"
+
+# Start Supabase from the isolated project too. `supabase start` initializes
+# the local Edge Runtime using the current project's function tree, so starting
+# it from the repository root still loads unrelated functions before the
+# isolated `functions serve` command is reached.
+mkdir -p "$FUNCTION_PROJECT/supabase/migrations" "$FUNCTION_PROJECT/supabase/functions"
+cp "$ROOT_DIR/supabase/config.toml" "$FUNCTION_PROJECT/supabase/config.toml"
+cp -R "$ROOT_DIR/supabase/migrations/." "$FUNCTION_PROJECT/supabase/migrations/"
+if [[ -f "$ROOT_DIR/supabase/seed.sql" ]]; then
+  cp "$ROOT_DIR/supabase/seed.sql" "$FUNCTION_PROJECT/supabase/seed.sql"
+fi
+cp -R "$ROOT_DIR/supabase/functions/stripe-webhook" "$FUNCTION_PROJECT/supabase/functions/stripe-webhook"
+cd "$FUNCTION_PROJECT"
 "${SUPABASE_CMD[@]}" start
 "${SUPABASE_CMD[@]}" db reset --local --yes
 "${SUPABASE_CMD[@]}" status -o env >"$STATUS_FILE"
@@ -60,16 +73,11 @@ STRIPE_CREDIT_PACKS_JSON={"test-credits-25":25}
 APP_ORIGIN=http://127.0.0.1:3000
 EOF
 
-mkdir -p "$FUNCTION_PROJECT/supabase/functions"
-cp "$ROOT_DIR/supabase/config.toml" "$FUNCTION_PROJECT/supabase/config.toml"
-cp -R "$ROOT_DIR/supabase/functions/stripe-webhook" "$FUNCTION_PROJECT/supabase/functions/stripe-webhook"
-
 # Supabase CLI 2.x serves every function even when a legacy function-name
 # argument is supplied. Serve from an isolated project copy so unrelated Edge
 # Functions or shared modules cannot break this contract's module graph. The
 # stripe-webhook entrypoint imports no local shared modules.
 "${SUPABASE_CMD[@]}" functions serve \
-  --workdir "$FUNCTION_PROJECT" \
   stripe-webhook \
   --env-file "$FUNCTION_ENV" \
   --no-verify-jwt >"$FUNCTION_LOG" 2>&1 &
@@ -97,5 +105,5 @@ TEST_STRIPE_PRICE_ID_BUSINESS="${TEST_STRIPE_PRICE_ID_BUSINESS:-price_test_busin
 TEST_STRIPE_CREDIT_PACK_ID="test-credits-25" \
 WEBHOOK_URL="http://127.0.0.1:54321/functions/v1/stripe-webhook" \
 STRIPE_SECRET_KEY="${STRIPE_SECRET_KEY:-sk_test_idealy_local_webhook_test}" \
-node scripts/test-stripe-webhook.mjs
+node "$ROOT_DIR/scripts/test-stripe-webhook.mjs"
 TEST_WEBHOOK_PASSED=1
