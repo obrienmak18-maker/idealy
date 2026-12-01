@@ -62,12 +62,12 @@ EOF
 
 mkdir -p "$FUNCTION_PROJECT/supabase/functions"
 cp "$ROOT_DIR/supabase/config.toml" "$FUNCTION_PROJECT/supabase/config.toml"
-cp -R "$ROOT_DIR/supabase/functions/_shared" "$FUNCTION_PROJECT/supabase/functions/_shared"
 cp -R "$ROOT_DIR/supabase/functions/stripe-webhook" "$FUNCTION_PROJECT/supabase/functions/stripe-webhook"
 
 # Supabase CLI 2.x serves every function even when a legacy function-name
 # argument is supplied. Serve from an isolated project copy so unrelated Edge
-# Functions cannot break this contract's module graph.
+# Functions or shared modules cannot break this contract's module graph. The
+# stripe-webhook entrypoint imports no local shared modules.
 "${SUPABASE_CMD[@]}" functions serve \
   --workdir "$FUNCTION_PROJECT" \
   stripe-webhook \

@@ -305,3 +305,5 @@ No production-ready claim is made. Keep PR #22 open and in draft until every req
 
 - La suite Playwright fraîche a exécuté son premier passage sur quatre projets et révélé 100 tests réussis, 4 échecs identiques: `/robots.txt` ne listait plus `User-Agent: Googlebot` après la suppression de groupes spécifiques. Les trois répétitions ne se sont donc pas exécutées.
 - Restauration des groupes explicites Googlebot, Bingbot et OAI-SearchBot avec accès public et exclusion de `/api/`; un nouveau SHA doit maintenant relancer les gates et les trois passages.
+
+- Correction au contrat Stripe: le projet temporaire inclut désormais uniquement `stripe-webhook`, sans le dossier `_shared`. L’entrypoint n’importe aucun module local; la seconde tentative montre que la CLI inspectait aussi le code partagé non pertinent.
