@@ -25,7 +25,7 @@ trap cleanup EXIT
 if command -v supabase >/dev/null 2>&1; then
   SUPABASE_CMD=(supabase)
 elif command -v pnpm >/dev/null 2>&1; then
-  SUPABASE_CMD=(pnpm dlx supabase@latest)
+  SUPABASE_CMD=(pnpm dlx supabase@2.116.0)
 else
   echo 'Supabase CLI or pnpm is required.' >&2
   exit 1

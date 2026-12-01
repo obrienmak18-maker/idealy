@@ -203,6 +203,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.116.0
+
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
