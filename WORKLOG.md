@@ -295,3 +295,8 @@ No production-ready claim is made. Keep PR #22 open and in draft until every req
 - Les derniers changements ciblent le maintien de l’agent explicitement choisi, la régénération correcte avec confirmation des suppressions de réponses plus récentes, la fusion d’un catalogue natif de connecteurs avec une réponse serveur partielle, la suppression d’une dépendance Vercel incorrecte à `INTEGRATION_ENCRYPTION_KEY`, et les métadonnées noindex des pages interactives.
 - Vérification locale: typecheck, tests Sidealy (34 fichiers / 171 tests), test du catalogue de connecteurs et build complet (Next.js + Sidealy, 78 pages statiques) passent. `git diff --check` passe. Le lint global reste en échec sur 4 131 erreurs et 3 avertissements préexistants sur 702 fichiers.
 - La publication sur `fix/idealy-production-readiness-final` et la vérification de la CI/du preview frais restent à faire. Ne pas fusionner PR #22 et ne pas déclarer le produit prêt tant que les gates restantes n’ont pas de preuves.
+
+## 2026-12-01 follow-up — cause exacte du contrat Stripe
+
+- `pnpm dlx supabase@2.116.0 functions serve --help` confirme que la CLI sert toutes les fonctions et que les noms de fonction sont des arguments historiques. Le nom `stripe-webhook` ajouté précédemment n’isolait donc pas le graphe; le test échouait encore sur `_shared/globals.css`.
+- Le script de contrat démarre maintenant le serveur depuis un répertoire Supabase temporaire contenant uniquement `stripe-webhook`, `_shared` et `config.toml` du projet. `bash` n’est pas installé sur ce poste, donc la syntaxe/exécution de ce script n’a pas pu être vérifiée localement; le job GitHub est la vérification suivante.

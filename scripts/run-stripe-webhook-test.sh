@@ -5,6 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 STATUS_FILE="$(mktemp)"
 FUNCTION_ENV="$(mktemp)"
 FUNCTION_LOG="$(mktemp)"
+FUNCTION_PROJECT="$(mktemp -d)"
 SUPABASE_CMD=()
 
 cleanup() {
@@ -19,6 +20,7 @@ cleanup() {
   fi
   (cd "$ROOT_DIR" && "${SUPABASE_CMD[@]}" stop --no-backup >/dev/null 2>&1) || true
   rm -f "$STATUS_FILE" "$FUNCTION_ENV" "$FUNCTION_LOG"
+  rm -rf "$FUNCTION_PROJECT"
 }
 trap cleanup EXIT
 
@@ -58,7 +60,17 @@ STRIPE_CREDIT_PACKS_JSON={"test-credits-25":25}
 APP_ORIGIN=http://127.0.0.1:3000
 EOF
 
-"${SUPABASE_CMD[@]}" functions serve stripe-webhook \
+mkdir -p "$FUNCTION_PROJECT/supabase/functions"
+cp "$ROOT_DIR/supabase/config.toml" "$FUNCTION_PROJECT/supabase/config.toml"
+cp -R "$ROOT_DIR/supabase/functions/_shared" "$FUNCTION_PROJECT/supabase/functions/_shared"
+cp -R "$ROOT_DIR/supabase/functions/stripe-webhook" "$FUNCTION_PROJECT/supabase/functions/stripe-webhook"
+
+# Supabase CLI 2.x serves every function even when a legacy function-name
+# argument is supplied. Serve from an isolated project copy so unrelated Edge
+# Functions cannot break this contract's module graph.
+"${SUPABASE_CMD[@]}" functions serve \
+  --workdir "$FUNCTION_PROJECT" \
+  stripe-webhook \
   --env-file "$FUNCTION_ENV" \
   --no-verify-jwt >"$FUNCTION_LOG" 2>&1 &
 FUNCTION_PID=$!
