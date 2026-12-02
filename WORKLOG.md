@@ -330,3 +330,11 @@ No production-ready claim is made. Keep PR #22 open and in draft until every req
 - Run frais sur le commit précédent 1d3cd9b: Playwright #687 terminé avec succès (le workflow répète la suite trois fois); Sidealy #185 réussi; backend/Next build, migrations/RLS et webhook Stripe dans #778 réussis. Le lint Idealy échoue toujours sur 4 121 diagnostics répartis dans 703 fichiers. Le contrôle global n'est donc pas vert.
 - Vercel marque le déploiement preview de 1d3cd9b comme réussi. Le preview est protégé par SSO (redirection 302); l'intégration Vercel demande une réauthentification et le poste ne dispose ni de CLI authentifiée, ni d'un lien projet, ni d'un jeton OIDC. Aucun contrôle visuel authentifié n'est revendiqué.
 - PR #22 reste en brouillon et non fusionnée pendant la résolution du lint global et la vérification visuelle authentifiée de la preview.
+
+## 2026-12-02 — menu complet des connecteurs et petits écrans
+
+- Le second correctif garde la liste complète des connecteurs exécutables dans le menu « + », filtre les entrées « planned/deprecated », distingue configuration serveur requise de connexion utilisateur et rend la liste défilante. Le menu slash s'adapte à la largeur du viewport.
+- Vérification locale sur le code courant: 7 tests Composer passent; le typecheck racine passe; Ultracite sur le nouveau test passe; le build Sidealy passe (sortie dans TEMP). Le build signale toujours un chunk de 861 kB.
+- La reproduction Playwright locale du test tablette n'a pas atteint le chargement initial: `page.goto("/")` a expiré après 45 s pendant que Next dev compilait. Ce n'est pas une validation du bug d'hydratation.
+- Sur le SHA précédent c24047e, Playwright #688 échoue sur deux tests tablette dont `data-hydrated=false`; aucun `pageerror` n'apparaît dans la trace. Idealy Live Quality #779 ne passe pas le lint global (4 122 erreurs); backend/typecheck/build/Supabase/Stripe passent. Le nouveau patch n'a pas encore de run CI.
+- L'intégration Vercel continue de réclamer une réauthentification. Le preview SSO et sa UI ne sont toujours pas vérifiés visuellement. PR #22 reste brouillon/non fusionnée.

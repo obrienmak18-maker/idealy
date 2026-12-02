@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Composer } from "../components/chat/Composer";
 
@@ -202,6 +208,37 @@ describe("Composer Component & Parasitic @agent Mention Stripping Contract", () 
     });
     expect(githubOption).toBeVisible();
     expect(screen.getByText("Statut de connexion à vérifier")).toBeVisible();
+    expect(screen.getByRole("listbox")).toHaveClass(
+      "w-[min(20rem,calc(100vw-2.5rem))]"
+    );
+  });
+
+  it("shows the full executable catalog and hides planned connectors in the add menu", async () => {
+    mockAuthenticatedFetch.mockImplementation(
+      async (input: RequestInfo | URL) => {
+        if (input === "/api/idealy/connectors/status") {
+          return new Response(JSON.stringify({ integrations: [] }), {
+            status: 200,
+          });
+        }
+        return new Response("{}", { status: 503 });
+      }
+    );
+
+    render(<Composer placement="conversation" />);
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter au message" }));
+    fireEvent.click(screen.getByRole("button", { name: "Connecteurs" }));
+
+    const menu = within(screen.getByRole("dialog"));
+    await waitFor(() =>
+      expect(
+        menu.getByRole("button", { name: /Supabase.*Configuré/i })
+      ).toBeVisible()
+    );
+    expect(menu.getByRole("button", { name: /Stripe/i })).toBeVisible();
+    expect(
+      menu.queryByRole("button", { name: /Figma|Canva/i })
+    ).not.toBeInTheDocument();
   });
 
   it("uses the authenticated server transcription path and inserts editable text without sending", async () => {

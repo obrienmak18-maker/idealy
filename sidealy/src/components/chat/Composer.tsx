@@ -31,7 +31,10 @@ import { authenticatedFetch } from "../../services/firebase";
 import { useTranslation } from "../../services/i18n";
 import type { Attachment } from "../../types";
 import { getConnectorBrandLogo } from "../connectors/brand-logos";
-import { DEFAULT_CONNECTORS_CATALOG } from "../connectors/default-connectors";
+import {
+  type ConnectorDefinition,
+  DEFAULT_CONNECTORS_CATALOG,
+} from "../connectors/default-connectors";
 
 type SpeechResultLike = {
   isFinal: boolean;
@@ -402,12 +405,39 @@ export const Composer: React.FC<ComposerProps> = ({
     };
   }, []);
 
+  const getConnectorStatusLabel = (
+    connector: ConnectorDefinition,
+    isAttached: boolean,
+    isVerified: boolean
+  ) => {
+    if (isAttached) {
+      return t("composer.attached");
+    }
+    if (isVerified) {
+      return t("composer.connected");
+    }
+    if (connectorStatusState === "loading") {
+      return t("composer.connectorStatusChecking");
+    }
+    if (connectorStatusState === "unavailable") {
+      return t("composer.connectorStatusUnknown");
+    }
+    if (connector.auth === "oauth2") {
+      return t("composer.toConnect");
+    }
+    return connector.configurationRequired
+      ? t("connectors.configurationRequired")
+      : t("connectors.configured");
+  };
+
   const availableConnectors = useMemo(() => {
     // Keep the executable catalog visible even when account status cannot be
     // verified. The server remains authoritative when a selected connector is
     // used; a transient auth/status failure must not erase the user's options.
     const catalog = connectorCatalog.filter((connector) =>
-      CHAT_EXECUTABLE_CONNECTOR_IDS.has(connector.id)
+      CHAT_EXECUTABLE_CONNECTOR_IDS.has(connector.id) &&
+      connector.availability !== "planned" &&
+      connector.availability !== "deprecated"
     );
     if (!slashQuery) {
       return catalog;
@@ -1390,7 +1420,7 @@ export const Composer: React.FC<ComposerProps> = ({
           {slashQuery !== null && availableConnectors.length > 0 && (
             <div
               aria-label={t("composer.connectorMenuTitle")}
-              className="absolute bottom-full left-5 mb-2 z-50 w-80 max-h-64 overflow-y-auto rounded-xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)] p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.36)] backdrop-blur-md animate-scale-in"
+              className="absolute bottom-full left-5 mb-2 z-50 w-[min(20rem,calc(100vw-2.5rem))] max-h-64 overflow-y-auto rounded-xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)] p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.36)] backdrop-blur-md animate-scale-in"
               role="listbox"
             >
               <div className="px-2 py-1 text-[10px] font-semibold text-text-muted uppercase tracking-wider flex items-center justify-between">
@@ -1438,21 +1468,13 @@ export const Composer: React.FC<ComposerProps> = ({
                       <span className="text-[10px] font-semibold text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded">
                         {t("composer.attached")}
                       </span>
-                    ) : isVerified ? (
-                      <span className="text-[10px] font-medium text-emerald-400/80 bg-emerald-500/5 px-1.5 py-0.5 rounded">
-                        {t("composer.connected")}
-                      </span>
-                    ) : connectorStatusState === "loading" ? (
-                      <span className="text-[10px] text-zinc-500 bg-white/5 px-1.5 py-0.5 rounded">
-                        {t("composer.connectorStatusChecking")}
-                      </span>
-                    ) : connectorStatusState === "unavailable" ? (
-                      <span className="text-[10px] text-zinc-500 bg-white/5 px-1.5 py-0.5 rounded">
-                        {t("composer.connectorStatusUnknown")}
-                      </span>
                     ) : (
                       <span className="text-[10px] text-zinc-500 bg-white/5 px-1.5 py-0.5 rounded">
-                        {t("composer.toConnect")}
+                        {getConnectorStatusLabel(
+                          connector,
+                          isAttached,
+                          isVerified
+                        )}
                       </span>
                     )}
                   </button>
@@ -1610,13 +1632,14 @@ export const Composer: React.FC<ComposerProps> = ({
                         </span>
                       </div>
 
-                      <div className="space-y-1 px-0.5">
+                      <div className="max-h-64 space-y-1 overflow-y-auto px-0.5">
                         {connectorCatalog
                           .filter(
                             (connector) =>
-                              CHAT_EXECUTABLE_CONNECTOR_IDS.has(connector.id)
+                              CHAT_EXECUTABLE_CONNECTOR_IDS.has(connector.id) &&
+                              connector.availability !== "planned" &&
+                              connector.availability !== "deprecated"
                           )
-                          .slice(0, 5)
                           .map((connector) => {
                             const isAttached = attachedConnectors.includes(
                               connector.id
@@ -1654,15 +1677,11 @@ export const Composer: React.FC<ComposerProps> = ({
                                       : "text-text-muted"
                                   }`}
                                 >
-                                  {isAttached
-                                    ? t("composer.attached")
-                                    : isVerified
-                                      ? t("composer.connected")
-                                      : connectorStatusState === "loading"
-                                        ? t("composer.connectorStatusChecking")
-                                        : connectorStatusState === "unavailable"
-                                          ? t("composer.connectorStatusUnknown")
-                                          : t("composer.toConnect")}
+                                  {getConnectorStatusLabel(
+                                    connector,
+                                    isAttached,
+                                    isVerified
+                                  )}
                                 </span>
                               </button>
                             );
