@@ -17,7 +17,8 @@ export async function proxy(request: NextRequest) {
   if (
     pathname.startsWith("/api/auth") ||
     pathname === "/api/public-config/firebase" ||
-    pathname === "/api/idealy/health"
+    pathname === "/api/idealy/health" ||
+    (pathname === "/api/idealy/connectors" && request.method === "GET")
   ) {
     return NextResponse.next();
   }
@@ -57,6 +58,7 @@ export async function proxy(request: NextRequest) {
         "/privacy",
         "/terms",
         "/verify-email",
+        "/BingSiteAuth.xml",
       ].includes(pathname) ||
       pathname.startsWith("/connectors/") ||
       pathname.startsWith("/studio") ||

@@ -22,11 +22,19 @@ import {
   getAgentsForWay,
   STATIC_AGENT_REGISTRY,
 } from "../../services/agentRegistry";
-import type { Attachment } from "../../types";
+import {
+  CHAT_EXECUTABLE_CONNECTOR_IDS,
+  type PublicConnectorDefinition,
+  toUiConnectorDefinition,
+} from "../../services/connectors";
 import { authenticatedFetch } from "../../services/firebase";
-import { getConnectorBrandLogo } from "../connectors/brand-logos";
-import { DEFAULT_CONNECTORS_CATALOG } from "../connectors/default-connectors";
 import { useTranslation } from "../../services/i18n";
+import type { Attachment } from "../../types";
+import { getConnectorBrandLogo } from "../connectors/brand-logos";
+import {
+  type ConnectorDefinition,
+  DEFAULT_CONNECTORS_CATALOG,
+} from "../connectors/default-connectors";
 
 type SpeechResultLike = {
   isFinal: boolean;
@@ -60,10 +68,18 @@ const TRANSCRIPTION_TIMEOUT_MS = 30_000;
 
 function extensionForAudioType(type: string) {
   const baseType = type.split(";")[0]?.trim().toLowerCase();
-  if (baseType === "audio/mp4" || baseType === "audio/m4a") return "m4a";
-  if (baseType === "audio/ogg") return "ogg";
-  if (baseType === "audio/wav" || baseType === "audio/x-wav") return "wav";
-  if (baseType === "audio/mpeg") return "mp3";
+  if (baseType === "audio/mp4" || baseType === "audio/m4a") {
+    return "m4a";
+  }
+  if (baseType === "audio/ogg") {
+    return "ogg";
+  }
+  if (baseType === "audio/wav" || baseType === "audio/x-wav") {
+    return "wav";
+  }
+  if (baseType === "audio/mpeg") {
+    return "mp3";
+  }
   return "webm";
 }
 
@@ -97,11 +113,44 @@ export const Composer: React.FC<ComposerProps> = ({
     role: string;
     tint: string;
   };
-  const [activeAgentTags, setActiveAgentTags] = useState<ComposerAgentTag[]>([]);
+  const [activeAgentTags, setActiveAgentTags] = useState<ComposerAgentTag[]>(
+    []
+  );
 
   const ROTATING_PROMPTS = useMemo(() => {
     const isEn = language === "en";
     const isEs = language === "es";
+
+    if (!userWay) {
+      if (isEn) {
+        return [
+          "Message Idealy...",
+          "Describe the product you want to create...",
+          "Type @ to mention an agent or / for a connector...",
+          "Turn a rough idea into a clear project brief...",
+          "Upload a wireframe or screenshot to get started...",
+          "Ask for a responsive interface review...",
+        ];
+      }
+      if (isEs) {
+        return [
+          "Mensaje a Idealy...",
+          "Describe el producto que quieres crear...",
+          "Escribe @ para mencionar un agente o / para una integración...",
+          "Convierte una idea en un brief de proyecto claro...",
+          "Sube un diseño o captura para comenzar...",
+          "Pide una revisión de interfaz adaptable...",
+        ];
+      }
+      return [
+        "Message à Idealy...",
+        "Décrivez le produit que vous voulez créer...",
+        "Tapez @ pour mentionner un agent ou / pour une intégration...",
+        "Transformez une idée en brief de projet clair...",
+        "Importez une maquette ou une capture pour démarrer...",
+        "Demandez une revue d’interface responsive...",
+      ];
+    }
 
     if (userWay === "mage") {
       if (isEn) {
@@ -196,34 +245,58 @@ export const Composer: React.FC<ComposerProps> = ({
       ];
     }
 
-    // Default: ninja
+    if (userWay === "ninja") {
+      if (isEn) {
+        return [
+          "Message Idealy...",
+          "Ask Naruto to build a responsive React UI...",
+          "Type @ to mention an agent or / for a connector...",
+          "Ask Minato to design the system architecture...",
+          "Upload an image or screenshot to convert into code...",
+          "Optimize performance and security with Shikamaru...",
+        ];
+      }
+      if (isEs) {
+        return [
+          "Mensaje a Idealy...",
+          "Pide a Naruto crear una interfaz en React...",
+          "Escribe @ para mencionar un agente o / para un conector...",
+          "Pide a Minato diseñar la arquitectura...",
+          "Arrastra una imagen o diseño para convertirlo en código...",
+          "Optimiza el rendimiento con Shikamaru...",
+        ];
+      }
+      return [
+        "Message à Idealy...",
+        "Demandez à Naruto de coder un composant React...",
+        "Tapez @ pour mentionner un agent ou / pour un connecteur...",
+        "Demandez à Minato de concevoir l'architecture...",
+        "Importez une maquette ou capture pour la coder...",
+        "Optimisez la sécurité et la vitesse avec Shikamaru...",
+      ];
+    }
+
     if (isEn) {
       return [
-        "Message Idealy...",
-        "Ask Naruto to build a responsive React UI...",
-        "Type @ to mention an agent or / for a connector...",
-        "Ask Minato to design the system architecture...",
-        "Upload an image or screenshot to convert into code...",
-        "Optimize performance and security with Shikamaru...",
+        "Describe the project you want to create...",
+        "Explain who will use it and what they need to do...",
+        "Share a feature or workflow to start with...",
+        "Ask Idealy to plan the first version...",
       ];
     }
     if (isEs) {
       return [
-        "Mensaje a Idealy...",
-        "Pide a Naruto crear una interfaz en React...",
-        "Escribe @ para mencionar un agente o / para un conector...",
-        "Pide a Minato diseñar la arquitectura...",
-        "Arrastra una imagen o diseño para convertirlo en código...",
-        "Optimiza el rendimiento con Shikamaru...",
+        "Describe el proyecto que quieres crear...",
+        "Cuéntanos quién lo usará y qué necesita hacer...",
+        "Comparte una función o flujo para empezar...",
+        "Pide a Idealy que planifique la primera versión...",
       ];
     }
     return [
-      "Message à Idealy...",
-      "Demandez à Naruto de coder un composant React...",
-      "Tapez @ pour mentionner un agent ou / pour un connecteur...",
-      "Demandez à Minato de concevoir l'architecture...",
-      "Importez une maquette ou capture pour la coder...",
-      "Optimisez la sécurité et la vitesse avec Shikamaru...",
+      "Décrivez le projet que vous voulez créer...",
+      "Précisez qui l’utilisera et ce que cette personne doit faire...",
+      "Partagez une fonction ou un parcours pour commencer...",
+      "Demandez à Idealy de préparer une première version...",
     ];
   }, [language, userWay]);
 
@@ -251,37 +324,120 @@ export const Composer: React.FC<ComposerProps> = ({
     );
   }, [userWay, mentionQuery]);
 
-  const [verifiedConnectorIds, setVerifiedConnectorIds] = useState<Set<string>>(new Set());
+  const [verifiedConnectorIds, setVerifiedConnectorIds] = useState<Set<string>>(
+    new Set()
+  );
+  const [connectorStatusState, setConnectorStatusState] = useState<
+    "loading" | "ready" | "unavailable"
+  >("loading");
+  const [connectorCatalog, setConnectorCatalog] = useState(
+    DEFAULT_CONNECTORS_CATALOG
+  );
 
   useEffect(() => {
     let active = true;
-    authenticatedFetch("/api/idealy/connectors/status", { cache: "no-store", credentials: "same-origin" })
+    authenticatedFetch("/api/idealy/connectors", {
+      cache: "no-store",
+      credentials: "same-origin",
+    })
+      .then(async (response: Response) => {
+        if (!response.ok) {
+          return;
+        }
+        const payload = await response.json().catch(() => null);
+        if (active && Array.isArray(payload?.connectors)) {
+          const apiCatalog = (
+            payload.connectors as PublicConnectorDefinition[]
+          ).map((item) =>
+            toUiConnectorDefinition(item, (category) => category)
+          );
+          setConnectorCatalog(apiCatalog);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    authenticatedFetch("/api/idealy/connectors/status", {
+      cache: "no-store",
+      credentials: "same-origin",
+    })
       .then(async (res: Response) => {
-        if (!res.ok) return;
+        if (!res.ok) {
+          if (active) {
+            setConnectorStatusState("unavailable");
+          }
+          return;
+        }
         const data = await res.json().catch(() => null);
         if (data?.integrations && Array.isArray(data.integrations) && active) {
           const connected = new Set<string>();
           for (const item of data.integrations) {
             const connectionType = item.connectionType ?? item.connection_type;
-            if (
-              item.serverReady &&
-              connectionType === "oauth" &&
-              ["active", "connected"].includes(item.status)
-            ) {
+            const isUsable =
+              connectionType === "oauth"
+                ? ["active", "connected"].includes(item.status)
+                : ["available", "active", "connected"].includes(item.status);
+            if (item.serverReady && isUsable) {
               connected.add(item.provider);
-              if (item.provider === "google-drive") connected.add("google");
+              if (item.provider === "google-drive") {
+                connected.add("google");
+              }
             }
           }
           setVerifiedConnectorIds(connected);
+          setConnectorStatusState("ready");
+        } else if (active) {
+          setConnectorStatusState("unavailable");
         }
       })
-      .catch(() => {});
-    return () => { active = false; };
+      .catch(() => {
+        if (active) {
+          setConnectorStatusState("unavailable");
+        }
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
+  const getConnectorStatusLabel = (
+    connector: ConnectorDefinition,
+    isAttached: boolean,
+    isVerified: boolean
+  ) => {
+    if (isAttached) {
+      return t("composer.attached");
+    }
+    if (isVerified) {
+      return t("composer.connected");
+    }
+    if (connectorStatusState === "loading") {
+      return t("composer.connectorStatusChecking");
+    }
+    if (connectorStatusState === "unavailable") {
+      return t("composer.connectorStatusUnknown");
+    }
+    if (connector.auth === "oauth2") {
+      return t("composer.toConnect");
+    }
+    return connector.configurationRequired
+      ? t("connectors.configurationRequired")
+      : t("connectors.configured");
+  };
+
   const availableConnectors = useMemo(() => {
-    const catalog = DEFAULT_CONNECTORS_CATALOG.filter((connector) =>
-      verifiedConnectorIds.has(connector.id)
+    // Keep the executable catalog visible even when account status cannot be
+    // verified. The server remains authoritative when a selected connector is
+    // used; a transient auth/status failure must not erase the user's options.
+    const catalog = connectorCatalog.filter((connector) =>
+      CHAT_EXECUTABLE_CONNECTOR_IDS.has(connector.id) &&
+      connector.availability !== "planned" &&
+      connector.availability !== "deprecated"
     );
     if (!slashQuery) {
       return catalog;
@@ -292,7 +448,7 @@ export const Composer: React.FC<ComposerProps> = ({
         c.id.toLowerCase().includes(slashQuery) ||
         c.categoryLabel.toLowerCase().includes(slashQuery)
     );
-  }, [slashQuery, verifiedConnectorIds]);
+  }, [connectorCatalog, slashQuery]);
 
   const insertAgentMention = (agentName: string) => {
     const agent = availableAgents.find(
@@ -303,7 +459,9 @@ export const Composer: React.FC<ComposerProps> = ({
         if (prev.some((a) => a.id === agent.id)) {
           return prev;
         }
-        if (prev.length >= 3) return prev;
+        if (prev.length >= 3) {
+          return prev;
+        }
         return [
           ...prev,
           {
@@ -471,7 +629,9 @@ export const Composer: React.FC<ComposerProps> = ({
 
   const insertDictationText = (transcript: string) => {
     const text = transcript.trim();
-    if (!text) return;
+    if (!text) {
+      return;
+    }
     const current = dictationDraftRef.current;
     const textarea = textareaRef.current;
     const start = textarea?.selectionStart ?? current.length;
@@ -481,12 +641,15 @@ export const Composer: React.FC<ComposerProps> = ({
     const leftSpace = before && !/\s$/.test(before) ? " " : "";
     const rightSpace = after && !/^\s|^[,.;:!?)]/.test(after) ? " " : "";
     const next = `${before}${leftSpace}${text}${rightSpace}${after}`;
-    const cursor = before.length + leftSpace.length + text.length + rightSpace.length;
+    const cursor =
+      before.length + leftSpace.length + text.length + rightSpace.length;
     dictationDraftRef.current = next;
     setDraft(next);
     window.requestAnimationFrame(() => {
       const input = textareaRef.current;
-      if (!input) return;
+      if (!input) {
+        return;
+      }
       input.setSelectionRange(cursor, cursor);
     });
   };
@@ -538,15 +701,6 @@ export const Composer: React.FC<ComposerProps> = ({
     }
     promptToSend = promptToSend.replace(/[ \t]{2,}/g, " ").trim();
 
-    if (attachedConnectors.length > 0) {
-      const names = attachedConnectors
-        .map(
-          (id) =>
-            DEFAULT_CONNECTORS_CATALOG.find((c) => c.id === id)?.name || id
-        )
-        .join(", ");
-      promptToSend = `[Active connectors: ${names}]\n${promptToSend}`;
-    }
     sendMessage(promptToSend, attachments, {
       agents: agentsList,
       connectors: attachedConnectors,
@@ -605,8 +759,14 @@ export const Composer: React.FC<ComposerProps> = ({
     animationFrameRef.current = requestAnimationFrame(sample);
   };
 
-  const transcriptionAvailability = async (): Promise<{ available: boolean; status: number }> => {
-    if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+  const transcriptionAvailability = async (): Promise<{
+    available: boolean;
+    status: number;
+  }> => {
+    if (
+      typeof MediaRecorder === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia
+    ) {
       return { available: false, status: 0 };
     }
     try {
@@ -627,13 +787,16 @@ export const Composer: React.FC<ComposerProps> = ({
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (error) {
-      if (dictationCancelledRef.current) return;
+      if (dictationCancelledRef.current) {
+        return;
+      }
       const name = error instanceof DOMException ? error.name : "";
-      const message = name === "NotFoundError"
-        ? t("voice.noMic")
-        : name === "NotAllowedError" || name === "SecurityError"
-          ? t("voice.micDenied")
-          : t("voice.permissionsUnavailable");
+      const message =
+        name === "NotFoundError"
+          ? t("voice.noMic")
+          : name === "NotAllowedError" || name === "SecurityError"
+            ? t("voice.micDenied")
+            : t("voice.permissionsUnavailable");
       setDictationStatus(message);
       setDictationCancelable(false);
       return;
@@ -661,7 +824,9 @@ export const Composer: React.FC<ComposerProps> = ({
       dictationCancelledRef.current = true;
       setDictationStatus(t("voice.transcriptionFailed"));
       setDictationCancelable(false);
-      if (recorder.state !== "inactive") recorder.stop();
+      if (recorder.state !== "inactive") {
+        recorder.stop();
+      }
     };
     recorder.ondataavailable = (event) => {
       if (event.data.size > 0) {
@@ -670,7 +835,9 @@ export const Composer: React.FC<ComposerProps> = ({
           dictationCancelledRef.current = true;
           setDictationStatus(t("voice.recordingTooLarge"));
           setDictationCancelable(false);
-          if (recorder.state !== "inactive") recorder.stop();
+          if (recorder.state !== "inactive") {
+            recorder.stop();
+          }
           return;
         }
         chunks.push(event.data);
@@ -698,7 +865,10 @@ export const Composer: React.FC<ComposerProps> = ({
       const controller = new AbortController();
       transcriptionAbortRef.current = controller;
       const timeoutId = window.setTimeout(
-        () => controller.abort(new DOMException("Transcription timed out", "TimeoutError")),
+        () =>
+          controller.abort(
+            new DOMException("Transcription timed out", "TimeoutError")
+          ),
         TRANSCRIPTION_TIMEOUT_MS
       );
       try {
@@ -714,17 +884,20 @@ export const Composer: React.FC<ComposerProps> = ({
           method: "POST",
           signal: controller.signal,
         });
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) {
+          return;
+        }
         if (!res.ok) {
-          const message = res.status === 401
-            ? t("voice.signInRequired")
-            : res.status === 413
-              ? t("voice.recordingTooLarge")
-              : res.status === 429
-                ? t("voice.rateLimited")
-                : res.status === 504
-                  ? t("voice.transcriptionTimedOut")
-                  : t("voice.transcriptionFailed");
+          const message =
+            res.status === 401
+              ? t("voice.signInRequired")
+              : res.status === 413
+                ? t("voice.recordingTooLarge")
+                : res.status === 429
+                  ? t("voice.rateLimited")
+                  : res.status === 504
+                    ? t("voice.transcriptionTimedOut")
+                    : t("voice.transcriptionFailed");
           setDictationStatus(message);
           return;
         }
@@ -736,7 +909,10 @@ export const Composer: React.FC<ComposerProps> = ({
           setDictationStatus(t("voice.noVoice"));
         }
       } catch {
-        if (controller.signal.reason instanceof DOMException && controller.signal.reason.name === "TimeoutError") {
+        if (
+          controller.signal.reason instanceof DOMException &&
+          controller.signal.reason.name === "TimeoutError"
+        ) {
           setDictationStatus(t("voice.transcriptionTimedOut"));
         } else if (!controller.signal.aborted) {
           setDictationStatus(t("voice.transcriptionFailed"));
@@ -750,7 +926,7 @@ export const Composer: React.FC<ComposerProps> = ({
       }
     };
     try {
-      recorder.start(1_000);
+      recorder.start(1000);
     } catch {
       recorderRef.current = null;
       releaseAudioCapture();
@@ -763,7 +939,9 @@ export const Composer: React.FC<ComposerProps> = ({
   };
 
   const toggleDictation = async () => {
-    if (dictationCancelable && !dictationActive) return;
+    if (dictationCancelable && !dictationActive) {
+      return;
+    }
     if (dictationActive && recorderRef.current) {
       setDictationStatus(t("voice.transcribing"));
       recorderRef.current.stop();
@@ -784,7 +962,9 @@ export const Composer: React.FC<ComposerProps> = ({
     setDictationCancelable(true);
     setDictationStatus(t("voice.requestingMic"));
     const availability = await transcriptionAvailability();
-    if (dictationCancelledRef.current) return;
+    if (dictationCancelledRef.current) {
+      return;
+    }
     if (availability.available) {
       await startWhisperDictation();
       return;
@@ -813,13 +993,16 @@ export const Composer: React.FC<ComposerProps> = ({
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (error) {
-      if (dictationCancelledRef.current) return;
+      if (dictationCancelledRef.current) {
+        return;
+      }
       const name = error instanceof DOMException ? error.name : "";
-      const message = name === "NotFoundError"
-        ? t("voice.noMic")
-        : name === "NotAllowedError" || name === "SecurityError"
-          ? t("voice.micDenied")
-          : t("voice.permissionsUnavailable");
+      const message =
+        name === "NotFoundError"
+          ? t("voice.noMic")
+          : name === "NotAllowedError" || name === "SecurityError"
+            ? t("voice.micDenied")
+            : t("voice.permissionsUnavailable");
       setDictationStatus(message);
       setDictationActive(false);
       setDictationCancelable(false);
@@ -867,7 +1050,8 @@ export const Composer: React.FC<ComposerProps> = ({
       }
 
       if (finalText.trim()) {
-        dictationTextRef.current = `${dictationTextRef.current} ${finalText.trim()}`.trim();
+        dictationTextRef.current =
+          `${dictationTextRef.current} ${finalText.trim()}`.trim();
       }
       setDictationStatus(
         interimText.trim()
@@ -891,7 +1075,9 @@ export const Composer: React.FC<ComposerProps> = ({
         "service-not-allowed": t("voice.unsupported"),
       };
       recognitionFailedRef.current = true;
-      setDictationStatus(messages[event.error] ?? t("voice.transcriptionFailed"));
+      setDictationStatus(
+        messages[event.error] ?? t("voice.transcriptionFailed")
+      );
       setDictationActive(false);
       recognitionRef.current = null;
       releaseAudioCapture();
@@ -913,7 +1099,9 @@ export const Composer: React.FC<ComposerProps> = ({
       recognitionFailedRef.current = false;
       dictationTextRef.current = "";
       if (!wasCancelled && !hadError) {
-        setDictationStatus(hasTranscript ? t("voice.dictationDone") : t("voice.noVoice"));
+        setDictationStatus(
+          hasTranscript ? t("voice.dictationDone") : t("voice.noVoice")
+        );
       }
     };
 
@@ -934,9 +1122,13 @@ export const Composer: React.FC<ComposerProps> = ({
     dictationCancelledRef.current = true;
     dictationTextRef.current = "";
     transcriptionAbortRef.current?.abort();
-    if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+    if (recorderRef.current?.state === "recording") {
+      recorderRef.current.stop();
+    }
     recognitionRef.current?.abort?.();
-    if (!recorderRef.current && !recognitionRef.current) releaseAudioCapture();
+    if (!recorderRef.current && !recognitionRef.current) {
+      releaseAudioCapture();
+    }
     setDictationActive(false);
     setDictationCancelable(false);
     setDictationStatus(t("voice.dictationCancelled"));
@@ -1085,9 +1277,10 @@ export const Composer: React.FC<ComposerProps> = ({
 
             {/* Attached Connectors Badges (colored brand icon + color name) */}
             {attachedConnectors.map((cId) => {
-              const connector = DEFAULT_CONNECTORS_CATALOG.find(
-                (c) => c.id === cId
-              ) || { id: cId, name: cId };
+              const connector = connectorCatalog.find((c) => c.id === cId) || {
+                id: cId,
+                name: cId,
+              };
               return (
                 <div
                   className="flex items-center gap-1.5 rounded-xl bg-bg-surface border border-border-subtle px-2.5 py-1 text-xs font-semibold shadow-xs animate-scale-in text-text-main"
@@ -1097,9 +1290,6 @@ export const Composer: React.FC<ComposerProps> = ({
                     {getConnectorBrandLogo(cId, "h-3.5 w-3.5", 14)}
                   </div>
                   <span>{connector.name}</span>
-                  <span className="text-[9px] font-bold text-emerald-400 bg-emerald-500/10 px-1 py-0.2 rounded">
-                    ACTIVE
-                  </span>
                   <button
                     aria-label={`Remove connector ${connector.name}`}
                     className="ml-0.5 rounded-full p-0.5 hover:bg-bg-subtle text-text-muted hover:text-text-main transition-colors"
@@ -1176,10 +1366,14 @@ export const Composer: React.FC<ComposerProps> = ({
             >
               <div className="px-2 py-1 text-[10px] font-semibold text-text-muted uppercase tracking-wider">
                 <span>{t("composer.mention")}</span>
-                <span className="ml-2 font-normal normal-case tracking-normal">{activeAgentTags.length}/3 · {t("composer.maxAgents")}</span>
+                <span className="ml-2 font-normal normal-case tracking-normal">
+                  {activeAgentTags.length}/3 · {t("composer.maxAgents")}
+                </span>
               </div>
               {availableAgents.map((agent, i) => {
-                const isSelected = activeAgentTags.some((a) => a.id === agent.id);
+                const isSelected = activeAgentTags.some(
+                  (a) => a.id === agent.id
+                );
                 return (
                   <button
                     aria-selected={i === mentionIndex || isSelected}
@@ -1188,9 +1382,9 @@ export const Composer: React.FC<ComposerProps> = ({
                         ? "bg-[var(--dsw-alias-interactive-bg-hover)] text-text-main"
                         : "hover:bg-[var(--dsw-alias-interactive-bg-hover)] text-text-muted hover:text-text-main"
                     }`}
+                    disabled={!isSelected && activeAgentTags.length >= 3}
                     key={agent.id}
                     onClick={() => insertAgentMention(agent.name)}
-                    disabled={!isSelected && activeAgentTags.length >= 3}
                     role="option"
                     type="button"
                   >
@@ -1226,7 +1420,7 @@ export const Composer: React.FC<ComposerProps> = ({
           {slashQuery !== null && availableConnectors.length > 0 && (
             <div
               aria-label={t("composer.connectorMenuTitle")}
-              className="absolute bottom-full left-5 mb-2 z-50 w-80 max-h-64 overflow-y-auto rounded-xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)] p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.36)] backdrop-blur-md animate-scale-in"
+              className="absolute bottom-full left-5 mb-2 z-50 w-[min(20rem,calc(100vw-2.5rem))] max-h-64 overflow-y-auto rounded-xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)] p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.36)] backdrop-blur-md animate-scale-in"
               role="listbox"
             >
               <div className="px-2 py-1 text-[10px] font-semibold text-text-muted uppercase tracking-wider flex items-center justify-between">
@@ -1264,20 +1458,23 @@ export const Composer: React.FC<ComposerProps> = ({
                         </span>
                       </div>
                       <p className="text-[10.5px] text-text-muted truncate mt-0.5">
-                        {t(`connectors.description.${connector.id}`, connector.description)}
+                        {t(
+                          `connectors.description.${connector.id}`,
+                          connector.description
+                        )}
                       </p>
                     </div>
                     {isAttached ? (
                       <span className="text-[10px] font-semibold text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded">
                         {t("composer.attached")}
                       </span>
-                    ) : isVerified ? (
-                      <span className="text-[10px] font-medium text-emerald-400/80 bg-emerald-500/5 px-1.5 py-0.5 rounded">
-                        {t("composer.connected")}
-                      </span>
                     ) : (
                       <span className="text-[10px] text-zinc-500 bg-white/5 px-1.5 py-0.5 rounded">
-                        {t("composer.toConnect")}
+                        {getConnectorStatusLabel(
+                          connector,
+                          isAttached,
+                          isVerified
+                        )}
                       </span>
                     )}
                   </button>
@@ -1346,8 +1543,8 @@ export const Composer: React.FC<ComposerProps> = ({
 
         {dictationStatus && (
           <div
-            aria-live="polite"
             aria-busy={dictationCancelable}
+            aria-live="polite"
             className="flex min-h-8 items-center justify-between gap-2 px-3 pb-1 text-xs text-[var(--dsw-alias-label-secondary)]"
             role="status"
           >
@@ -1431,14 +1628,23 @@ export const Composer: React.FC<ComposerProps> = ({
                           <span>Retour</span>
                         </button>
                         <span className="text-[11px] font-semibold text-text-main">
-                          Connecteurs actifs
+                          {t("composer.connectors")}
                         </span>
                       </div>
 
-                      <div className="space-y-1 px-0.5">
-                        {DEFAULT_CONNECTORS_CATALOG.slice(0, 5).map(
-                          (connector) => {
+                      <div className="max-h-64 space-y-1 overflow-y-auto px-0.5">
+                        {connectorCatalog
+                          .filter(
+                            (connector) =>
+                              CHAT_EXECUTABLE_CONNECTOR_IDS.has(connector.id) &&
+                              connector.availability !== "planned" &&
+                              connector.availability !== "deprecated"
+                          )
+                          .map((connector) => {
                             const isAttached = attachedConnectors.includes(
+                              connector.id
+                            );
+                            const isVerified = verifiedConnectorIds.has(
                               connector.id
                             );
                             return (
@@ -1471,12 +1677,15 @@ export const Composer: React.FC<ComposerProps> = ({
                                       : "text-text-muted"
                                   }`}
                                 >
-                                  {isAttached ? "Attaché ✓" : "+ Attacher"}
+                                  {getConnectorStatusLabel(
+                                    connector,
+                                    isAttached,
+                                    isVerified
+                                  )}
                                 </span>
                               </button>
                             );
-                          }
-                        )}
+                          })}
                       </div>
 
                       <div className="pt-1.5 border-t border-[var(--dsw-alias-border-l1)]">
@@ -1542,7 +1751,9 @@ export const Composer: React.FC<ComposerProps> = ({
                         type="button"
                       >
                         <Plug aria-hidden="true" className="text-violet-400" />
-                        <span className="flex-1 text-left">{t("composer.connectors")}</span>
+                        <span className="flex-1 text-left">
+                          {t("composer.connectors")}
+                        </span>
                         <ChevronRight className="h-3.5 w-3.5 text-text-muted" />
                       </button>
                       <button
@@ -1587,11 +1798,7 @@ export const Composer: React.FC<ComposerProps> = ({
                 >
                   {(
                     [
-                      [
-                        "auto",
-                        "Auto",
-                        "Smart detection (chat or build)",
-                      ],
+                      ["auto", "Auto", "Smart detection (chat or build)"],
                       [
                         "discuter",
                         "Chat",
@@ -1653,13 +1860,13 @@ export const Composer: React.FC<ComposerProps> = ({
                         : t("voice.start")
                   }
                   aria-pressed={dictationActive}
-                  disabled={dictationCancelable && !dictationActive}
                   className={
                     dictationActive
                       ? "dictation-button dictation-button-active grid h-9 w-9 sm:h-10 sm:w-10 place-items-center rounded-full bg-[var(--idealy-indigo)] text-white shadow-md transition-all duration-200 active:scale-95 focus-ring"
                       : "dictation-button grid h-9 w-9 sm:h-10 sm:w-10 place-items-center rounded-full text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)] transition-all duration-200 active:scale-95 focus-ring"
                   }
                   data-recording={dictationActive || undefined}
+                  disabled={dictationCancelable && !dictationActive}
                   onClick={toggleDictation}
                   title={
                     dictationActive
@@ -1723,8 +1930,8 @@ export const Composer: React.FC<ComposerProps> = ({
                       ? "Enviar mensaje"
                       : "Send message"
                 }
-                disabled={dictationCancelable}
                 className="grid h-8 w-8 sm:h-9 sm:w-9 place-items-center rounded-full bg-gradient-to-tr from-[var(--idealy-teal-petrol)] to-[var(--idealy-indigo)] text-white hover:opacity-95 active:scale-95 transition-all duration-200 shadow-md hover:shadow-lg focus-ring animate-scale-in"
+                disabled={dictationCancelable}
                 onClick={handleSend}
                 title={
                   language === "fr"

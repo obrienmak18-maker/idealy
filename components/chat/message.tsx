@@ -1,10 +1,7 @@
 "use client";
 import type { UseChatHelpers } from "@ai-sdk/react";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Clock,
-} from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock } from "lucide-react";
+import Image from "next/image";
 import { useCallback } from "react";
 import { IdealyMark } from "@/components/branding/idealy-logo";
 import type { Vote } from "@/lib/db/schema";
@@ -27,21 +24,27 @@ import { useDataStream } from "./data-stream-provider";
 import { DocumentToolResult } from "./document";
 import { DocumentPreview } from "./document-preview";
 import { MessageActions } from "./message-actions";
-import { ToolActivityCard } from "./tool-activity-card";
 import { MessageReasoning } from "./message-reasoning";
-import { extractPlanOptionsFromText, PlanChoices, textBeforePlanOptions, type PlanOption } from "./plan-choices";
+import {
+  extractPlanOptionsFromText,
+  PlanChoices,
+  type PlanOption,
+  textBeforePlanOptions,
+} from "./plan-choices";
 import { PreviewAttachment } from "./preview-attachment";
+import { ToolActivityCard } from "./tool-activity-card";
 import { Weather } from "./weather";
 
 function WaitingText() {
   const { waitingStatus } = useDataStream();
   const { language } = useTranslation();
   const locale = language === "en" || language === "es" ? language : "fr";
-  const fallbackText = locale === "en"
-    ? "The squad is preparing the next step…"
-    : locale === "es"
-      ? "El equipo está preparando el siguiente paso…"
-      : "L’escouade prépare la prochaine étape…";
+  const fallbackText =
+    locale === "en"
+      ? "The squad is preparing the next step…"
+      : locale === "es"
+        ? "El equipo está preparando el siguiente paso…"
+        : "L’escouade prépare la prochaine étape…";
   const waitingText = waitingStatus?.message ?? fallbackText;
 
   return (
@@ -65,7 +68,11 @@ function ToolApprovalActions({
   approvalId: string;
 }) {
   const { t, language } = useTranslation();
-  const denialReason = language.startsWith("en") ? "The user declined the weather lookup." : language.startsWith("es") ? "El usuario rechazó la consulta del tiempo." : "L’utilisateur a refusé la recherche météo.";
+  const denialReason = language.startsWith("en")
+    ? "The user declined the weather lookup."
+    : language.startsWith("es")
+      ? "El usuario rechazó la consulta del tiempo."
+      : "L’utilisateur a refusé la recherche météo.";
   const handleDeny = useCallback(() => {
     addToolApprovalResponse({
       approved: false,
@@ -171,9 +178,30 @@ function ProgressiveTextMessage({
   const { language } = useTranslation();
   const locale = language === "en" || language === "es" ? language : "fr";
   const labels = {
-    fr: { summary: "En résumé :", expand: "Afficher les détails", collapse: "Replier les détails", done: "Fait :", remaining: "Reste :", attention: "Attention :" },
-    en: { summary: "In summary:", expand: "Show details", collapse: "Collapse details", done: "Done:", remaining: "Remaining:", attention: "Note:" },
-    es: { summary: "En resumen:", expand: "Ver detalles", collapse: "Contraer detalles", done: "Hecho:", remaining: "Pendiente:", attention: "Aviso:" },
+    en: {
+      attention: "Note:",
+      collapse: "Collapse details",
+      done: "Done:",
+      expand: "Show details",
+      remaining: "Remaining:",
+      summary: "In summary:",
+    },
+    es: {
+      attention: "Aviso:",
+      collapse: "Contraer detalles",
+      done: "Hecho:",
+      expand: "Ver detalles",
+      remaining: "Pendiente:",
+      summary: "En resumen:",
+    },
+    fr: {
+      attention: "Attention :",
+      collapse: "Replier les détails",
+      done: "Fait :",
+      expand: "Afficher les détails",
+      remaining: "Reste :",
+      summary: "En résumé :",
+    },
   }[locale];
   const planOptions = isAssistant ? extractPlanOptionsFromText(text) : null;
   const displayText = planOptions ? textBeforePlanOptions(text) : text;
@@ -259,7 +287,10 @@ function ProgressiveTextMessage({
 
       {/* ② Résultat / Plan d'action */}
       {planOptions && planOptions.length >= 2 && (
-        <PlanChoices onSelectOption={handleSelectPlanOption} options={planOptions} />
+        <PlanChoices
+          onSelectOption={handleSelectPlanOption}
+          options={planOptions}
+        />
       )}
     </div>
   );
@@ -305,26 +336,17 @@ const PurePreviewMessage = ({
   const { t } = useTranslation();
 
   const { currentWay } = useGamificationStore();
-  const activeWayData = voiesCatalog[currentWay] ?? voiesCatalog.ninja;
+  const activeWayData = currentWay ? voiesCatalog[currentWay] : null;
   const chiefAgent =
     activeWayData?.agents?.find((agent) => agent.isChief) ??
     activeWayData?.agents?.[0];
 
-  // Alvin is the messenger who greets and clarifies requirements until the squad begins execution.
-  // When tools (such as createDocument, plan, mission) are invoked, the squad chief takes over execution.
   const explicitlyRequestedAgent = requestedAgentName
-    ? activeWayData.agents.find((agent) => agent.name === requestedAgentName)
+    ? activeWayData?.agents.find((agent) => agent.name === requestedAgentName)
     : undefined;
-  const hasExecutionArtifacts = message.parts?.some(
-    (part) =>
-      part.type.startsWith("tool-") ||
-      part.type === "data-idealy-mission" ||
-      part.type === "data-idealy-plan"
-  );
-  const activeAgent = isAlvinRequested
-    ? alvinMessenger
-    : explicitlyRequestedAgent ??
-      (hasExecutionArtifacts ? (chiefAgent ?? alvinMessenger) : alvinMessenger);
+  const activeAgent =
+    explicitlyRequestedAgent ??
+    (isAlvinRequested ? alvinMessenger : (chiefAgent ?? alvinMessenger));
   const agentName = activeAgent.name;
   const agentRole = activeAgent.role;
   const agentAvatar = activeAgent.avatarUrl;
@@ -338,7 +360,8 @@ const PurePreviewMessage = ({
       (part.type === "reasoning" &&
         "text" in part &&
         part.text?.trim().length > 0) ||
-      part.type.startsWith("tool-") || part.type === "data-idealy-tool-activity"
+      part.type.startsWith("tool-") ||
+      part.type === "data-idealy-tool-activity"
   );
   const isThinking = isAssistant && isLoading && !hasAnyContent;
 
@@ -427,13 +450,13 @@ const PurePreviewMessage = ({
       }
       return (
         <ToolActivityCard
-          key={activity.toolCallId || dataPart.id || key}
-          toolCallId={activity.toolCallId || dataPart.id || key}
-          kind={activity.kind}
-          state={activity.state as ToolPart["state"]}
-          input={activity.input}
-          output={activity.output}
           errorText={activity.errorText}
+          input={activity.input}
+          key={activity.toolCallId || dataPart.id || key}
+          kind={activity.kind}
+          output={activity.output}
+          state={activity.state as ToolPart["state"]}
+          toolCallId={activity.toolCallId || dataPart.id || key}
         />
       );
     }
@@ -464,13 +487,13 @@ const PurePreviewMessage = ({
       };
       return (
         <ToolActivityCard
-          key={activityPart.toolCallId || key}
-          toolCallId={activityPart.toolCallId || key}
-          kind={activityTool}
-          state={activityPart.state}
-          input={activityPart.input}
-          output={activityPart.output}
           errorText={activityPart.errorText}
+          input={activityPart.input}
+          key={activityPart.toolCallId || key}
+          kind={activityTool}
+          output={activityPart.output}
+          state={activityPart.state}
+          toolCallId={activityPart.toolCallId || key}
         />
       );
     }
@@ -526,7 +549,14 @@ const PurePreviewMessage = ({
 
       return (
         <div className={widthClass} key={toolCallId}>
-          <Tool className="w-full" defaultOpen={state === "approval-requested" || state === "input-available" || state === "input-streaming"}>
+          <Tool
+            className="w-full"
+            defaultOpen={
+              state === "approval-requested" ||
+              state === "input-available" ||
+              state === "input-streaming"
+            }
+          >
             <ToolHeader state={state} type="tool-getWeather" />
             <ToolContent>
               {(state === "input-available" ||
@@ -548,7 +578,11 @@ const PurePreviewMessage = ({
     if (type === "tool-createDocument") {
       const { toolCallId } = part;
 
-      if (part.output && typeof part.output === "object" && "error" in part.output) {
+      if (
+        part.output &&
+        typeof part.output === "object" &&
+        "error" in part.output
+      ) {
         return (
           <div
             className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-500 dark:bg-red-950/50"
@@ -565,7 +599,11 @@ const PurePreviewMessage = ({
         <DocumentPreview
           isReadonly={isReadonly}
           key={toolCallId}
-          result={part.output as React.ComponentProps<typeof DocumentPreview>["result"]}
+          result={
+            part.output as React.ComponentProps<
+              typeof DocumentPreview
+            >["result"]
+          }
         />
       );
     }
@@ -599,9 +637,16 @@ const PurePreviewMessage = ({
 
     if (type === "tool-editDocument") {
       const { toolCallId } = part;
-      if (part.output && typeof part.output === "object" && "error" in part.output) {
+      if (
+        part.output &&
+        typeof part.output === "object" &&
+        "error" in part.output
+      ) {
         return (
-          <div key={toolCallId} className="rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2.5 text-xs text-destructive">
+          <div
+            className="rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2.5 text-xs text-destructive"
+            key={toolCallId}
+          >
             {String(part.output.error)}
           </div>
         );
@@ -609,7 +654,11 @@ const PurePreviewMessage = ({
       return (
         <div className="relative" key={toolCallId}>
           <DocumentPreview
-            args={part.output && typeof part.output === "object" ? { ...part.output, isUpdate: true } : { isUpdate: true }}
+            args={
+              part.output && typeof part.output === "object"
+                ? { ...part.output, isUpdate: true }
+                : { isUpdate: true }
+            }
             isReadonly={isReadonly}
             result={part.output}
           />
@@ -623,7 +672,11 @@ const PurePreviewMessage = ({
       return (
         <Tool
           className="w-[min(100%,450px)]"
-          defaultOpen={state !== "output-available" && state !== "output-denied" && state !== "output-error"}
+          defaultOpen={
+            state !== "output-available" &&
+            state !== "output-denied" &&
+            state !== "output-error"
+          }
           key={toolCallId}
         >
           <ToolHeader state={state} type="tool-requestSuggestions" />
@@ -696,7 +749,9 @@ const PurePreviewMessage = ({
     >
       <div
         className={cn(
-          isUser ? "flex w-full flex-col items-start gap-2" : "flex items-start gap-3"
+          isUser
+            ? "flex w-full flex-col items-start gap-2"
+            : "flex items-start gap-3"
         )}
       >
         {isAssistant ? (
@@ -705,11 +760,13 @@ const PurePreviewMessage = ({
             <div className="flex items-center gap-2 pt-0.5 flex-wrap">
               <div className="relative flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-sky-500/20 to-violet-500/20 ring-1 ring-sky-400/30">
                 {agentAvatar ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <Image
                     alt={agentName}
                     className="size-full object-cover"
+                    fill
+                    sizes="28px"
                     src={agentAvatar}
+                    unoptimized
                   />
                 ) : (
                   <IdealyMark className="size-3.5" size={14} />
@@ -741,32 +798,31 @@ export const ThinkingMessage = ({
 }: {
   agentName?: string;
   agentAvatar?: string;
-} = {}) => {
-
-  return (
-    <div
-      className="group/message w-full"
-      data-role="assistant"
-      data-testid="message-assistant-loading"
-    >
-      <div className="flex items-start gap-3">
-        <div className="flex h-[calc(13px*1.65)] shrink-0 items-center">
-          <div className="relative flex size-7 items-center justify-center overflow-hidden rounded-lg bg-gradient-to-br from-sky-500/20 to-violet-500/20 ring-1 ring-sky-400/30 animate-pulse">
-            {agentAvatar ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                alt={agentName}
-                className="size-full object-cover"
-                src={agentAvatar}
-              />
-            ) : (
-              <IdealyMark className="size-4" size={16} />
-            )}
-          </div>
+} = {}) => (
+  <div
+    className="group/message w-full"
+    data-role="assistant"
+    data-testid="message-assistant-loading"
+  >
+    <div className="flex items-start gap-3">
+      <div className="flex h-[calc(13px*1.65)] shrink-0 items-center">
+        <div className="relative flex size-7 items-center justify-center overflow-hidden rounded-lg bg-gradient-to-br from-sky-500/20 to-violet-500/20 ring-1 ring-sky-400/30 animate-pulse">
+          {agentAvatar ? (
+            <Image
+              alt={agentName}
+              className="size-full object-cover"
+              fill
+              sizes="28px"
+              src={agentAvatar}
+              unoptimized
+            />
+          ) : (
+            <IdealyMark className="size-4" size={16} />
+          )}
         </div>
-
-        <WaitingText />
       </div>
+
+      <WaitingText />
     </div>
-  );
-};
+  </div>
+);

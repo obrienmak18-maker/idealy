@@ -1,14 +1,38 @@
+import { createClient } from "@supabase/supabase-js";
 import { getSafeToken } from "@/lib/auth/session-token";
 import { getIdealySupabaseFunctionUrl } from "@/lib/idealy/config";
-import { createClient } from "@supabase/supabase-js";
+import { getConnectorDefinition } from "@/lib/idealy/connectors";
 
 function noStore() {
   return { "Cache-Control": "no-store" };
 }
 
 const CONNECTOR_PROVIDERS = [
-  "github", "canva", "figma", "google-drive", "notion", "slack", "vercel", "stripe", "supabase",
+  "github",
+  "canva",
+  "figma",
+  "google-drive",
+  "notion",
+  "slack",
+  "vercel",
+  "stripe",
+  "supabase",
+  "google-cloud",
+  "postgres",
+  "exa",
+  "fal",
+  "pexels",
 ] as const;
+
+const NON_OAUTH_PROVIDERS = new Set([
+  "stripe",
+  "supabase",
+  "google-cloud",
+  "postgres",
+  "exa",
+  "fal",
+  "pexels",
+]);
 
 function canonicalProvider(provider: string) {
   return provider === "google" ? "google-drive" : provider;
@@ -19,11 +43,7 @@ function getSupabaseAdmin() {
     process.env.SUPABASE_URL?.trim() ||
     process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ||
     "";
-  const serviceKey =
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
-    process.env.SUPABASE_ANON_KEY?.trim() ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
-    "";
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || "";
 
   if (!url || !serviceKey) {
     return null;
@@ -35,50 +55,87 @@ function hasEnvironmentValue(...names: string[]) {
   return names.some((name) => Boolean(process.env[name]?.trim()));
 }
 
-function isEncryptionKeyReady() {
-  const encoded = process.env.INTEGRATION_ENCRYPTION_KEY?.trim() ?? "";
-  if (!encoded) return false;
-  try {
-    const normalized = encoded.replace(/-/g, "+").replace(/_/g, "/");
-    return Buffer.from(normalized, "base64").byteLength === 32;
-  } catch {
-    return false;
-  }
-}
-
 function isProviderServerReady(provider: string) {
   const canonical = canonicalProvider(provider);
-  if (canonical === "stripe") return hasEnvironmentValue("STRIPE_SECRET_KEY");
-  if (canonical === "supabase") {
-    return Boolean(
-      process.env.SUPABASE_URL?.trim() &&
-        process.env.SUPABASE_SERVICE_ROLE_KEY?.trim(),
-    );
+  // Supabase Edge owns readiness for connectors executed in that runtime.
+  // Vercel variables cannot prove that Edge secrets are configured.
+  if (getConnectorDefinition(canonical)?.runtime === "supabase-edge") {
+    return false;
   }
-
+  // Integration token encryption happens inside Supabase Edge Functions.
+  // This route only reads the user-scoped connection status and must not
+  // require the Edge Function's encryption key from the Vercel environment.
   const storageReady = Boolean(
     process.env.SUPABASE_URL?.trim() &&
-      process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() &&
-      isEncryptionKeyReady(),
+      process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
   );
-  if (!storageReady) return false;
+  if (!storageReady) {
+    return false;
+  }
   switch (canonical) {
-    case "github": return hasEnvironmentValue("GITHUB_OAUTH_CLIENT_ID", "GITHUB_CLIENT_ID") && hasEnvironmentValue("GITHUB_OAUTH_CLIENT_SECRET", "GITHUB_CLIENT_SECRET");
-    case "canva": return hasEnvironmentValue("CANVA_CLIENT_ID") && hasEnvironmentValue("CANVA_CLIENT_SECRET");
-    case "figma": return hasEnvironmentValue("FIGMA_CLIENT_ID") && hasEnvironmentValue("FIGMA_CLIENT_SECRET");
-    case "google-drive": return hasEnvironmentValue("GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_CLIENT_ID", "GOOGLE_CLOUD_CLIENT_ID") && hasEnvironmentValue("GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_CLIENT_SECRET", "GOOGLE_CLOUD_CLIENT_SECRET");
-    case "notion": return hasEnvironmentValue("NOTION_CLIENT_ID") && hasEnvironmentValue("NOTION_CLIENT_SECRET");
-    case "slack": return hasEnvironmentValue("SLACK_CLIENT_ID") && hasEnvironmentValue("SLACK_CLIENT_SECRET");
-    case "vercel": return hasEnvironmentValue("VERCEL_APP_CLIENT_ID", "NEXT_PUBLIC_VERCEL_APP_CLIENT_ID") && hasEnvironmentValue("VERCEL_APP_CLIENT_SECRET");
-    default: return false;
+    case "github":
+      return (
+        hasEnvironmentValue("GITHUB_OAUTH_CLIENT_ID", "GITHUB_CLIENT_ID") &&
+        hasEnvironmentValue(
+          "GITHUB_OAUTH_CLIENT_SECRET",
+          "GITHUB_CLIENT_SECRET"
+        )
+      );
+    case "canva":
+      return (
+        hasEnvironmentValue("CANVA_CLIENT_ID") &&
+        hasEnvironmentValue("CANVA_CLIENT_SECRET")
+      );
+    case "figma":
+      return (
+        hasEnvironmentValue("FIGMA_CLIENT_ID") &&
+        hasEnvironmentValue("FIGMA_CLIENT_SECRET")
+      );
+    case "google-drive":
+      return (
+        hasEnvironmentValue(
+          "GOOGLE_OAUTH_CLIENT_ID",
+          "GOOGLE_CLIENT_ID",
+          "GOOGLE_CLOUD_CLIENT_ID"
+        ) &&
+        hasEnvironmentValue(
+          "GOOGLE_OAUTH_CLIENT_SECRET",
+          "GOOGLE_CLIENT_SECRET",
+          "GOOGLE_CLOUD_CLIENT_SECRET"
+        )
+      );
+    case "notion":
+      return (
+        hasEnvironmentValue("NOTION_CLIENT_ID") &&
+        hasEnvironmentValue("NOTION_CLIENT_SECRET")
+      );
+    case "slack":
+      return (
+        hasEnvironmentValue("SLACK_CLIENT_ID") &&
+        hasEnvironmentValue("SLACK_CLIENT_SECRET")
+      );
+    case "vercel":
+      return (
+        hasEnvironmentValue(
+          "VERCEL_APP_CLIENT_ID",
+          "NEXT_PUBLIC_VERCEL_APP_CLIENT_ID"
+        ) && hasEnvironmentValue("VERCEL_APP_CLIENT_SECRET")
+      );
+    default:
+      return false;
   }
 }
 
 export async function GET(request: Request) {
   const token = await getSafeToken(request);
+  const supabaseUserId =
+    typeof token?.supabaseUserId === "string" && token.supabaseUserId.trim()
+      ? token.supabaseUserId.trim()
+      : null;
   const userId =
-    token?.supabaseUserId ||
-    (typeof token?.id === "string" ? token.id : null);
+    typeof token?.id === "string" && token.id.trim()
+      ? token.id.trim()
+      : supabaseUserId;
 
   const accessToken =
     typeof token?.supabaseAccessToken === "string"
@@ -86,8 +143,11 @@ export async function GET(request: Request) {
       : null;
 
   const anonKey = process.env.SUPABASE_ANON_KEY?.trim();
+  const admin = supabaseUserId ? getSupabaseAdmin() : null;
 
-  // Try Edge Function if accessToken is present
+  // Ask the Edge Function first because it owns connector OAuth and API-key
+  // secrets. The service-role client is a database fallback, not the source
+  // of truth for secrets configured in Supabase Edge.
   if (accessToken && anonKey) {
     try {
       const response = await fetch(
@@ -95,22 +155,87 @@ export async function GET(request: Request) {
         {
           cache: "no-store",
           headers: {
-            "Cache-Control": "no-cache",
-            "Content-Type": "application/json",
             Authorization: `Bearer ${accessToken}`,
             apikey: anonKey,
+            "Cache-Control": "no-cache",
+            "Content-Type": "application/json",
           },
           method: "GET",
-        },
+        }
       );
 
       if (response.ok) {
         const payload = await response.json().catch(() => null);
         if (payload) {
-          return Response.json(payload, {
-            headers: noStore(),
-            status: 200,
+          const integrations = Array.isArray(payload.integrations)
+            ? payload.integrations
+            : [];
+          const knownProviders = new Set(
+            integrations.map((item: { provider?: string }) => item.provider)
+          );
+          const reconciledIntegrations = integrations.map(
+            (item: {
+              provider?: string;
+              serverReady?: boolean;
+              status?: string;
+            }) => {
+              const provider =
+                typeof item.provider === "string"
+                  ? canonicalProvider(item.provider)
+                  : "";
+              if (
+                !provider ||
+                item.serverReady === true ||
+                getConnectorDefinition(provider)?.runtime === "supabase-edge" ||
+                !isProviderServerReady(provider)
+              ) {
+                return item;
+              }
+
+              return {
+                ...item,
+                serverReady: true,
+                status:
+                  item.status === "expired"
+                    ? "expired"
+                    : NON_OAUTH_PROVIDERS.has(provider)
+                      ? "available"
+                      : "disconnected",
+              };
+            }
+          );
+          const supplements = CONNECTOR_PROVIDERS.filter(
+            (provider) => !knownProviders.has(provider)
+          ).map((provider) => {
+            const serverReady = isProviderServerReady(provider);
+            return {
+              connectedAt: null,
+              connectionType: NON_OAUTH_PROVIDERS.has(provider)
+                ? "managed"
+                : "oauth",
+              displayName:
+                provider === "google-drive" ? "Google Drive" : provider,
+              expiresAt: null,
+              metadata: {},
+              provider,
+              serverReady,
+              status: serverReady
+                ? NON_OAUTH_PROVIDERS.has(provider)
+                  ? "available"
+                  : "disconnected"
+                : "configuration_required",
+            };
           });
+          return Response.json(
+            {
+              ...payload,
+              integrations: [...reconciledIntegrations, ...supplements],
+            },
+            {
+              headers: noStore(),
+              status: 200,
+            }
+          );
         }
       }
     } catch {
@@ -118,78 +243,86 @@ export async function GET(request: Request) {
     }
   }
 
-  // Fallback: direct Supabase query when authenticated
-  if (userId) {
-    const admin = getSupabaseAdmin();
-    if (admin) {
-      try {
-        const { data, error } = await admin
-          .from("user_integrations")
-          .select(
-            "provider, connection_type, display_name, status, last_verified_at, expires_at, updated_at, metadata",
-          )
-          .eq("user_id", userId)
-          .order("updated_at", { ascending: false });
+  // If the Edge Function cannot answer, the server-side lookup remains scoped
+  // to the authenticated Supabase user.
+  if (supabaseUserId && admin) {
+    try {
+      const { data, error } = await admin
+        .from("user_integrations")
+        .select(
+          "provider, connection_type, display_name, status, last_verified_at, expires_at, updated_at, metadata"
+        )
+        .eq("user_id", supabaseUserId)
+        .order("updated_at", { ascending: false });
 
-        if (!error && data) {
-          // The query is newest-first. Keep the newest record for each
-          // provider so stale duplicate rows cannot overwrite a live link.
-          const byProvider = new Map<string, (typeof data)[number]>();
-          for (const item of data) {
-            const provider = canonicalProvider(item.provider);
-            if (!byProvider.has(provider)) byProvider.set(provider, item);
+      if (!error && data) {
+        // The query is newest-first. Keep the newest record for each
+        // provider so stale duplicate rows cannot overwrite a live link.
+        const byProvider = new Map<string, (typeof data)[number]>();
+        for (const item of data) {
+          const provider = canonicalProvider(item.provider);
+          if (!byProvider.has(provider)) {
+            byProvider.set(provider, item);
           }
+        }
 
-          return Response.json(
-            {
-              integrations: CONNECTOR_PROVIDERS.map((provider) => {
-                const item = byProvider.get(provider);
-                if (!item) {
-                  return {
-                    connectedAt: null,
-                    connectionType: "oauth",
-                    displayName: provider === "google-drive" ? "Google Drive" : provider,
-                    expiresAt: null,
-                    metadata: {},
-                    provider,
-                    serverReady: isProviderServerReady(provider),
-                    status: "disconnected",
-                  };
-                }
-
-                const expiresAt = item.expires_at ?? null;
-                const expiryTime = expiresAt ? Date.parse(expiresAt) : Number.NaN;
-                const expired = Number.isFinite(expiryTime) && expiryTime <= Date.now();
+        return Response.json(
+          {
+            integrations: CONNECTOR_PROVIDERS.map((provider) => {
+              const item = byProvider.get(provider);
+              if (!item) {
                 return {
-                  connectedAt: item.last_verified_at ?? item.updated_at ?? null,
-                  connectionType: item.connection_type ?? "unknown",
-                  displayName: item.display_name ?? provider,
-                  expiresAt,
-                  metadata: item.metadata ?? {},
+                  connectedAt: null,
+                  connectionType: NON_OAUTH_PROVIDERS.has(provider)
+                    ? "managed"
+                    : "oauth",
+                  displayName:
+                    provider === "google-drive" ? "Google Drive" : provider,
+                  expiresAt: null,
+                  metadata: {},
                   provider,
                   serverReady: isProviderServerReady(provider),
-                  status: expired ? "expired" : item.status ?? "unknown",
+                  status: isProviderServerReady(provider)
+                    ? NON_OAUTH_PROVIDERS.has(provider)
+                      ? "available"
+                      : "disconnected"
+                    : "configuration_required",
                 };
-              }),
-            },
-            { headers: noStore(), status: 200 },
-          );
-        }
-      } catch {
-        // Continue to error return
+              }
+
+              const expiresAt = item.expires_at ?? null;
+              const expiryTime = expiresAt ? Date.parse(expiresAt) : Number.NaN;
+              const expired =
+                Number.isFinite(expiryTime) && expiryTime <= Date.now();
+              return {
+                connectedAt: item.last_verified_at ?? item.updated_at ?? null,
+                connectionType: item.connection_type ?? "unknown",
+                displayName: item.display_name ?? provider,
+                expiresAt,
+                metadata: item.metadata ?? {},
+                provider,
+                serverReady: isProviderServerReady(provider),
+                status: expired ? "expired" : (item.status ?? "unknown"),
+              };
+            }),
+          },
+          { headers: noStore(), status: 200 }
+        );
       }
+    } catch {
+      // Continue to error return
     }
   }
 
   if (!userId && !accessToken) {
     return Response.json(
       { error: "Une session Idealy authentifiée est requise." },
-      { headers: noStore(), status: 401 },
+      { headers: noStore(), status: 401 }
     );
   }
 
   return Response.json(
     { error: "Le statut des connecteurs est momentanément indisponible." },
-    { headers: noStore(), status: 503 },
+    { headers: noStore(), status: 503 }
   );
 }

@@ -1,5 +1,5 @@
 import type { ArtifactKind } from "@/components/chat/artifact";
-import { getUiUxProMaxSystemPromptExtension } from "@/lib/idealy/design-intelligence";
+import { getMissionAgentRoster } from "@/lib/idealy/agent-personas";
 
 /** Geo hint extracted from the request — replaces the @vercel/functions Geo type. */
 export type Geo = {
@@ -127,7 +127,9 @@ Ne pose pas de questions superflues si tu peux faire des hypothèses raisonnable
 export const regularPrompt = getRegularPrompt("fr");
 
 export function getTonePersonalityPrompt(tone?: string | null): string {
-  if (!tone) return "";
+  if (!tone) {
+    return "";
+  }
   const normalized = tone.toLowerCase().trim();
   if (normalized === "concise") {
     return `
@@ -147,8 +149,13 @@ export function getTonePersonalityPrompt(tone?: string | null): string {
   return "";
 }
 
-export function getWayPersonalityPrompt(way?: string | null, language?: string | null): string {
-  if (!way) return "";
+export function getWayPersonalityPrompt(
+  way?: string | null,
+  language?: string | null
+): string {
+  if (!way) {
+    return "";
+  }
   const normalized = way.toLowerCase().trim();
   const isEn = language?.toLowerCase().startsWith("en");
   const isEs = language?.toLowerCase().startsWith("es");
@@ -163,7 +170,7 @@ export function getWayPersonalityPrompt(way?: string | null, language?: string |
 - UI/UX Surgeon: Sakura (Chakra aesthetics, Tailwind precision)
 - Tactical QA: Shikamaru (Genius strategist, zero bug tolerance)
 - Universal Messenger: Alvin (Listens, analyzes, and dispatches the squad)
-- Behavior: Self-dispatching squad (atoms.dev / emergent.sh inspired). Work autonomously without asking for permission to start. Build immediately via createDocument tool.
+- Behavior: Keep the Way lead as the default speaker. Use specialists only when explicitly selected or when a task genuinely benefits from independent parallel work. Start a build only when the user asks to build.
 `;
     }
     if (isEs) {
@@ -175,7 +182,7 @@ export function getWayPersonalityPrompt(way?: string | null, language?: string |
 - Diseñadora UI/UX: Sakura (Precisión estética, Tailwind pulido)
 - Estratega QA: Shikamaru (Anticipación táctica de fallos)
 - Mensajero Universal: Alvin (Recepción y despacho inmediato)
-- Comportamiento autónomo: Despliegue inmediato sin pedir permiso previo. Construcción instantánea con createDocument.
+- Comportamiento: Mantén a la persona responsable de la vía como voz predeterminada. Recurre a especialistas solo si el usuario los elige o si la tarea necesita trabajo paralelo independiente. Empieza a construir cuando el usuario lo solicite.
 `;
     }
     return `
@@ -187,10 +194,7 @@ export function getWayPersonalityPrompt(way?: string | null, language?: string |
   * Sasuke (Architecte Système) : Œil analytique perçant, structure de code modulaire et contrats stricts.
   * Sakura (UI/UX & Précision Chirurgicale) : Esthétique soignée, finitions Tailwind, accessibilité et micro-animations fluides.
   * Shikamaru (Génie Tactique & QA) : Traque les régressions et protège le code contre les bugs avant même qu'ils n'apparaissent.
-- AUTONOMIE MULTI-AGENTS (Inspiration atoms.dev & emergent.sh) :
-  * Ne demande JAMAIS la permission de travailler ("Voulez-vous que je commence ?") : déploie l'escouade immédiatement !
-  * Annonce brièvement la mobilisation de l'escouade : "[Escouade Ninja : Minato à la coordination | Naruto au build | Sasuke à l'architecture | Sakura au design | Shikamaru au contrôle qualité]".
-  * Appelle systématiquement dispatchSubAgents et createDocument avec kind: 'code' dès qu'un projet est demandé.
+- Travail en équipe : garde Minato comme interlocuteur par défaut. Naruto, Sasuke, Sakura et Shikamaru n’interviennent que si l’utilisateur les choisit ou si leurs tâches parallèles sont réellement utiles. Ne prétends pas qu’ils ont travaillé sans résultat d’outil.
 `;
   }
 
@@ -204,7 +208,7 @@ export function getWayPersonalityPrompt(way?: string | null, language?: string |
 - Lightning Performance: Luxus (Pure electrical speed, 60fps optimization)
 - Security Sorceress: Mirajane (Satan soul, fierce protection against vulnerabilities)
 - Universal Messenger: Alvin (Dispatcher)
-- Autonomous Multi-Agent: Dispatches autonomously like atoms.dev / emergent.sh. Builds instantly via createDocument.
+- Teamwork: Keep the Way lead as the default speaker. Use specialists only when selected or when a task genuinely benefits from independent parallel work.
 `;
     }
     if (isEs) {
@@ -227,9 +231,7 @@ export function getWayPersonalityPrompt(way?: string | null, language?: string |
   * Lucie (UI/UX & Clés Stellaires) : Invoque des constellations de composants visuels féeriques, harmonieux et réactifs.
   * Luxus (Performance & Haute Tension) : Foudre pure, éradique toute latence, garantit 60fps et un chargement sub-seconde.
   * Mirajane (Sécurité & Audit Démoniaque) : Bienveillante avec l'utilisateur, impitoyable face aux failles de sécurité.
-- AUTONOMIE MULTI-AGENTS (Inspiration atoms.dev & emergent.sh) :
-  * Travaille sans attendre d'ordre intermédiaire. Annonce l'intervention : "[Guilde des Mages : Erza au commandement | Natsu aux fourneaux du code | Lucie à la magie UI | Luxus aux perfs | Mirajane à la sécurité]".
-  * Appelle directement dispatchSubAgents et createDocument avec kind: 'code'.
+- Travail en équipe : Erza reste l’interlocutrice par défaut. Natsu, Lucie, Luxus et Mirajane interviennent seulement si l’utilisateur les choisit ou si leurs tâches parallèles sont réellement utiles. Ne prétends pas qu’ils ont travaillé sans résultat d’outil.
 `;
   }
 
@@ -243,7 +245,7 @@ export function getWayPersonalityPrompt(way?: string | null, language?: string |
 - Judgment Architect: Kurapika (Strict type discipline, clean architecture)
 - Human-Centric UI: Leolio (Warm empathy, clear user ergonomics)
 - Messenger: Alvin
-- Autonomous squad dispatch: Execute without waiting for extra prompts. Materialize apps via createDocument.
+- Teamwork: Keep the Way lead as the default speaker. Use specialists only when selected or when a task genuinely benefits from independent parallel work.
 `;
     }
     if (isEs) {
@@ -266,10 +268,7 @@ export function getWayPersonalityPrompt(way?: string | null, language?: string |
   * Killua (Performance & Vitesse Divine) : Godspeed ! Réactivité foudroyante, flux asynchrones millimétrés et 60fps constants.
   * Kurapika (Architecte & Chaîne du Jugement) : Typage TypeScript d'acier, architecture modulaire et pureté structurelle.
   * Leolio (UI/UX & Empathie) : Ergonomie bienveillante, interfaces claires, accessibles et chaleureuses.
-- AUTONOMIE MULTI-AGENTS (Inspiration atoms.dev & emergent.sh) :
-  * Agis immédiatement sans demander confirmation inutile.
-  * Affiche : "[Association des Hunters : Netero en stratège | Gon à la création | Killua à la vélocité | Kurapika à la structure | Leolio à l'expérience utilisateur]".
-  * Invoque dispatchSubAgents et createDocument avec kind: 'code' pour matérialiser le projet.
+- Travail en équipe : Netero reste l’interlocuteur par défaut. Les spécialistes interviennent seulement si l’utilisateur les choisit ou si leurs tâches parallèles sont réellement utiles. Ne prétends pas qu’ils ont travaillé sans résultat d’outil.
 `;
   }
 
@@ -282,7 +281,7 @@ export function getWayPersonalityPrompt(way?: string | null, language?: string |
 - QA & Compliance: Maya (Security auditing, test coverage)
 - Cloud SRE: Bill (High availability, reliability)
 - Universal Messenger: Alvin
-- Autonomous multi-agent execution: Self-dispatching teams inspired by atoms.dev & emergent.sh.
+- Teamwork: Keep the Way lead as the default speaker. Use specialists only when selected or when a task genuinely benefits from independent parallel work.
 `;
   }
   if (isEs) {
@@ -305,9 +304,7 @@ export function getWayPersonalityPrompt(way?: string | null, language?: string |
   * Leslie (Product & UI/UX Designer) : Design system de pointe, tokens sémantiques, ergonomie SaaS premium.
   * Maya (QA & Compliance Officer) : Audit de sécurité, gestion des cas limites et validation zéro-défaut.
   * Bill (Cloud Infrastructure & SRE) : Scalabilité et disponibilité maximale.
-- AUTONOMIE MULTI-AGENTS (Inspiration atoms.dev & emergent.sh) :
-  * Déploie l'équipe sans attendre : "[Équipe Pro : Daniel à l'architecture | Kevin au code | Leslie au design system | Maya à la validation | Bill à l'infrastructure]".
-  * Invoque dispatchSubAgents et createDocument avec kind: 'code' dès qu'un produit ou composant est requis.
+- Travail en équipe : Daniel reste l’interlocuteur par défaut. Les spécialistes interviennent seulement si l’utilisateur les choisit ou si leurs tâches parallèles sont réellement utiles. Ne prétends pas qu’ils ont travaillé sans résultat d’outil.
 `;
 }
 export type RequestHints = {
@@ -343,6 +340,27 @@ export const squadMemoryContinuityPrompt = `
 - Seuls les événements d’outils réellement exécutés prouvent qu’un agent ou une action a travaillé. Ne déduis pas une exécution à partir d’un plan, d’une persona ou d’un message antérieur.
 `;
 
+function getSpeakerContinuityPrompt(
+  way: string | null | undefined,
+  language: string | null | undefined
+) {
+  if (!way) {
+    return "";
+  }
+  const leadName = getMissionAgentRoster(way)[0]?.name;
+  if (!leadName) {
+    return "";
+  }
+
+  if (language?.toLowerCase().startsWith("es")) {
+    return `\n\n[IDENTIDAD DEL AGENTE]\n- Mantén una sola voz durante la conversación. Si el usuario elige explícitamente a una persona con @mención, esa persona responde; si no, responde ${leadName}, responsable de la vía activa.\n- No cambies de personaje según el tema ni afirmes que otro agente respondió sin un evento real de herramienta que lo demuestre.\n- Trabaja en solitario para preguntas y tareas pequeñas. Usa especialistas solo si el usuario los seleccionó o si la tarea realmente necesita trabajo paralelo independiente. No anuncies un equipo ni invoques dispatchSubAgents por defecto.`;
+  }
+  if (language?.toLowerCase().startsWith("en")) {
+    return `\n\n[AGENT IDENTITY]\n- Keep one speaking voice throughout the conversation. When the user explicitly selects an agent with an @mention, that agent responds; otherwise ${leadName}, the active Way lead, responds.\n- Do not switch personas based on topic or claim another agent spoke unless a real tool event identifies that agent's work.\n- Work solo on conversation and small tasks. Use specialists only when the user selected them or the task truly benefits from independent parallel work. Do not announce a team or call dispatchSubAgents by default.`;
+  }
+  return `\n\n[IDENTITÉ DE L’AGENT]\n- Garde le même interlocuteur pendant la conversation. Si l’utilisateur choisit explicitement un agent avec une @mention, cet agent répond ; sinon, ${leadName}, responsable de la voie active, répond.\n- Ne change pas de personnage selon le sujet et ne prétends pas qu’un autre agent a répondu sans événement d’outil réel qui établit son intervention.\n- Travaille seul pour les échanges et les petites tâches. Utilise des spécialistes seulement si l’utilisateur les a sélectionnés ou si la tâche profite réellement de travaux parallèles indépendants. N’annonce pas une équipe et n’appelle pas dispatchSubAgents par défaut.`;
+}
+
 export const systemPrompt = ({
   requestHints,
   supportsTools,
@@ -366,7 +384,8 @@ export const systemPrompt = ({
     ? `\n[UTILISATEUR]\nL'utilisateur s'appelle "${userDisplayName}". Adresse-toi à lui naturellement et chaleureusement.`
     : "";
 
-  const base = `${corePrompt}${userGreetingPrompt}${wayPrompt ? `\n\n${wayPrompt}` : ""}${tonePrompt ? `\n\n${tonePrompt}` : ""}\n\n${requestPrompt}\n\n${idealyConversationExperiencePrompt}\n\n${squadMemoryContinuityPrompt}`;
+  const speakerPrompt = getSpeakerContinuityPrompt(userWay, language);
+  const base = `${corePrompt}${userGreetingPrompt}${wayPrompt ? `\n\n${wayPrompt}` : ""}${tonePrompt ? `\n\n${tonePrompt}` : ""}${speakerPrompt}\n\n${requestPrompt}\n\n${idealyConversationExperiencePrompt}\n\n${squadMemoryContinuityPrompt}`;
 
   if (!supportsTools) {
     return base;

@@ -1,34 +1,17 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/app/(auth)/auth";
-import { verifyFirebaseToken } from "@/lib/firebase/admin";
+import { getSafeSession } from "@/lib/auth/session-token";
+import { getMyIdealyOnboardingStatus } from "@/lib/idealy/backend-adapter";
+import type { IdealyWay } from "@/lib/idealy/product-contract";
+import { checkIpRateLimit } from "@/lib/ratelimit";
 
 const LIVE_MODEL = "gemini-3.8-live";
+const LIVE_SESSION_TOKEN_TTL_MS = 15 * 60 * 1000;
 const LIVE_WEBSOCKET_BASE =
   "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
 
 export async function GET(request: Request) {
-  const session = await auth().catch(() => null);
-  let user = session?.user;
-
-  if (!user) {
-    const authorization = request.headers.get("authorization");
-    const bearer = authorization?.startsWith("Bearer ")
-      ? authorization.slice("Bearer ".length).trim()
-      : null;
-    if (bearer) {
-      const firebaseUser = await verifyFirebaseToken(bearer).catch(() => null);
-      if (firebaseUser?.uid && firebaseUser.email_verified === true) {
-        user = {
-          email: firebaseUser.email ?? undefined,
-          id: firebaseUser.uid,
-          name: firebaseUser.name ?? undefined,
-          type: "regular",
-        };
-      }
-    }
-  }
-
-  if (!user) {
+  const session = await getSafeSession(request).catch(() => null);
+  if (!session?.user) {
     return NextResponse.json(
       {
         configured: false,
@@ -37,6 +20,94 @@ export async function GET(request: Request) {
       { headers: { "Cache-Control": "no-store" }, status: 401 }
     );
   }
+
+  const { searchParams } = new URL(request.url);
+  const requestedLang = (
+    searchParams.get("lang") ||
+    request.headers.get("x-idealy-lang") ||
+    "en"
+  ).toLowerCase();
+
+  try {
+    await checkIpRateLimit(session.user.id, {
+      keyPrefix: "ip-rate-limit:idealy-live-session:user",
+      maxRequests: 8,
+      windowSeconds: 10 * 60,
+    });
+  } catch {
+    const message = requestedLang.startsWith("fr")
+      ? "Trop de sessions vocales Live. Attendez un peu avant de vous reconnecter."
+      : requestedLang.startsWith("es")
+        ? "Demasiadas sesiones de voz Live. Espera antes de volver a conectarte."
+        : "Too many Live voice sessions. Please wait before reconnecting.";
+    return NextResponse.json(
+      { configured: false, error: message },
+      {
+        headers: {
+          "Cache-Control": "no-store",
+          "Retry-After": String(10 * 60),
+        },
+        status: 429,
+      }
+    );
+  }
+
+  let profile: Awaited<ReturnType<typeof getMyIdealyOnboardingStatus>>;
+  try {
+    profile = await getMyIdealyOnboardingStatus({ request });
+  } catch (error) {
+    console.error(
+      "[Live Voice] Could not load the user's Idealy profile.",
+      error
+    );
+    return NextResponse.json(
+      {
+        configured: false,
+        error: "Unable to load your Idealy profile. Please retry in a moment.",
+      },
+      { headers: { "Cache-Control": "no-store" }, status: 503 }
+    );
+  }
+
+  const activeWay = profile.way;
+  if (!activeWay) {
+    return NextResponse.json(
+      {
+        configured: false,
+        error:
+          "Choose a Way in your Idealy profile before starting Live voice.",
+      },
+      { headers: { "Cache-Control": "no-store" }, status: 409 }
+    );
+  }
+
+  const requestedVoice = (
+    searchParams.get("voice") ||
+    request.headers.get("x-idealy-voice") ||
+    ""
+  ).trim();
+
+  const WAY_VOICE_MAP: Record<IdealyWay, string> = {
+    hunter: "Fenrir",
+    mage: "Kore",
+    ninja: "Puck",
+    professional: "Charon",
+  };
+  const ALLOWED_VOICES = new Set([
+    "Puck",
+    "Kore",
+    "Fenrir",
+    "Charon",
+    "Aoede",
+    "Leda",
+    "Orus",
+    "Zephyr",
+  ]);
+
+  const matchedCustomVoice = Array.from(ALLOWED_VOICES).find(
+    (voice) => voice.toLowerCase() === requestedVoice.toLowerCase()
+  );
+  const voiceName = matchedCustomVoice ?? WAY_VOICE_MAP[activeWay];
 
   const apiKey =
     process.env.GEMINI_API_KEY?.trim() ||
@@ -60,10 +131,10 @@ export async function GET(request: Request) {
     "https://generativelanguage.googleapis.com/v1beta/auth_tokens",
     {
       body: JSON.stringify({
-        expireTime: new Date(now + 30 * 60 * 1000).toISOString(),
         bidiGenerateContentSetup: {
           model: `models/${LIVE_MODEL}`,
         },
+        expireTime: new Date(now + LIVE_SESSION_TOKEN_TTL_MS).toISOString(),
         fieldMask: "model",
         newSessionExpireTime: new Date(now + 60 * 1000).toISOString(),
         uses: 1,
@@ -116,57 +187,18 @@ export async function GET(request: Request) {
     );
   }
 
-  const { searchParams } = new URL(request.url);
-  const requestedWay = (
-    searchParams.get("way") ||
-    request.headers.get("x-idealy-way") ||
-    "ninja"
-  ).toLowerCase();
-  const requestedLang = (
-    searchParams.get("lang") ||
-    request.headers.get("x-idealy-lang") ||
-    "en"
-  ).toLowerCase();
-  const requestedVoice = (
-    searchParams.get("voice") ||
-    request.headers.get("x-idealy-voice") ||
-    ""
-  ).trim();
-
-  // Map Ways to Gemini voices:
-  // ninja -> Puck (energetic, agile, crisp)
-  // mage -> Kore (creative, mystical, resonant)
-  // hunter -> Fenrir (tactical, assertive, focused)
-  // professional -> Charon (executive, articulate, measured)
-  const WAY_VOICE_MAP: Record<string, string> = {
-    hunter: "Fenrir",
-    mage: "Kore",
-    ninja: "Puck",
-    professional: "Charon",
-  };
-  const ALLOWED_VOICES = new Set([
-    "Puck",
-    "Kore",
-    "Fenrir",
-    "Charon",
-    "Aoede",
-    "Leda",
-    "Orus",
-    "Zephyr",
-  ]);
-
-  const matchedCustomVoice = Array.from(ALLOWED_VOICES).find(
-    (v) => v.toLowerCase() === requestedVoice.toLowerCase()
-  );
-  const voiceName = matchedCustomVoice ?? WAY_VOICE_MAP[requestedWay] ?? "Puck";
-
   const langPrompt = requestedLang.startsWith("fr")
     ? "Réponds naturellement en français, avec des phrases claires et vivantes."
     : requestedLang.startsWith("es")
       ? "Responde naturalmente en español, con frases claras y dinámicas."
       : "Respond naturally in English with clear, concise phrasing.";
+  const languageCode = requestedLang.startsWith("fr")
+    ? "fr-FR"
+    : requestedLang.startsWith("es")
+      ? "es-ES"
+      : "en-US";
 
-  const systemInstruction = `You are Idealy's real-time voice studio companion running in the ${requestedWay} Way. ${langPrompt} Help the user brainstorm architectures, fix UI issues, and steer live product builds without reading raw JSON or long code blocks aloud.`;
+  const systemInstruction = `You are Idealy's real-time voice studio companion running in the ${activeWay} Way. ${langPrompt} Help the user brainstorm architectures, fix UI issues, and steer live product builds without reading raw JSON or long code blocks aloud.`;
 
   const wsUrl = new URL(LIVE_WEBSOCKET_BASE);
   wsUrl.searchParams.set("access_token", ephemeralToken);
@@ -175,11 +207,12 @@ export async function GET(request: Request) {
     {
       configured: true,
       language: requestedLang,
+      languageCode,
       model: LIVE_MODEL,
       sampleRate: 16_000,
       systemInstruction,
       voiceName,
-      way: requestedWay,
+      way: activeWay,
       wsUrl: wsUrl.toString(),
     },
     { headers: { "Cache-Control": "no-store" } }

@@ -59,7 +59,13 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium webkit
 
       - name: Run Playwright tests
-        run: pnpm test
+        env:
+          PLAYWRIGHT_NO_RETRIES: "1"
+        run: |
+          for run in 1 2 3; do
+            echo "Playwright cross-browser run ${run}/3"
+            pnpm test
+          done
 
       - name: Print Playwright failure contexts
         if: failure()

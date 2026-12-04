@@ -22,19 +22,21 @@ import { PageHeader } from "../layout/PageHeader";
 
 export const AgentsPage: React.FC = () => {
   const { t } = useTranslation();
-  const { createConversation, language, setActivePage, setDraft, userWay } = useApp();
+  const { createConversation, language, setActivePage, setDraft, userWay } =
+    useApp();
   const [selectedWayKey, setSelectedWayKey] = useState<string>(
-    () => userWay || "ninja"
+    () => userWay ?? ""
   );
 
   useEffect(() => {
     if (userWay && voiesCatalog[userWay]) {
       setSelectedWayKey(userWay);
+    } else {
+      setSelectedWayKey("");
     }
   }, [userWay]);
 
-  const currentWay: WayDetailed =
-    voiesCatalog[selectedWayKey] ?? voiesCatalog.ninja;
+  const currentWay: WayDetailed | null = voiesCatalog[selectedWayKey] ?? null;
 
   const handleStartMissionWithAgent = (agent: WayAgent) => {
     const title =
@@ -53,6 +55,28 @@ export const AgentsPage: React.FC = () => {
     );
     setActivePage("chat");
   };
+
+  if (!currentWay) {
+    return (
+      <PageFrame label={t("agents.title")}>
+        <div className="mx-auto mt-12 max-w-xl rounded-2xl border border-border-subtle bg-bg-surface p-6 text-center">
+          <h1 className="text-lg font-semibold text-text-main">
+            {t("agents.chooseWay")}
+          </h1>
+          <p className="mt-2 text-sm text-text-muted">
+            {t("agents.chooseWayDescription")}
+          </p>
+          <button
+            className="mt-5 rounded-xl bg-brand-primary px-4 py-2 text-sm font-semibold text-white"
+            onClick={() => setActivePage("settings")}
+            type="button"
+          >
+            {t("settings.title")}
+          </button>
+        </div>
+      </PageFrame>
+    );
+  }
 
   return (
     <PageFrame label={t("agents.title")}>

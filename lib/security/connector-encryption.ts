@@ -1,38 +1,34 @@
-import {
-  createCipheriv,
-  createDecipheriv,
-  createHash,
-  randomBytes,
-} from "node:crypto";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
 /**
- * Derives a cryptographically strict 32-byte (256-bit) AES key.
- * Prioritizes dedicated INTEGRATION_ENCRYPTION_KEY or AI_KEY_ENCRYPTION_SECRET,
- * falling back to server authentication secrets (AUTH_SECRET, SUPABASE_SERVICE_ROLE_KEY).
+ * Reads the dedicated AES-256 key. No authentication secret or development
+ * seed is accepted as a substitute: missing or malformed configuration fails
+ * closed instead of silently encrypting credentials with an unpredictable key.
  */
 function getDerivedKey(): Buffer {
-  const candidate =
-    process.env.INTEGRATION_ENCRYPTION_KEY?.trim() ||
-    process.env.AI_KEY_ENCRYPTION_SECRET?.trim() ||
-    process.env.AUTH_SECRET?.trim() ||
-    process.env.NEXTAUTH_SECRET?.trim() ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
-    "idealy-secure-connector-encryption-default-dev-seed";
-
-  // If candidate is already a 32-byte base64-encoded string, use its decoded bytes
-  try {
-    const raw = Buffer.from(candidate, "base64");
-    if (raw.length === 32) {
-      return raw;
-    }
-  } catch {
-    // ignore
+  const encoded = process.env.INTEGRATION_ENCRYPTION_KEY?.trim();
+  if (!encoded) {
+    throw new Error(
+      "INTEGRATION_ENCRYPTION_KEY is required to access connector credentials."
+    );
   }
 
-  // Otherwise, deterministically hash with SHA-256 to produce exactly 32 bytes
-  return createHash("sha256").update(candidate).digest();
-}
+  const normalized = encoded.replace(/-/g, "+").replace(/_/g, "/");
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(normalized)) {
+    throw new Error("INTEGRATION_ENCRYPTION_KEY must be valid base64.");
+  }
 
+  const key = Buffer.from(normalized, "base64");
+  const canonicalInput = normalized.replace(/[=]+$/, "");
+  const canonicalKey = key.toString("base64").replace(/[=]+$/, "");
+  if (key.byteLength !== 32 || canonicalKey !== canonicalInput) {
+    throw new Error(
+      "INTEGRATION_ENCRYPTION_KEY must decode to exactly 32 bytes."
+    );
+  }
+
+  return key;
+}
 /**
  * Encrypts a connector access token or API key using AES-256-GCM.
  * The 16-byte authentication tag is appended to the ciphertext to ensure integrity.
@@ -67,7 +63,7 @@ export function encryptConnectorToken(plaintext: string): {
  */
 export function decryptConnectorToken(
   ciphertextBase64: string,
-  ivBase64: string,
+  ivBase64: string
 ): string {
   const key = getDerivedKey();
   const iv = Buffer.from(ivBase64, "base64");

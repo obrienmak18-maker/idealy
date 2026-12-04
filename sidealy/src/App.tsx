@@ -1,5 +1,12 @@
 import type React from "react";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { AuthActionPage } from "./components/auth/AuthActionPage";
 import { AuthPage } from "./components/auth/AuthPage";
 import { OnboardingPage } from "./components/auth/OnboardingPage";
@@ -17,17 +24,16 @@ import { ConfirmModal } from "./components/modals/ConfirmModal";
 import { SettingsModal } from "./components/modals/SettingsModal";
 import { SpaceModal } from "./components/modals/SpaceModal";
 import { ClarifyingQuestionsCard } from "./components/studio/clarifying-questions-card";
-import { NotificationBanner } from "./components/studio/notification-banner";
 import { AppProvider, useApp } from "./context/AppContext";
-import { useTranslation } from "./services/i18n";
 import { hasConversationWorkspace } from "./services/conversationWorkspace";
-import { isStudioPreviewAllowed } from "./services/studioPreview";
 import {
   createBackendSession,
   ensureFirebaseConfigured,
   getBearerToken,
   getFirebaseAuth,
 } from "./services/firebase";
+import { useTranslation } from "./services/i18n";
+import { isStudioPreviewAllowed } from "./services/studioPreview";
 
 const ConnectorsPage = lazy(() =>
   import("./components/ConnectorsPage").then((module) => ({
@@ -349,7 +355,13 @@ const AppContent: React.FC = () => {
         timerId = null;
       }
     };
-  }, [activePage, authGateRetry, language, requiresAuthentication, setActivePage]);
+  }, [
+    activePage,
+    authGateRetry,
+    language,
+    requiresAuthentication,
+    setActivePage,
+  ]);
 
   if (requiresAuthentication && authGateState === "checking") {
     return <StudioLayoutSkeleton />;
@@ -450,7 +462,11 @@ const AppContent: React.FC = () => {
       </div>
     );
   }
-  if (activePage === "privacy" || activePage === "terms" || activePage === "eula") {
+  if (
+    activePage === "privacy" ||
+    activePage === "terms" ||
+    activePage === "eula"
+  ) {
     return (
       <div className="h-screen w-screen overflow-y-auto overflow-x-hidden bg-bg-base">
         <CookieNotice />
@@ -489,7 +505,9 @@ const AppContent: React.FC = () => {
             activePage === "support" ? (
             <ProductInfoPage page={activePage} />
           ) : hasActiveWorkspace ? (
-            <StudioWorkspace key={activeConversation?.id ?? "studio-workspace"} />
+            <StudioWorkspace
+              key={activeConversation?.id ?? "studio-workspace"}
+            />
           ) : (
             <>
               <Header />
@@ -498,7 +516,6 @@ const AppContent: React.FC = () => {
                 id="main-content"
               >
                 <MessageList />
-                <NotificationBanner />
                 <ClarifyingQuestionsCard />
                 {activeMessages.length > 0 && <Composer />}
               </main>

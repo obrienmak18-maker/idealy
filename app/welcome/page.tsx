@@ -1,104 +1,85 @@
 "use client";
 
+import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowRightIcon,
-  Brain,
   CheckIcon,
-  Code2,
+  Gauge,
   Globe,
   Layers,
   Moon,
   ShieldCheck,
-  Sliders,
   Sparkles,
   Sun,
-  Users,
   Zap,
-  Activity,
-  Gauge,
-  Cpu,
 } from "lucide-react";
 import Link from "next/link";
-import Image from "next/image";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
 import { useTheme } from "next-themes";
-import { motion, AnimatePresence } from "framer-motion";
+import { useEffect, useState } from "react";
 
 import { CosmicHorizon } from "@/components/branding/cosmic-horizon";
 import { IdealyLogo } from "@/components/branding/idealy-logo";
 import { TypewriterHero } from "@/components/branding/typewriter-hero";
-import {
-  type IdealyWay,
-} from "@/lib/idealy/product-contract";
-import {
-  type SupportedLanguage,
-  welcomeTranslations,
-} from "@/lib/i18n/welcome-translations";
 import { useTranslation } from "@/lib/i18n/provider";
-import { voiesCatalog } from "@/lib/idealy/voies-catalog";
+import { welcomeTranslations } from "@/lib/i18n/welcome-translations";
 import { powerPlanPolicy } from "@/lib/idealy/power-policy";
+import type { IdealyWay } from "@/lib/idealy/product-contract";
+import { voiesCatalog } from "@/lib/idealy/voies-catalog";
 
 const formatPoints = (value: number) =>
   String(value).replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f");
 
 const wayWorkspaceCopy = {
-  fr: {
-    active: "Voie active",
-    resource: "Ressource",
-    specialists: "spécialistes",
-    focus: "Ce que cette Voie privilégie",
-    roles: [
-      ["Architecte", "Clarifie le besoin et définit les principales étapes."],
-      ["Constructeur", "Assemble l’interface et la logique de l’application."],
-      ["Vérificateur", "Contrôle la cohérence et repère les problèmes."],
-    ],
-    continue: "Continuer avec cette Voie",
-  },
   en: {
     active: "Active Way",
-    resource: "Resource",
-    specialists: "specialists",
+    choose: "Choose a Way above to see its priorities and specialists.",
+    continue: "Continue with this Way",
     focus: "What this Way prioritizes",
+    resource: "Resource",
     roles: [
       ["Architect", "Clarifies the goal and defines the main steps."],
       ["Builder", "Assembles the application interface and logic."],
       ["Reviewer", "Checks consistency and identifies issues."],
     ],
-    continue: "Continue with this Way",
+    specialists: "specialists",
   },
   es: {
     active: "Vía activa",
-    resource: "Recurso",
-    specialists: "especialistas",
+    choose: "Elige una Vía arriba para ver sus prioridades y especialistas.",
+    continue: "Continuar con esta Vía",
     focus: "Lo que prioriza esta Vía",
+    resource: "Recurso",
     roles: [
       ["Arquitecto", "Aclara el objetivo y define los pasos principales."],
       ["Constructor", "Ensambla la interfaz y la lógica de la aplicación."],
       ["Revisor", "Comprueba la coherencia e identifica problemas."],
     ],
-    continue: "Continuar con esta Vía",
+    specialists: "especialistas",
+  },
+  fr: {
+    active: "Voie active",
+    choose:
+      "Choisissez une Voie ci-dessus pour découvrir ses priorités et ses spécialistes.",
+    continue: "Continuer avec cette Voie",
+    focus: "Ce que cette Voie privilégie",
+    resource: "Ressource",
+    roles: [
+      ["Architecte", "Clarifie le besoin et définit les principales étapes."],
+      ["Constructeur", "Assemble l’interface et la logique de l’application."],
+      ["Vérificateur", "Contrôle la cohérence et repère les problèmes."],
+    ],
+    specialists: "spécialistes",
   },
 } as const;
 
 const wayPriorityCopy = {
-  fr: {
-    label: "Priorité de travail",
-    note: "Une orientation de travail, pas une note de performance mesurée.",
-    values: {
-      ninja: "Vitesse d’exécution et itérations ciblées",
-      mage: "Exploration créative et prototypage",
-      hunter: "Analyse technique et comparaison des options",
-      professional: "Robustesse, sécurité et maintenabilité",
-    },
-  },
   en: {
     label: "Working priority",
     note: "A working preference, not a measured performance score.",
     values: {
-      ninja: "Fast execution and focused iterations",
-      mage: "Creative exploration and prototyping",
       hunter: "Technical analysis and option comparison",
+      mage: "Creative exploration and prototyping",
+      ninja: "Fast execution and focused iterations",
       professional: "Robustness, security and maintainability",
     },
   },
@@ -106,106 +87,118 @@ const wayPriorityCopy = {
     label: "Prioridad de trabajo",
     note: "Una orientación de trabajo, no una puntuación de rendimiento medida.",
     values: {
-      ninja: "Ejecución rápida e iteraciones enfocadas",
-      mage: "Exploración creativa y creación de prototipos",
       hunter: "Análisis técnico y comparación de opciones",
+      mage: "Exploración creativa y creación de prototipos",
+      ninja: "Ejecución rápida e iteraciones enfocadas",
       professional: "Robustez, seguridad y facilidad de mantenimiento",
+    },
+  },
+  fr: {
+    label: "Priorité de travail",
+    note: "Une orientation de travail, pas une note de performance mesurée.",
+    values: {
+      hunter: "Analyse technique et comparaison des options",
+      mage: "Exploration créative et prototypage",
+      ninja: "Vitesse d’exécution et itérations ciblées",
+      professional: "Robustesse, sécurité et maintenabilité",
     },
   },
 } as const;
 
 const betaPolicyCopy = {
-  fr: {
-    tag: "Bêta · accès d’évaluation",
-    title: "Découvrez Idealy pendant la bêta",
-    subtitle:
-      "Cette phase nous permet d’améliorer la qualité des missions, la fiabilité des résultats et l’expérience du workspace. Les modalités des abonnements seront précisées avant l’ouverture des paiements.",
-    pillars: [
-      {
-        icon: Zap,
-        title: "Un espace pour commencer",
-        description:
-          "Explorez les outils disponibles, décrivez un besoin et découvrez comment Idealy structure une mission avant de commencer la construction.",
-      },
-      {
-        icon: Gauge,
-        title: "Une consommation compréhensible",
-        description:
-          "Les points Power représentent l’utilisation des ressources nécessaires aux missions. Leur consommation dépend notamment de la portée et de la complexité du travail demandé.",
-      },
-      {
-        icon: ShieldCheck,
-        title: "Pas de paiement pendant la bêta",
-        description:
-          "Vous pouvez évaluer Idealy pendant cette phase sans carte bancaire. Les abonnements seront présentés clairement avant leur mise en service.",
-      },
-    ],
-    betaNotice:
-      "Pendant la bêta, aucun paiement n’est demandé pour découvrir Idealy. Les formules affichées présentent les offres envisagées.",
-  },
   en: {
-    tag: "Beta · evaluation access",
-    title: "Explore Idealy during the beta",
-    subtitle:
-      "This phase helps us improve mission quality, result reliability and the workspace experience. Subscription terms will be clarified before payments become available.",
-    pillars: [
-      {
-        icon: Zap,
-        title: "A workspace to get started",
-        description:
-          "Explore the available tools, describe a goal and see how Idealy structures a mission before construction begins.",
-      },
-      {
-        icon: Gauge,
-        title: "Understand resource usage",
-        description:
-          "Power Points represent the resources used by missions. Consumption depends on the scope and complexity of the requested work.",
-      },
-      {
-        icon: ShieldCheck,
-        title: "No payment during the beta",
-        description:
-          "You can evaluate Idealy during this phase without a credit card. Subscription plans will be explained before they become available.",
-      },
-    ],
     betaNotice:
       "During the beta, no payment is required to explore Idealy. The listed plans describe the intended offers.",
-  },
-  es: {
-    tag: "Beta · acceso de evaluación",
-    title: "Descubre Idealy durante la beta",
-    subtitle:
-      "Esta fase nos permite mejorar la calidad de las misiones, la fiabilidad de los resultados y la experiencia del espacio de trabajo. Las condiciones de suscripción se comunicarán antes de activar los pagos.",
+    included: "Included without a credit card",
     pillars: [
       {
+        description:
+          "Explore the available tools, describe a goal and see how Idealy structures a mission before construction begins.",
         icon: Zap,
-        title: "Un espacio para empezar",
-        description:
-          "Explora las herramientas disponibles, describe una necesidad y descubre cómo Idealy estructura una misión antes de empezar a construir.",
+        title: "A workspace to get started",
       },
       {
+        description:
+          "Power Points represent the resources used by missions. Consumption depends on the scope and complexity of the requested work.",
         icon: Gauge,
-        title: "Uso de recursos comprensible",
-        description:
-          "Los Power Points representan los recursos que utilizan las misiones. El consumo depende del alcance y la complejidad del trabajo solicitado.",
+        title: "Understand resource usage",
       },
       {
-        icon: ShieldCheck,
-        title: "Sin pagos durante la beta",
         description:
-          "Puedes evaluar Idealy durante esta fase sin tarjeta bancaria. Los planes de suscripción se explicarán antes de que estén disponibles.",
+          "You can evaluate Idealy during this phase without a credit card. Subscription plans will be explained before they become available.",
+        icon: ShieldCheck,
+        title: "No payment during the beta",
       },
     ],
+    subtitle:
+      "This phase helps us improve mission quality, result reliability and the workspace experience. Subscription terms will be clarified before payments become available.",
+    tag: "Beta · evaluation access",
+    title: "Explore Idealy during the beta",
+  },
+  es: {
     betaNotice:
       "Durante la beta, no necesitas pagar para descubrir Idealy. Los planes mostrados presentan las ofertas previstas.",
+    included: "Incluido sin tarjeta de crédito",
+    pillars: [
+      {
+        description:
+          "Explora las herramientas disponibles, describe una necesidad y descubre cómo Idealy estructura una misión antes de empezar a construir.",
+        icon: Zap,
+        title: "Un espacio para empezar",
+      },
+      {
+        description:
+          "Los Power Points representan los recursos que utilizan las misiones. El consumo depende del alcance y la complejidad del trabajo solicitado.",
+        icon: Gauge,
+        title: "Uso de recursos comprensible",
+      },
+      {
+        description:
+          "Puedes evaluar Idealy durante esta fase sin tarjeta bancaria. Los planes de suscripción se explicarán antes de que estén disponibles.",
+        icon: ShieldCheck,
+        title: "Sin pagos durante la beta",
+      },
+    ],
+    subtitle:
+      "Esta fase nos permite mejorar la calidad de las misiones, la fiabilidad de los resultados y la experiencia del espacio de trabajo. Las condiciones de suscripción se comunicarán antes de activar los pagos.",
+    tag: "Beta · acceso de evaluación",
+    title: "Descubre Idealy durante la beta",
+  },
+  fr: {
+    betaNotice:
+      "Pendant la bêta, aucun paiement n’est demandé pour découvrir Idealy. Les formules affichées présentent les offres envisagées.",
+    included: "Inclus sans carte bancaire",
+    pillars: [
+      {
+        description:
+          "Explorez les outils disponibles, décrivez un besoin et découvrez comment Idealy structure une mission avant de commencer la construction.",
+        icon: Zap,
+        title: "Un espace pour commencer",
+      },
+      {
+        description:
+          "Les points Power représentent l’utilisation des ressources nécessaires aux missions. Leur consommation dépend notamment de la portée et de la complexité du travail demandé.",
+        icon: Gauge,
+        title: "Une consommation compréhensible",
+      },
+      {
+        description:
+          "Vous pouvez évaluer Idealy pendant cette phase sans carte bancaire. Les abonnements seront présentés clairement avant leur mise en service.",
+        icon: ShieldCheck,
+        title: "Pas de paiement pendant la bêta",
+      },
+    ],
+    subtitle:
+      "Cette phase nous permet d’améliorer la qualité des missions, la fiabilité des résultats et l’expérience du workspace. Les modalités des abonnements seront précisées avant l’ouverture des paiements.",
+    tag: "Bêta · accès d’évaluation",
+    title: "Découvrez Idealy pendant la bêta",
   },
 } as const;
 
 export default function WelcomePage() {
-  const router = useRouter();
   const { language: lang, setLanguage: handleLangChange } = useTranslation();
   const [step, setStep] = useState(0);
-  const [selectedWay, setSelectedWay] = useState<IdealyWay>("ninja");
+  const [selectedWay, setSelectedWay] = useState<IdealyWay | null>(null);
   const { theme, setTheme, resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
@@ -216,7 +209,8 @@ export default function WelcomePage() {
   const t = welcomeTranslations[lang] || welcomeTranslations.en;
   const wayCopy = wayWorkspaceCopy[lang];
   const priorityCopy = wayPriorityCopy[lang];
-  const betaCopy = betaPolicyCopy[lang === "en" ? "en" : lang === "es" ? "es" : "fr"];
+  const betaCopy =
+    betaPolicyCopy[lang === "en" ? "en" : lang === "es" ? "es" : "fr"];
 
   return (
     <main
@@ -251,7 +245,7 @@ export default function WelcomePage() {
         </Link>
 
         {/* Center links */}
-        <div className="hidden items-center gap-1 rounded-full border border-white/10 bg-white/5 px-4 py-1.5 backdrop-blur-xl md:flex">
+        <div className="hidden items-center gap-1 rounded-full border border-white/10 bg-white/5 px-4 py-1.5 backdrop-blur-xl lg:flex">
           <Link
             className="rounded-full px-3 py-1.5 text-xs text-white/70 transition hover:bg-white/10 hover:text-white"
             href="#product"
@@ -285,9 +279,13 @@ export default function WelcomePage() {
         </div>
 
         {/* Right tools (Language, Theme, Auth) */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
           {/* Language Switcher */}
-          <div className="flex shrink-0 items-center rounded-xl border border-white/10 bg-white/5 p-1 backdrop-blur">
+          <div
+            aria-label={t.nav.language}
+            className="flex shrink-0 items-center rounded-xl border border-white/10 bg-white/5 p-1 backdrop-blur"
+            role="group"
+          >
             <Globe className="ml-1.5 mr-1 size-3.5 text-white/50" />
             {(["fr", "en", "es"] as const).map((l) => (
               <button
@@ -308,10 +306,35 @@ export default function WelcomePage() {
           {/* Theme Toggle */}
           {mounted ? (
             <button
-              aria-label={resolvedTheme === "dark" ? (lang === "fr" ? "Activer le thème clair" : lang === "es" ? "Activar tema claro" : "Enable light theme") : (lang === "fr" ? "Activer le thème sombre" : lang === "es" ? "Activar tema oscuro" : "Enable dark theme")} title={resolvedTheme === "dark" ? (lang === "fr" ? "Thème clair" : lang === "es" ? "Tema claro" : "Light theme") : (lang === "fr" ? "Thème sombre" : lang === "es" ? "Tema oscuro" : "Dark theme")}
-              className="flex size-8 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/70 backdrop-blur transition hover:bg-white/15 hover:text-white"
+              aria-label={
+                resolvedTheme === "dark"
+                  ? lang === "fr"
+                    ? "Activer le thème clair"
+                    : lang === "es"
+                      ? "Activar tema claro"
+                      : "Enable light theme"
+                  : lang === "fr"
+                    ? "Activer le thème sombre"
+                    : lang === "es"
+                      ? "Activar tema oscuro"
+                      : "Enable dark theme"
+              }
+              className="hidden size-8 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/70 backdrop-blur transition hover:bg-white/15 hover:text-white md:flex"
               onClick={() =>
                 setTheme(resolvedTheme === "dark" ? "light" : "dark")
+              }
+              title={
+                resolvedTheme === "dark"
+                  ? lang === "fr"
+                    ? "Thème clair"
+                    : lang === "es"
+                      ? "Tema claro"
+                      : "Light theme"
+                  : lang === "fr"
+                    ? "Thème sombre"
+                    : lang === "es"
+                      ? "Tema oscuro"
+                      : "Dark theme"
               }
               type="button"
             >
@@ -321,11 +344,13 @@ export default function WelcomePage() {
                 <Moon className="size-4 text-sky-300" />
               )}
             </button>
-          ) : null}
+          ) : (
+            <span aria-hidden="true" className="hidden size-8 md:block" />
+          )}
 
           {/* Auth Actions */}
           <Link
-            className="hidden rounded-xl px-3 py-2 text-xs text-white/75 transition hover:bg-white/10 hover:text-white sm:inline-flex"
+            className="hidden rounded-xl px-3 py-2 text-xs text-white/75 transition hover:bg-white/10 hover:text-white md:inline-flex"
             href="/login"
           >
             {t.nav.signIn}
@@ -358,7 +383,7 @@ export default function WelcomePage() {
           animate={{ opacity: 1, y: 0 }}
           className="mx-auto max-w-4xl text-balance text-3xl font-bold tracking-[-0.04em] sm:text-6xl lg:text-7xl"
           initial={{ opacity: 0, y: 15 }}
-          transition={{ duration: 0.6, delay: 0.1 }}
+          transition={{ delay: 0.1, duration: 0.6 }}
         >
           <span className="welcome-gradient-text">{t.hero.title1}</span>
           <br />
@@ -372,7 +397,7 @@ export default function WelcomePage() {
           animate={{ opacity: 1, y: 0 }}
           className="mx-auto mt-6 max-w-2xl text-pretty text-base leading-relaxed text-white/65 sm:text-lg"
           initial={{ opacity: 0, y: 15 }}
-          transition={{ duration: 0.6, delay: 0.2 }}
+          transition={{ delay: 0.2, duration: 0.6 }}
         >
           {t.hero.subtitle}
         </motion.p>
@@ -381,7 +406,7 @@ export default function WelcomePage() {
           animate={{ opacity: 1, y: 0 }}
           className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center sm:gap-4"
           initial={{ opacity: 0, y: 15 }}
-          transition={{ duration: 0.6, delay: 0.3 }}
+          transition={{ delay: 0.3, duration: 0.6 }}
         >
           <Link
             className="group inline-flex items-center justify-center gap-2.5 rounded-2xl bg-white px-6 py-3.5 text-sm font-semibold text-black shadow-xl shadow-white/10 transition hover:bg-white/90 active:scale-95 cursor-pointer"
@@ -403,7 +428,7 @@ export default function WelcomePage() {
           animate={{ opacity: 1, y: 0 }}
           className="mt-14 grid gap-4 text-left sm:grid-cols-3"
           initial={{ opacity: 0, y: 20 }}
-          transition={{ duration: 0.6, delay: 0.4 }}
+          transition={{ delay: 0.4, duration: 0.6 }}
         >
           {t.hero.features.map((item, idx) => (
             <div
@@ -411,7 +436,9 @@ export default function WelcomePage() {
               key={item}
             >
               <div className="mb-3 flex size-8 items-center justify-center rounded-xl bg-gradient-to-br from-white/15 to-white/5 border border-white/10">
-                <span className="text-xs font-bold text-sky-300">0{idx + 1}</span>
+                <span className="text-xs font-bold text-sky-300">
+                  0{idx + 1}
+                </span>
               </div>
               <p className="text-sm font-medium leading-snug text-white/80">
                 {item}
@@ -472,9 +499,10 @@ export default function WelcomePage() {
                       ) : null}
                     </div>
                     <p className="mt-1 text-xs font-medium text-white/60">
-                      {wayCopy.resource}: {" "}
+                      {wayCopy.resource}:{" "}
                       <span className="font-bold text-white">
-                        {t.waysSection.ways[wayKey]?.resource || wayItem.resourceLabel}
+                        {t.waysSection.ways[wayKey]?.resource ||
+                          wayItem.resourceLabel}
                       </span>
                     </p>
                     <p className="mt-2 text-xs leading-relaxed text-white/50">
@@ -508,70 +536,87 @@ export default function WelcomePage() {
         </div>
 
         {/* The Way expresses a working style; product capabilities remain the same. */}
-        <AnimatePresence mode="wait">
-          <motion.div
-            animate={{ opacity: 1, y: 0 }}
-            className="mt-8 border-y border-white/10 py-8 sm:px-2"
-            exit={{ opacity: 0, y: -8 }}
-            initial={{ opacity: 0, y: 8 }}
-            key={selectedWay}
-            transition={{ duration: 0.22 }}
-          >
-            <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
-              <div>
-                <p className="text-xs font-medium uppercase tracking-[0.16em] text-sky-300">{wayCopy.active}</p>
-                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-                  <h3 className="text-3xl font-semibold tracking-tight text-white">
-                    {t.waysSection.ways[selectedWay].name}
-                  </h3>
-                  <span className="border-l border-white/20 pl-4 text-sm text-white/60">
-                    {wayCopy.resource} · <strong className="font-medium text-white">{t.waysSection.ways[selectedWay].resource}</strong>
-                  </span>
-                </div>
-                <p className="mt-3 max-w-2xl text-base leading-relaxed text-white/65">
-                  {t.waysSection.ways[selectedWay].desc}
-                </p>
-                <p className="mt-4 text-sm italic text-sky-300">
-                  {t.waysSection.ways[selectedWay].tagline}
-                </p>
-              </div>
-              <div className="w-full max-w-xs rounded-2xl border border-white/10 bg-white/[0.04] px-5 py-4">
-                <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">
-                  {priorityCopy.label}
-                </p>
-                <p className="mt-2 text-sm font-semibold leading-relaxed text-white">
-                  {priorityCopy.values[selectedWay]}
-                </p>
-                <p className="mt-2 text-xs leading-relaxed text-white/45">
-                  {priorityCopy.note}
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-9" id="squad">
-              <p className="text-xs font-medium uppercase tracking-[0.16em] text-white/45">{wayCopy.focus}</p>
-              <div className="mt-4 grid gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 md:grid-cols-3">
-                {wayCopy.roles.map(([role, description], index) => (
-                  <div className="bg-[#0b0b12] p-5" key={role}>
-                    <span className="text-xs text-sky-300">0{index + 1}</span>
-                    <h4 className="mt-4 text-base font-semibold text-white">{role}</h4>
-                    <p className="mt-2 text-sm leading-relaxed text-white/60">{description}</p>
+        {selectedWay ? (
+          <AnimatePresence mode="wait">
+            <motion.div
+              animate={{ opacity: 1, y: 0 }}
+              className="mt-8 border-y border-white/10 py-8 sm:px-2"
+              exit={{ opacity: 0, y: -8 }}
+              initial={{ opacity: 0, y: 8 }}
+              key={selectedWay}
+              transition={{ duration: 0.22 }}
+            >
+              <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+                <div>
+                  <p className="text-xs font-medium uppercase tracking-[0.16em] text-sky-300">
+                    {wayCopy.active}
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <h3 className="text-3xl font-semibold tracking-tight text-white">
+                      {t.waysSection.ways[selectedWay].name}
+                    </h3>
+                    <span className="border-l border-white/20 pl-4 text-sm text-white/60">
+                      {wayCopy.resource} ·{" "}
+                      <strong className="font-medium text-white">
+                        {t.waysSection.ways[selectedWay].resource}
+                      </strong>
+                    </span>
                   </div>
-                ))}
+                  <p className="mt-3 max-w-2xl text-base leading-relaxed text-white/65">
+                    {t.waysSection.ways[selectedWay].desc}
+                  </p>
+                  <p className="mt-4 text-sm italic text-sky-300">
+                    {t.waysSection.ways[selectedWay].tagline}
+                  </p>
+                </div>
+                <div className="w-full max-w-xs rounded-2xl border border-white/10 bg-white/[0.04] px-5 py-4">
+                  <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">
+                    {priorityCopy.label}
+                  </p>
+                  <p className="mt-2 text-sm font-semibold leading-relaxed text-white">
+                    {priorityCopy.values[selectedWay]}
+                  </p>
+                  <p className="mt-2 text-xs leading-relaxed text-white/45">
+                    {priorityCopy.note}
+                  </p>
+                </div>
               </div>
-            </div>
 
-            <div className="mt-8">
-              <Link
-                className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-black transition hover:bg-white/90 active:scale-[0.98]"
-                href={`/register?way=${selectedWay}`}
-              >
-                {wayCopy.continue}
-                <ArrowRightIcon className="size-4" />
-              </Link>
-            </div>
-          </motion.div>
-        </AnimatePresence>
+              <div className="mt-9" id="squad">
+                <p className="text-xs font-medium uppercase tracking-[0.16em] text-white/45">
+                  {wayCopy.focus}
+                </p>
+                <div className="mt-4 grid gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 md:grid-cols-3">
+                  {wayCopy.roles.map(([role, description], index) => (
+                    <div className="bg-[#0b0b12] p-5" key={role}>
+                      <span className="text-xs text-sky-300">0{index + 1}</span>
+                      <h4 className="mt-4 text-base font-semibold text-white">
+                        {role}
+                      </h4>
+                      <p className="mt-2 text-sm leading-relaxed text-white/60">
+                        {description}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mt-8">
+                <Link
+                  className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-black transition hover:bg-white/90 active:scale-[0.98]"
+                  href={`/register?way=${selectedWay}`}
+                >
+                  {wayCopy.continue}
+                  <ArrowRightIcon className="size-4" />
+                </Link>
+              </div>
+            </motion.div>
+          </AnimatePresence>
+        ) : (
+          <p className="border-y border-white/10 py-8 text-center text-sm text-white/60">
+            {wayCopy.choose}
+          </p>
+        )}
       </section>
 
       {/* Closed Beta & Power Transparency Section */}
@@ -595,9 +640,9 @@ export default function WelcomePage() {
               const Icon = pillar.icon;
               return (
                 <motion.div
-                  key={idx}
-                  whileHover={{ y: -4, transition: { duration: 0.2 } }}
                   className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 backdrop-blur-xl flex flex-col justify-between"
+                  key={idx}
+                  whileHover={{ transition: { duration: 0.2 }, y: -4 }}
                 >
                   <div>
                     <div className="size-9 rounded-xl bg-violet-500/15 border border-violet-400/20 flex items-center justify-center text-violet-300 mb-3.5">
@@ -612,7 +657,7 @@ export default function WelcomePage() {
                   </div>
                   <div className="mt-4 pt-3 border-t border-white/5 flex items-center gap-1.5 text-[11px] text-emerald-400 font-medium">
                     <CheckIcon className="size-3.5" />
-                    <span>Included without a credit card</span>
+                    <span>{betaCopy.included}</span>
                   </div>
                 </motion.div>
               );
@@ -721,15 +766,25 @@ export default function WelcomePage() {
                   <li className="flex items-start gap-2.5">
                     <CheckIcon className="size-4 shrink-0 text-sky-400 mt-0.5" />
                     <span>
-                      <strong>{formatPoints(powerPlanPolicy.pro.monthlyAllocation)} Power Points</strong> {lang === "en" ? "/ month" : lang === "es" ? "/ mes" : "/ mois"}
+                      <strong>
+                        {formatPoints(powerPlanPolicy.pro.monthlyAllocation)}{" "}
+                        Power Points
+                      </strong>{" "}
+                      {lang === "en"
+                        ? "/ month"
+                        : lang === "es"
+                          ? "/ mes"
+                          : "/ mois"}
                     </span>
                   </li>
-                  {t.pricingSection.plans.pro.features.slice(1).map((feat, idx) => (
-                    <li className="flex items-start gap-2.5" key={idx}>
-                      <CheckIcon className="size-4 shrink-0 text-sky-400 mt-0.5" />
-                      <span>{feat}</span>
-                    </li>
-                  ))}
+                  {t.pricingSection.plans.pro.features
+                    .slice(1)
+                    .map((feat, idx) => (
+                      <li className="flex items-start gap-2.5" key={idx}>
+                        <CheckIcon className="size-4 shrink-0 text-sky-400 mt-0.5" />
+                        <span>{feat}</span>
+                      </li>
+                    ))}
                 </ul>
               </div>
             </div>
@@ -819,10 +874,10 @@ export default function WelcomePage() {
             initial={{ opacity: 0 }}
           >
             <motion.div
-              animate={{ scale: 1, opacity: 1 }}
+              animate={{ opacity: 1, scale: 1 }}
               className="w-full max-w-md rounded-3xl border border-white/15 bg-[#14131d]/95 p-7 shadow-2xl"
-              exit={{ scale: 0.95, opacity: 0 }}
-              initial={{ scale: 0.95, opacity: 0 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              initial={{ opacity: 0, scale: 0.95 }}
             >
               <div className="mb-6 flex items-center justify-between">
                 <span className="text-xs text-white/50">
@@ -869,7 +924,11 @@ export default function WelcomePage() {
                   <div className="mt-6 grid gap-2.5">
                     <Link
                       className="rounded-2xl bg-gradient-to-r from-sky-400 via-violet-500 to-orange-400 px-4 py-3.5 text-center text-xs font-semibold text-white shadow-lg shadow-violet-500/20 hover:opacity-95 transition cursor-pointer"
-                      href={`/register?way=${selectedWay}`}
+                      href={
+                        selectedWay
+                          ? `/register?way=${selectedWay}`
+                          : "/register"
+                      }
                     >
                       {t.modal.createAccount}
                     </Link>

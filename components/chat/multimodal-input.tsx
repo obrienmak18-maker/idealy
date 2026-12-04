@@ -5,21 +5,17 @@ import type { UIMessage } from "ai";
 import equal from "fast-deep-equal";
 import {
   AlertCircle,
-  FileTextIcon,
   ArrowUpIcon,
   CheckIcon,
-  EyeIcon,
+  FileTextIcon,
   LibraryIcon,
-  Link2Icon,
   MicIcon,
   MicOffIcon,
   PlusIcon,
   XIcon,
 } from "lucide-react";
-import { useFreeQuota } from "@/hooks/use-free-quota";
-import { getConnectorBrandLogo } from "@/components/connectors/brand-logos";
-import { useRouter } from "next/navigation";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import {
   type ChangeEvent,
@@ -33,17 +29,21 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { useLocalStorage, useWindowSize } from "usehooks-ts";
-import type { Attachment, ChatMessage } from "@/lib/types";
-import { cn } from "@/lib/utils";
-import { useTranslation } from "@/lib/i18n/provider";
-import { useGamificationStore } from "@/lib/stores/use-gamification-store";
-import { voiesCatalog } from "@/lib/idealy/voies-catalog";
+import { getConnectorBrandLogo } from "@/components/connectors/brand-logos";
+import { useFreeQuota } from "@/hooks/use-free-quota";
+import { useVoice } from "@/hooks/use-voice";
 import { CHAT_ATTACHMENT_MAX_BYTES } from "@/lib/chat-attachments";
+import { getFirebaseBearerHeaders } from "@/lib/firebase/client";
+import { useTranslation } from "@/lib/i18n/provider";
+import { voiesCatalog } from "@/lib/idealy/voies-catalog";
 import {
   containsLikelySecret,
   maskLikelySecrets,
   redactLikelySecrets,
 } from "@/lib/sensitive-text";
+import { useGamificationStore } from "@/lib/stores/use-gamification-store";
+import type { Attachment, ChatMessage } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import {
   PromptInput,
   PromptInputActionMenu,
@@ -56,7 +56,6 @@ import {
   PromptInputTools,
 } from "../ai-elements/prompt-input";
 import { Button } from "../ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { PaperclipIcon, StopIcon } from "./icons";
 import { PreviewAttachment } from "./preview-attachment";
 import {
@@ -65,13 +64,6 @@ import {
   slashCommands,
 } from "./slash-commands";
 import type { VisibilityType } from "./visibility-selector";
-import { useVoice } from "@/hooks/use-voice";
-
-function setCookie(name: string, value: string) {
-  const maxAge = 60 * 60 * 24 * 365;
-  // biome-ignore lint/suspicious/noDocumentCookie: needed for client-side cookie setting
-  document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=${maxAge}`;
-}
 
 function PureMultimodalInput({
   chatId,
@@ -81,14 +73,11 @@ function PureMultimodalInput({
   stop,
   attachments,
   setAttachments,
-  messages,
   setMessages,
   sendMessage,
   className,
-  selectedVisibilityType,
   editingMessage,
   onCancelEdit,
-  isLoading,
 }: {
   chatId: string;
   input: string;
@@ -125,7 +114,7 @@ function PureMultimodalInput({
   useEffect(() => {
     setComposerHydrated(true);
   }, []);
-  const { width } = useWindowSize();
+  const { width } = useWindowSize({ initializeWithValue: false });
   const hasAutoFocused = useRef(false);
   useEffect(() => {
     if (!hasAutoFocused.current && width) {
@@ -157,13 +146,34 @@ function PureMultimodalInput({
   const { language } = useTranslation();
   const [placeholderIndex, setPlaceholderIndex] = useState(0);
   const promptPlaceholders = language.startsWith("en")
-    ? ["Describe the app you want to build…", "Tip: type @ to choose an agent", "Tip: type / to explore commands", "Start with the problem your app solves…"]
+    ? [
+        "Describe the app you want to build…",
+        "Tip: type @ to choose an agent",
+        "Tip: type / to explore commands",
+        "Start with the problem your app solves…",
+      ]
     : language.startsWith("es")
-      ? ["Describe la aplicación que quieres crear…", "Consejo: escribe @ para elegir un agente", "Consejo: escribe / para ver comandos", "Empieza por el problema que resuelve tu app…"]
-      : ["Décrivez l’application que vous voulez créer…", "Astuce : tapez @ pour choisir un agent", "Astuce : tapez / pour explorer les commandes", "Commencez par le problème que résout votre application…"];
+      ? [
+          "Describe la aplicación que quieres crear…",
+          "Consejo: escribe @ para elegir un agente",
+          "Consejo: escribe / para ver comandos",
+          "Empieza por el problema que resuelve tu app…",
+        ]
+      : [
+          "Décrivez l’application que vous voulez créer…",
+          "Astuce : tapez @ pour choisir un agent",
+          "Astuce : tapez / pour explorer les commandes",
+          "Commencez par le problème que résout votre application…",
+        ];
   useEffect(() => {
-    if (input.trim()) return;
-    const timer = window.setInterval(() => setPlaceholderIndex((index) => (index + 1) % promptPlaceholders.length), 4200);
+    if (input.trim()) {
+      return;
+    }
+    const timer = window.setInterval(
+      () =>
+        setPlaceholderIndex((index) => (index + 1) % promptPlaceholders.length),
+      4200
+    );
     return () => window.clearInterval(timer);
   }, [input, promptPlaceholders.length]);
   const { currentWay } = useGamificationStore();
@@ -175,44 +185,88 @@ function PureMultimodalInput({
   const [slashQuery, setSlashQuery] = useState("");
   const [slashIndex, setSlashIndex] = useState(0);
   const [selectedConnectors, setSelectedConnectors] = useState<string[]>([]);
-  const [connectedConnectorIds, setConnectedConnectorIds] = useState<string[]>([]);
+  const [connectedConnectorIds, setConnectedConnectorIds] = useState<string[]>(
+    []
+  );
   const [agentMentionOpen, setAgentMentionOpen] = useState(false);
   const [agentMentionQuery, setAgentMentionQuery] = useState("");
   const [agentMentionIndex, setAgentMentionIndex] = useState(0);
-  const activeWayAgents = (voiesCatalog[currentWay] ?? voiesCatalog.ninja).agents;
-  const filteredAgents = activeWayAgents.filter((agent) => agent.name.toLowerCase().includes(agentMentionQuery.toLowerCase()));
+  const activeWayAgents = currentWay
+    ? (voiesCatalog[currentWay]?.agents ?? [])
+    : [];
+  const filteredAgents = activeWayAgents.filter((agent) =>
+    agent.name.toLowerCase().includes(agentMentionQuery.toLowerCase())
+  );
 
-  const toggleConnector = useCallback((id: string) => {
-    if (!connectedConnectorIds.includes(id)) {
-      router.push("/plugins");
-      return;
-    }
-    setSelectedConnectors((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  }, [connectedConnectorIds, router]);
+  const toggleConnector = useCallback(
+    (id: string) => {
+      if (!connectedConnectorIds.includes(id)) {
+        router.push("/plugins");
+        return;
+      }
+      setSelectedConnectors((prev) =>
+        prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+      );
+    },
+    [connectedConnectorIds, router]
+  );
 
   useEffect(() => {
     let cancelled = false;
     async function loadConnectedConnectors() {
       try {
-        const response = await fetch("/api/idealy/connectors/status", { cache: "no-store" });
-        if (!response.ok) return;
-        const payload = await response.json() as { integrations?: Array<{ provider?: string; status?: string; serverReady?: boolean }> };
+        const headers = await getFirebaseBearerHeaders();
+        const response = await fetch("/api/idealy/connectors/status", {
+          cache: "no-store",
+          credentials: "same-origin",
+          headers,
+        });
+        if (!response.ok) {
+          return;
+        }
+        const payload = (await response.json()) as {
+          integrations?: Array<{
+            provider?: string;
+            status?: string;
+            serverReady?: boolean;
+          }>;
+        };
         const active = Array.isArray(payload.integrations)
-          ? payload.integrations.filter((entry) => entry.status === "active" && entry.serverReady === true).map((entry) => entry.provider).filter((id): id is string => typeof id === "string")
+          ? payload.integrations
+              .filter(
+                (entry) =>
+                  (entry.status === "active" || entry.status === "available") &&
+                  entry.serverReady === true
+              )
+              .map((entry) => entry.provider)
+              .filter((id): id is string => typeof id === "string")
           : [];
         if (!cancelled) {
-          const ids = Array.from(new Set(active.map((id) => id.toLowerCase() === "google" ? "google-drive" : id.toLowerCase())));
+          const ids = Array.from(
+            new Set(
+              active.map((id) =>
+                id.toLowerCase() === "google"
+                  ? "google-drive"
+                  : id.toLowerCase()
+              )
+            )
+          );
           setConnectedConnectorIds(ids);
-          setSelectedConnectors((current) => current.filter((id) => ids.includes(id)));
+          setSelectedConnectors((current) =>
+            current.filter((id) => ids.includes(id))
+          );
         }
       } catch {
-        if (!cancelled) { setConnectedConnectorIds([]); setSelectedConnectors([]); }
+        if (!cancelled) {
+          setConnectedConnectorIds([]);
+          setSelectedConnectors([]);
+        }
       }
     }
     void loadConnectedConnectors();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Voice lifecycle via dedicated hook
@@ -220,22 +274,24 @@ function PureMultimodalInput({
   const voiceFinalText = useRef("");
   const voice = useVoice({
     language,
-    silenceTimeoutMs: 12_000,
+    onError: (err) => {
+      toast(err.message);
+    },
+    onFinal: (text) => {
+      setShowSensitiveDraft(false);
+      voiceFinalText.current = [voiceFinalText.current.trim(), text.trim()]
+        .filter(Boolean)
+        .join(" ");
+      const prefix = voiceBaseInput.current.trim();
+      setInput([prefix, voiceFinalText.current].filter(Boolean).join(" "));
+    },
     onInterim: (text) => {
       setShowSensitiveDraft(false);
       const prefix = voiceBaseInput.current.trim();
       const committed = voiceFinalText.current.trim();
       setInput([prefix, committed, text.trim()].filter(Boolean).join(" "));
     },
-    onFinal: (text) => {
-      setShowSensitiveDraft(false);
-      voiceFinalText.current = [voiceFinalText.current.trim(), text.trim()].filter(Boolean).join(" ");
-      const prefix = voiceBaseInput.current.trim();
-      setInput([prefix, voiceFinalText.current].filter(Boolean).join(" "));
-    },
-    onError: (err) => {
-      toast(err.message);
-    },
+    silenceTimeoutMs: 12_000,
   });
   // Browser speech APIs are not available during SSR, but may already exist
   // on the client during hydration. Keep the initial render identical, then
@@ -268,7 +324,7 @@ function PureMultimodalInput({
   // Listen for command palette set-chat-input
   useEffect(() => {
     const handleSetInput = (e: Event) => {
-      const detail = (e as CustomEvent<string>).detail;
+      const { detail } = e as CustomEvent<string>;
       if (typeof detail === "string") {
         setShowSensitiveDraft(false);
         setInput(detail);
@@ -305,14 +361,19 @@ function PureMultimodalInput({
     [setInput]
   );
 
-  const handleAgentMentionSelect = useCallback((agentName: string) => {
-    const match = input.match(/(?:^|\s)@([\w-]*)$/);
-    const prefix = match ? input.slice(0, input.length - match[0].length) : input;
-    setInput(`${prefix}${prefix ? " " : ""}@${agentName} `);
-    setAgentMentionOpen(false);
-    setAgentMentionQuery("");
-    window.setTimeout(() => textareaRef.current?.focus(), 0);
-  }, [input, setInput]);
+  const handleAgentMentionSelect = useCallback(
+    (agentName: string) => {
+      const match = input.match(/(?:^|\s)@([\w-]*)$/);
+      const prefix = match
+        ? input.slice(0, input.length - match[0].length)
+        : input;
+      setInput(`${prefix}${prefix ? " " : ""}@${agentName} `);
+      setAgentMentionOpen(false);
+      setAgentMentionQuery("");
+      window.setTimeout(() => textareaRef.current?.focus(), 0);
+    },
+    [input, setInput]
+  );
 
   const handleSlashSelect = useCallback(
     (cmd: SlashCommand) => {
@@ -323,7 +384,9 @@ function PureMultimodalInput({
           router.push("/");
           break;
         case "clear":
-          toast("Le brouillon a été effacé. L’historique enregistré est conservé.");
+          toast(
+            "Le brouillon a été effacé. L’historique enregistré est conservé."
+          );
           break;
         case "rename":
           toast("Rename is available from the sidebar chat menu.");
@@ -338,12 +401,16 @@ function PureMultimodalInput({
               onClick: async () => {
                 try {
                   const response = await fetch(
-                  `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/chat?id=${chatId}`,
-                  { method: "DELETE" }
+                    `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/chat?id=${chatId}`,
+                    { method: "DELETE" }
                   );
-                  if (!response.ok) throw new Error("delete_failed");
+                  if (!response.ok) {
+                    throw new Error("delete_failed");
+                  }
                 } catch {
-                  toast.error("Impossible de supprimer cette discussion. Réessayez.");
+                  toast.error(
+                    "Impossible de supprimer cette discussion. Réessayez."
+                  );
                   return;
                 }
                 router.push("/");
@@ -359,14 +426,18 @@ function PureMultimodalInput({
               onClick: async () => {
                 try {
                   const response = await fetch(
-                  `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/history`,
-                  {
-                    method: "DELETE",
-                  }
+                    `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/history`,
+                    {
+                      method: "DELETE",
+                    }
                   );
-                  if (!response.ok) throw new Error("delete_failed");
+                  if (!response.ok) {
+                    throw new Error("delete_failed");
+                  }
                 } catch {
-                  toast.error("Impossible de supprimer l’historique. Réessayez.");
+                  toast.error(
+                    "Impossible de supprimer l’historique. Réessayez."
+                  );
                   return;
                 }
                 router.push("/");
@@ -393,7 +464,13 @@ function PureMultimodalInput({
 
     const messageText = redactLikelySecrets(input);
     if (messageText !== input) {
-      toast.warning(language.startsWith("en") ? "A sensitive key was masked before sending." : language.startsWith("es") ? "Se ocultó una clave sensible antes del envío." : "Une clé sensible a été masquée avant l’envoi.");
+      toast.warning(
+        language.startsWith("en")
+          ? "A sensitive key was masked before sending."
+          : language.startsWith("es")
+            ? "Se ocultó una clave sensible antes del envío."
+            : "Une clé sensible a été masquée avant l’envoi."
+      );
     }
     if (process.env.NEXT_PUBLIC_DEMO_MODE !== "true") {
       window.history.pushState(
@@ -408,7 +485,10 @@ function PureMultimodalInput({
     // Persist selected connectors so the chat request body can include them
     // without polluting the visible message text.
     if (selectedConnectors.length > 0) {
-      sessionStorage.setItem("idealy:active-connectors", JSON.stringify(selectedConnectors));
+      sessionStorage.setItem(
+        "idealy:active-connectors",
+        JSON.stringify(selectedConnectors)
+      );
     } else {
       sessionStorage.removeItem("idealy:active-connectors");
     }
@@ -448,6 +528,7 @@ function PureMultimodalInput({
     freeQuota.allowed,
     freeQuota.remaining,
     freeQuota.message,
+    language.startsWith,
   ]);
 
   const uploadFile = useCallback(async (file: File) => {
@@ -478,22 +559,33 @@ function PureMultimodalInput({
           url,
         };
       }
-      const body = (await response.json().catch(() => null)) as { error?: string } | null;
+      const body = (await response.json().catch(() => null)) as {
+        error?: string;
+      } | null;
       toast.error(body?.error ?? "L’importation a échoué. Réessayez.");
     } catch {
-      toast.error("Impossible d’importer ce fichier. Vérifiez votre connexion puis réessayez.");
+      toast.error(
+        "Impossible d’importer ce fichier. Vérifiez votre connexion puis réessayez."
+      );
     }
   }, []);
 
   const handleFiles = useCallback(
     async (files: File[]) => {
-      if (files.length === 0) return;
-      const remainingSlots = Math.max(0, 7 - attachments.length - uploadQueue.length);
+      if (files.length === 0) {
+        return;
+      }
+      const remainingSlots = Math.max(
+        0,
+        7 - attachments.length - uploadQueue.length
+      );
       const filesToUpload = files.slice(0, remainingSlots);
       if (filesToUpload.length < files.length) {
         toast.error("Un message peut contenir jusqu’à 7 fichiers joints.");
       }
-      if (filesToUpload.length === 0) return;
+      if (filesToUpload.length === 0) {
+        return;
+      }
       setUploadQueue(filesToUpload.map((file) => file.name));
 
       try {
@@ -586,17 +678,51 @@ function PureMultimodalInput({
     if (status === "ready" || status === "error") {
       submitForm();
     } else {
-      toast.error(language.startsWith("en") ? "Wait for the current response to finish." : language.startsWith("es") ? "Espera a que termine la respuesta actual." : "Attendez la fin de la réponse en cours.");
+      toast.error(
+        language.startsWith("en")
+          ? "Wait for the current response to finish."
+          : language.startsWith("es")
+            ? "Espera a que termine la respuesta actual."
+            : "Attendez la fin de la réponse en cours."
+      );
     }
-  }, [attachments.length, handleSlashSelect, input, language, status, submitForm]);
+  }, [
+    attachments.length,
+    handleSlashSelect,
+    input,
+    language,
+    status,
+    submitForm,
+  ]);
 
   const handleTextareaKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
       if (agentMentionOpen) {
-        if (e.key === "ArrowDown") { e.preventDefault(); setAgentMentionIndex((i) => Math.min(i + 1, filteredAgents.length - 1)); return; }
-        if (e.key === "ArrowUp") { e.preventDefault(); setAgentMentionIndex((i) => Math.max(i - 1, 0)); return; }
-        if ((e.key === "Enter" || e.key === "Tab") && filteredAgents[agentMentionIndex]) { e.preventDefault(); handleAgentMentionSelect(filteredAgents[agentMentionIndex].name); return; }
-        if (e.key === "Escape") { e.preventDefault(); setAgentMentionOpen(false); return; }
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          setAgentMentionIndex((i) =>
+            Math.min(i + 1, filteredAgents.length - 1)
+          );
+          return;
+        }
+        if (e.key === "ArrowUp") {
+          e.preventDefault();
+          setAgentMentionIndex((i) => Math.max(i - 1, 0));
+          return;
+        }
+        if (
+          (e.key === "Enter" || e.key === "Tab") &&
+          filteredAgents[agentMentionIndex]
+        ) {
+          e.preventDefault();
+          handleAgentMentionSelect(filteredAgents[agentMentionIndex].name);
+          return;
+        }
+        if (e.key === "Escape") {
+          e.preventDefault();
+          setAgentMentionOpen(false);
+          return;
+        }
       }
       if (slashOpen) {
         const filtered = slashCommands.filter((cmd) =>
@@ -662,14 +788,65 @@ function PureMultimodalInput({
       <div className="relative">
         {agentMentionOpen ? (
           <div className="absolute bottom-2 left-2 z-30 w-64 overflow-hidden rounded-2xl border border-border/70 bg-popover/95 p-1.5 shadow-2xl backdrop-blur-xl animate-in fade-in slide-in-from-bottom-2 duration-150">
-            <p className="px-2.5 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{language.startsWith("en") ? "Choose an agent" : language.startsWith("es") ? "Elegir un agente" : "Choisir un agent"}</p>
-            {filteredAgents.length ? filteredAgents.map((agent, index) => (
-              <button key={agent.name} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => handleAgentMentionSelect(agent.name)} className={cn("flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors", index === agentMentionIndex ? "bg-primary/10 text-foreground" : "text-muted-foreground hover:bg-muted/70 hover:text-foreground")}>
-                <span className="relative size-8 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-gradient-to-br from-violet-500/20 to-cyan-500/20"><Image src={agent.avatarUrl} alt={agent.name} fill sizes="32px" className="object-cover" onError={(event) => { event.currentTarget.style.display = "none"; }} /><span aria-hidden="true" className="absolute inset-0 -z-0 flex items-center justify-center text-[10px] font-bold text-foreground">{agent.name.slice(0, 2).toUpperCase()}</span></span>
-                <span className="min-w-0 flex-1"><span className="block font-semibold">{agent.name}</span><span className="block truncate text-[10px] opacity-70">{agent.role}</span></span>
-                {agent.isChief ? <span className="text-[9px] text-primary">Lead</span> : null}
-              </button>
-            )) : <p className="px-3 py-2 text-xs text-muted-foreground">{language.startsWith("en") ? "No agent found" : language.startsWith("es") ? "No se encontró ningún agente" : "Aucun agent trouvé"}</p>}
+            <p className="px-2.5 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+              {language.startsWith("en")
+                ? "Choose an agent"
+                : language.startsWith("es")
+                  ? "Elegir un agente"
+                  : "Choisir un agent"}
+            </p>
+            {filteredAgents.length ? (
+              filteredAgents.map((agent, index) => (
+                <button
+                  className={cn(
+                    "flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors",
+                    index === agentMentionIndex
+                      ? "bg-primary/10 text-foreground"
+                      : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+                  )}
+                  key={agent.name}
+                  onClick={() => handleAgentMentionSelect(agent.name)}
+                  onMouseDown={(event) => event.preventDefault()}
+                  type="button"
+                >
+                  <span className="relative size-8 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-gradient-to-br from-violet-500/20 to-cyan-500/20">
+                    <Image
+                      alt={agent.name}
+                      className="object-cover"
+                      fill
+                      onError={(event) => {
+                        event.currentTarget.style.display = "none";
+                      }}
+                      sizes="32px"
+                      src={agent.avatarUrl}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-0 -z-0 flex items-center justify-center text-[10px] font-bold text-foreground"
+                    >
+                      {agent.name.slice(0, 2).toUpperCase()}
+                    </span>
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold">{agent.name}</span>
+                    <span className="block truncate text-[10px] opacity-70">
+                      {agent.role}
+                    </span>
+                  </span>
+                  {agent.isChief ? (
+                    <span className="text-[9px] text-primary">Lead</span>
+                  ) : null}
+                </button>
+              ))
+            ) : (
+              <p className="px-3 py-2 text-xs text-muted-foreground">
+                {language.startsWith("en")
+                  ? "No agent found"
+                  : language.startsWith("es")
+                    ? "No se encontró ningún agente"
+                    : "Aucun agent trouvé"}
+              </p>
+            )}
           </div>
         ) : null}
         {slashOpen ? (
@@ -684,8 +861,8 @@ function PureMultimodalInput({
 
       {(!freeQuota.allowed || freeQuota.remaining <= 0) && (
         <div
-          role="status"
           className="flex items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200 shadow-sm backdrop-blur-md"
+          role="status"
         >
           <div className="flex items-center gap-2.5">
             <AlertCircle className="size-4 shrink-0 text-amber-400" />
@@ -733,19 +910,45 @@ function PureMultimodalInput({
           </div>
         )}
         {hasMetadataOnlyAttachments ? (
-          <p className="px-4 pt-2 text-[11px] leading-relaxed text-muted-foreground" role="status">
-            {language.startsWith("en") ? "Audio, video, archive and unsupported files stay attached. The model receives their names and formats, but their contents are not analyzed yet." : language.startsWith("es") ? "Los archivos de audio, vídeo, archivos comprimidos y formatos no compatibles se adjuntan, pero el modelo solo recibe sus nombres y formatos." : "Les fichiers audio, vidéo, archives et formats non reconnus restent joints. Le modèle reçoit leur nom et leur format, mais leur contenu n’est pas encore analysé."}
+          <p
+            className="px-4 pt-2 text-[11px] leading-relaxed text-muted-foreground"
+            role="status"
+          >
+            {language.startsWith("en")
+              ? "Audio, video, archive and unsupported files stay attached. The model receives their names and formats, but their contents are not analyzed yet."
+              : language.startsWith("es")
+                ? "Los archivos de audio, vídeo, archivos comprimidos y formatos no compatibles se adjuntan, pero el modelo solo recibe sus nombres y formatos."
+                : "Les fichiers audio, vidéo, archives et formats non reconnus restent joints. Le modèle reçoit leur nom et leur format, mais leur contenu n’est pas encore analysé."}
           </p>
         ) : null}
         {hasLikelySecret ? (
-          <div className="mx-3 mt-3 flex items-center justify-between gap-3 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2 text-xs text-amber-800 dark:text-amber-200" role="status">
-            <span>{language.startsWith("en") ? "Sensitive key detected: it is hidden on screen and before sending." : language.startsWith("es") ? "Clave sensible detectada: se oculta en pantalla y antes del envío." : "Clé sensible détectée : elle est masquée à l’écran et le sera aussi avant l’envoi."}</span>
+          <div
+            className="mx-3 mt-3 flex items-center justify-between gap-3 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2 text-xs text-amber-800 dark:text-amber-200"
+            role="status"
+          >
+            <span>
+              {language.startsWith("en")
+                ? "Sensitive key detected: it is hidden on screen and before sending."
+                : language.startsWith("es")
+                  ? "Clave sensible detectada: se oculta en pantalla y antes del envío."
+                  : "Clé sensible détectée : elle est masquée à l’écran et le sera aussi avant l’envoi."}
+            </span>
             <button
               className="shrink-0 rounded-md px-2 py-1 font-medium underline underline-offset-2"
               onClick={() => setShowSensitiveDraft((visible) => !visible)}
               type="button"
             >
-              {showSensitiveDraft ? (language.startsWith("en") ? "Hide" : language.startsWith("es") ? "Ocultar" : "Masquer") : (language.startsWith("en") ? "Edit" : language.startsWith("es") ? "Editar" : "Modifier")}
+              {showSensitiveDraft
+                ? language.startsWith("en")
+                  ? "Hide"
+                  : language.startsWith("es")
+                    ? "Ocultar"
+                    : "Masquer"
+                : language.startsWith("en")
+                  ? "Edit"
+                  : language.startsWith("es")
+                    ? "Editar"
+                    : "Modifier"}
             </button>
           </div>
         ) : null}
@@ -755,8 +958,33 @@ function PureMultimodalInput({
               <FileTextIcon className="size-4" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-xs font-medium">{language.startsWith("en") ? "Long prompt attached" : language.startsWith("es") ? "Prompt largo adjunto" : "Prompt long joint"}</span>
-              <span className="block truncate text-[10px] text-muted-foreground">{inputWordCount} {language.startsWith("en") ? "words" : language.startsWith("es") ? "palabras" : "mots"} · {input.length.toLocaleString()} {language.startsWith("en") ? "characters" : language.startsWith("es") ? "caracteres" : "caractères"} · {language.startsWith("en") ? "Full text preserved" : language.startsWith("es") ? "Texto completo conservado" : "Texte intégral conservé"}</span>
+              <span className="block truncate text-xs font-medium">
+                {language.startsWith("en")
+                  ? "Long prompt attached"
+                  : language.startsWith("es")
+                    ? "Prompt largo adjunto"
+                    : "Prompt long joint"}
+              </span>
+              <span className="block truncate text-[10px] text-muted-foreground">
+                {inputWordCount}{" "}
+                {language.startsWith("en")
+                  ? "words"
+                  : language.startsWith("es")
+                    ? "palabras"
+                    : "mots"}{" "}
+                · {input.length.toLocaleString()}{" "}
+                {language.startsWith("en")
+                  ? "characters"
+                  : language.startsWith("es")
+                    ? "caracteres"
+                    : "caractères"}{" "}
+                ·{" "}
+                {language.startsWith("en")
+                  ? "Full text preserved"
+                  : language.startsWith("es")
+                    ? "Texto completo conservado"
+                    : "Texte intégral conservé"}
+              </span>
             </span>
           </div>
         ) : null}
@@ -764,16 +992,16 @@ function PureMultimodalInput({
           <div className="flex flex-wrap items-center gap-1.5 px-4 pt-2.5">
             {selectedConnectors.map((id) => (
               <span
-                key={id}
                 className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-foreground transition-all"
+                key={id}
               >
                 {getConnectorBrandLogo(id, "size-3.5 shrink-0")}
                 <span className="capitalize">{id}</span>
                 <button
-                  type="button"
-                  onClick={() => toggleConnector(id)}
                   className="text-muted-foreground hover:text-foreground cursor-pointer"
+                  onClick={() => toggleConnector(id)}
                   title={`Retirer ${id}`}
+                  type="button"
                 >
                   <XIcon className="size-3" />
                 </button>
@@ -783,88 +1011,131 @@ function PureMultimodalInput({
         )}
         <PromptInputTextarea
           className="min-h-20 max-h-64 overflow-y-auto resize-none border-0 bg-transparent px-4 pt-4 pb-2 text-[13px] leading-6 outline-none ring-0 focus-visible:ring-0 focus-visible:outline-none placeholder:text-muted-foreground/55"
-          data-testid="multimodal-input"
           data-hydrated={composerHydrated ? "true" : "false"}
+          data-testid="multimodal-input"
           onChange={handleInput}
           onKeyDown={handleTextareaKeyDown}
           placeholder={
             editingMessage
-              ? language.startsWith("en") ? "Edit your message…" : language.startsWith("es") ? "Edita tu mensaje…" : "Modifiez votre message…"
-              : input.trim() ? "" : promptPlaceholders[placeholderIndex]
+              ? language.startsWith("en")
+                ? "Edit your message…"
+                : language.startsWith("es")
+                  ? "Edita tu mensaje…"
+                  : "Modifiez votre message…"
+              : input.trim()
+                ? ""
+                : promptPlaceholders[placeholderIndex]
           }
           readOnly={hasLikelySecret && !showSensitiveDraft}
           ref={textareaRef}
-          value={hasLikelySecret && !showSensitiveDraft ? maskLikelySecrets(input) : input}
+          value={
+            hasLikelySecret && !showSensitiveDraft
+              ? maskLikelySecrets(input)
+              : input
+          }
         />
         <input
           accept="*/*"
           aria-label="Importer un fichier de 20 Mo maximum"
+          className="hidden"
+          multiple
+          onChange={handleFileChange}
           ref={fileInputRef}
           type="file"
-          multiple
-          className="hidden"
-          onChange={handleFileChange}
         />
         <PromptInputFooter className="px-3 pb-3">
-            <PromptInputTools>
-              <PromptInputActionMenu>
-                <PromptInputActionMenuTrigger
-                  aria-label={language.startsWith("en") ? "Add tools" : language.startsWith("es") ? "Añadir herramientas" : "Ajouter des éléments"}
-                  className="h-8 w-8 rounded-xl border border-border/50 bg-background/50 p-1 text-muted-foreground transition-all duration-200 hover:rotate-90 hover:border-primary/40 hover:bg-primary/5 hover:text-foreground active:scale-95"
+          <PromptInputTools>
+            <PromptInputActionMenu>
+              <PromptInputActionMenuTrigger
+                aria-label={
+                  language.startsWith("en")
+                    ? "Add tools"
+                    : language.startsWith("es")
+                      ? "Añadir herramientas"
+                      : "Ajouter des éléments"
+                }
+                className="h-8 w-8 rounded-xl border border-border/50 bg-background/50 p-1 text-muted-foreground transition-all duration-200 hover:rotate-90 hover:border-primary/40 hover:bg-primary/5 hover:text-foreground active:scale-95"
+              >
+                <PlusIcon className="size-4" />
+              </PromptInputActionMenuTrigger>
+              <PromptInputActionMenuContent className="w-64 max-h-80 overflow-y-auto rounded-xl border-border/60 bg-popover/95 p-1.5 shadow-xl backdrop-blur-xl">
+                <PromptInputActionMenuItem
+                  className="gap-2 rounded-lg py-2 text-[12px] cursor-pointer"
+                  onSelect={(event) => {
+                    event.preventDefault();
+                    fileInputRef.current?.click();
+                  }}
+                  title="Tous formats · 20 Mo maximum"
                 >
-                  <PlusIcon className="size-4" />
-                </PromptInputActionMenuTrigger>
-                <PromptInputActionMenuContent className="w-64 max-h-80 overflow-y-auto rounded-xl border-border/60 bg-popover/95 p-1.5 shadow-xl backdrop-blur-xl">
-                  <PromptInputActionMenuItem
-                    className="gap-2 rounded-lg py-2 text-[12px] cursor-pointer"
-                    title="Tous formats · 20 Mo maximum"
-                    onSelect={(event) => {
-                      event.preventDefault();
-                      fileInputRef.current?.click();
-                    }}
-                  >
-                    <PaperclipIcon size={15} />
-                    <span className="flex-1">{language.startsWith("en") ? "Attach files" : language.startsWith("es") ? "Adjuntar archivos" : "Joindre des fichiers"}</span>
-                  </PromptInputActionMenuItem>
-                  <PromptInputActionMenuItem
-                    className="gap-2 rounded-lg py-2 text-[12px] cursor-pointer"
-                    onSelect={() => router.push("/library")}
-                  >
-                    <LibraryIcon className="size-3.5" />
-                    <span className="flex-1">{language.startsWith("en") ? "Open library" : language.startsWith("es") ? "Abrir biblioteca" : "Ouvrir la bibliothèque"}</span>
-                  </PromptInputActionMenuItem>
+                  <PaperclipIcon size={15} />
+                  <span className="flex-1">
+                    {language.startsWith("en")
+                      ? "Attach files"
+                      : language.startsWith("es")
+                        ? "Adjuntar archivos"
+                        : "Joindre des fichiers"}
+                  </span>
+                </PromptInputActionMenuItem>
+                <PromptInputActionMenuItem
+                  className="gap-2 rounded-lg py-2 text-[12px] cursor-pointer"
+                  onSelect={() => router.push("/library")}
+                >
+                  <LibraryIcon className="size-3.5" />
+                  <span className="flex-1">
+                    {language.startsWith("en")
+                      ? "Open library"
+                      : language.startsWith("es")
+                        ? "Abrir biblioteca"
+                        : "Ouvrir la bibliothèque"}
+                  </span>
+                </PromptInputActionMenuItem>
 
-                  <div className="my-1 border-t border-border/50" />
-                  <div className="px-2 py-1 text-[10px] font-mono uppercase tracking-wider text-muted-foreground flex items-center justify-between">
-                    <span>{language.startsWith("en") ? "Connectors" : language.startsWith("es") ? "Conectores" : "Connecteurs"}</span>
-                    <button
-                      type="button"
-                      onClick={() => router.push("/plugins")}
-                      className="text-[10px] text-sky-400 hover:underline cursor-pointer"
-                    >
-                      Gérer
-                    </button>
-                  </div>
-                  {[
-                    { id: "github", label: "GitHub" },
-                    { id: "supabase", label: "Supabase" },
-                    { id: "stripe", label: "Stripe" },
-                    { id: "vercel", label: "Vercel" },
-                    { id: "slack", label: "Slack" },
-                    { id: "canva", label: "Canva" },
-                    { id: "figma", label: "Figma" },
-                    { id: "google-drive", label: "Google Drive" },
-                    { id: "postgres", label: "PostgreSQL" },
-                  ].map((conn) => {
+                <div className="my-1 border-t border-border/50" />
+                <div className="px-2 py-1 text-[10px] font-mono uppercase tracking-wider text-muted-foreground flex items-center justify-between">
+                  <span>
+                    {language.startsWith("en")
+                      ? "Connectors"
+                      : language.startsWith("es")
+                        ? "Conectores"
+                        : "Connecteurs"}
+                  </span>
+                  <button
+                    className="text-[10px] text-sky-400 hover:underline cursor-pointer"
+                    onClick={() => router.push("/plugins")}
+                    type="button"
+                  >
+                    Gérer
+                  </button>
+                </div>
+                {[
+                  { id: "github", label: "GitHub" },
+                  { id: "exa", label: "Exa Search" },
+                  { id: "fal", label: "Fal AI" },
+                  { id: "pexels", label: "Pexels" },
+                  { id: "supabase", label: "Supabase" },
+                  { id: "stripe", label: "Stripe" },
+                  { id: "vercel", label: "Vercel" },
+                  { id: "slack", label: "Slack" },
+                  { id: "canva", label: "Canva" },
+                  { id: "figma", label: "Figma" },
+                  { id: "google-drive", label: "Google Drive" },
+                  { id: "postgres", label: "PostgreSQL" },
+                ]
+                  .filter((conn) => ["exa", "fal", "pexels"].includes(conn.id))
+                  .map((conn) => {
                     const isConnected = connectedConnectorIds.includes(conn.id);
-                    const isSelected = isConnected && selectedConnectors.includes(conn.id);
+                    const isSelected =
+                      isConnected && selectedConnectors.includes(conn.id);
                     return (
                       <PromptInputActionMenuItem
-                        key={conn.id}
                         className={`gap-2 rounded-lg py-1.5 text-[11.5px] cursor-pointer ${isSelected ? "bg-primary/10 text-primary font-medium" : ""}`}
+                        key={conn.id}
                         onSelect={(e) => {
                           e.preventDefault();
-                          if (!isConnected) { router.push("/plugins"); return; }
+                          if (!isConnected) {
+                            router.push("/plugins");
+                            return;
+                          }
                           toggleConnector(conn.id);
                         }}
                       >
@@ -872,17 +1143,38 @@ function PureMultimodalInput({
                           {getConnectorBrandLogo(conn.id, "size-3.5")}
                         </div>
                         <span className="flex-1">{conn.label}</span>
-                        {isSelected ? <CheckIcon className="size-3 text-primary" /> : isConnected ? <span className="text-[9px] text-muted-foreground">{language.startsWith("en") ? "Connected" : language.startsWith("es") ? "Conectado" : "Connecté"}</span> : <span className="text-[9px] text-muted-foreground">{language.startsWith("en") ? "Connect" : language.startsWith("es") ? "Conectar" : "Connecter"}</span>}
+                        {isSelected ? (
+                          <CheckIcon className="size-3 text-primary" />
+                        ) : isConnected ? (
+                          <span className="text-[9px] text-muted-foreground">
+                            {language.startsWith("en")
+                              ? "Connected"
+                              : language.startsWith("es")
+                                ? "Conectado"
+                                : "Connecté"}
+                          </span>
+                        ) : (
+                          <span className="text-[9px] text-muted-foreground">
+                            {language.startsWith("en")
+                              ? "Connect"
+                              : language.startsWith("es")
+                                ? "Conectar"
+                                : "Connecter"}
+                          </span>
+                        )}
                       </PromptInputActionMenuItem>
                     );
                   })}
-                </PromptInputActionMenuContent>
-              </PromptInputActionMenu>
-            </PromptInputTools>
+              </PromptInputActionMenuContent>
+            </PromptInputActionMenu>
+          </PromptInputTools>
 
           <div className="flex items-center gap-1.5">
             {voice.state === "requesting" ? (
-              <span aria-live="polite" className="flex items-center gap-1.5 px-1 text-[10px] font-medium text-sky-400">
+              <span
+                aria-live="polite"
+                className="flex items-center gap-1.5 px-1 text-[10px] font-medium text-sky-400"
+              >
                 <span className="size-1.5 animate-spin rounded-full border border-sky-400 border-t-transparent" />
                 <span>Permission…</span>
               </span>
@@ -899,27 +1191,37 @@ function PureMultimodalInput({
               </span>
             ) : null}
             <Button
+              aria-busy={voice.state === "requesting"}
               aria-label={isListening ? "Arrêter la dictée" : "Dicter au micro"}
               aria-pressed={isListening}
-              aria-busy={voice.state === "requesting"}
               className={cn(
                 "relative h-8 w-8 rounded-lg border p-1 transition-all duration-200",
                 isListening
                   ? "border-red-500/40 bg-gradient-to-br from-red-500/15 to-rose-500/10 text-red-400 shadow-[0_0_12px_rgba(239,68,68,0.2)] hover:from-red-500/20"
                   : voice.state === "requesting"
-                  ? "border-sky-400/30 bg-sky-400/10 text-sky-400"
-                  : "border-border/50 text-muted-foreground hover:border-border hover:bg-muted/70 hover:text-foreground"
+                    ? "border-sky-400/30 bg-sky-400/10 text-sky-400"
+                    : "border-border/50 text-muted-foreground hover:border-border hover:bg-muted/70 hover:text-foreground"
               )}
               disabled={!voiceCapabilitiesReady || voice.state === "requesting"}
               onClick={toggleSpeechRecognition}
               size="icon"
-              title={voiceSupported ? (isListening ? "Arrêter la dictée" : "Dicter au micro") : "La dictée n'est pas disponible dans ce navigateur."}
+              title={
+                voiceSupported
+                  ? isListening
+                    ? "Arrêter la dictée"
+                    : "Dicter au micro"
+                  : "La dictée n'est pas disponible dans ce navigateur."
+              }
               type="button"
               variant="ghost"
             >
-              {voiceSupported ? <MicIcon className="size-3.5" /> : <MicOffIcon className="size-3.5" />}
+              {voiceSupported ? (
+                <MicIcon className="size-3.5" />
+              ) : (
+                <MicOffIcon className="size-3.5" />
+              )}
             </Button>
-            {status === "submitted" ? (
+            {status === "submitted" || status === "streaming" ? (
               <StopButton setMessages={setMessages} stop={stop} />
             ) : (
               <PromptInputSubmit

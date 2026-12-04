@@ -28,6 +28,7 @@ export async function POST(request: Request) {
         "x-client-info": "idealy-next-workspace",
       },
       method: "POST",
+      signal: request.signal,
     });
 
     return new Response(response.body, {

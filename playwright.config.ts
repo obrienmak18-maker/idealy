@@ -50,7 +50,10 @@ export default defineConfig({
     {
       name: "Mobile Safari",
       testMatch: /e2e\/.*.test.ts/,
-      use: { ...devices["iPhone 12"] },
+      use: {
+        ...devices["iPhone 12"],
+        browserName: "webkit",
+      },
     },
     {
       name: "Tablet",
@@ -61,7 +64,7 @@ export default defineConfig({
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */
   reporter: "html",
   /* Retry on CI only */
-  retries: process.env.CI ? 1 : 0,
+  retries: process.env.CI && process.env.PLAYWRIGHT_NO_RETRIES !== "1" ? 1 : 0,
   testDir: "./tests",
 
   /* Keep failed UI checks quick enough to diagnose in CI. */

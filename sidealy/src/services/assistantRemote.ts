@@ -41,7 +41,7 @@ export interface SendMessageOptions {
   mode: IntentionMode;
   signal?: AbortSignal;
   spaceInstructions?: string;
-  way?: string;
+  way?: string | null;
   webSearch?: boolean;
 }
 
@@ -56,22 +56,32 @@ type UiStreamEvent = {
   errorText?: unknown;
 };
 
-export function parseMissionFileActivity(value: unknown): MissionFileActivity | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+export function parseMissionFileActivity(
+  value: unknown
+): MissionFileActivity | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
   const event = value as Record<string, unknown>;
   if (
     typeof event.missionId !== "string" ||
     typeof event.eventType !== "string" ||
     typeof event.sequence !== "number" ||
     !Number.isFinite(event.sequence)
-  ) return null;
+  ) {
+    return null;
+  }
 
-  const file = event.file && typeof event.file === "object" && !Array.isArray(event.file)
-    ? event.file as Record<string, unknown>
-    : null;
-  const payload = event.payload && typeof event.payload === "object" && !Array.isArray(event.payload)
-    ? event.payload as Record<string, unknown>
-    : undefined;
+  const file =
+    event.file && typeof event.file === "object" && !Array.isArray(event.file)
+      ? (event.file as Record<string, unknown>)
+      : null;
+  const payload =
+    event.payload &&
+    typeof event.payload === "object" &&
+    !Array.isArray(event.payload)
+      ? (event.payload as Record<string, unknown>)
+      : undefined;
 
   return {
     eventType: event.eventType,
@@ -83,9 +93,14 @@ export function parseMissionFileActivity(value: unknown): MissionFileActivity | 
           file: {
             ...(typeof file.path === "string" ? { path: file.path } : {}),
             ...(typeof file.status === "string" ? { status: file.status } : {}),
-            ...(typeof file.content === "string" ? { content: file.content } : {}),
-            ...(typeof file.language === "string" ? { language: file.language } : {}),
-            ...(typeof file.version === "number" && Number.isFinite(file.version)
+            ...(typeof file.content === "string"
+              ? { content: file.content }
+              : {}),
+            ...(typeof file.language === "string"
+              ? { language: file.language }
+              : {}),
+            ...(typeof file.version === "number" &&
+            Number.isFinite(file.version)
               ? { version: file.version }
               : {}),
             ...(typeof file.checksum === "string" || file.checksum === null
@@ -161,7 +176,7 @@ export function getLinkedBackendChatIds(): Record<string, string> {
 
 export function selectChatModel(
   payload: unknown,
-  configuredModel?: string,
+  configuredModel?: string
 ): string {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
     return configuredModel?.trim() || AUTO_MODEL_ID;
@@ -181,17 +196,21 @@ export function selectChatModel(
       })
     : [];
   const preferred = configuredModel?.trim();
-  if (preferred && modelIds.includes(preferred)) return preferred;
+  if (preferred && modelIds.includes(preferred)) {
+    return preferred;
+  }
   if (
     typeof catalog.defaultModel === "string" &&
     modelIds.includes(catalog.defaultModel)
   ) {
     return catalog.defaultModel;
   }
-  return modelIds.find((id) => id.toLowerCase().includes("deepseek"))
-    ?? modelIds[0]
-    ?? preferred
-    ?? AUTO_MODEL_ID;
+  return (
+    modelIds.find((id) => id.toLowerCase().includes("deepseek")) ??
+    modelIds[0] ??
+    preferred ??
+    AUTO_MODEL_ID
+  );
 }
 
 async function getSelectedModel(): Promise<string> {
@@ -335,11 +354,12 @@ export const AssistantRemoteService = {
     if (bearerToken) {
       headers["Authorization"] = `Bearer ${bearerToken}`;
     }
-    const userWay =
-      options.way || localStorage.getItem("idealy_user_way") || "ninja";
+    const userWay = options.way;
     const userTone = localStorage.getItem("idealy_user_tone") || "concise";
     const userLanguage = localStorage.getItem("idealy_language") || "en";
-    headers["x-idealy-user-way"] = userWay;
+    if (userWay) {
+      headers["x-idealy-user-way"] = userWay;
+    }
     headers["x-idealy-user-tone"] = userTone;
     headers["x-idealy-language"] = userLanguage;
     if (options.agents && options.agents.length > 0) {
@@ -366,7 +386,7 @@ export const AssistantRemoteService = {
           selectedLanguage: userLanguage,
           selectedTone: userTone,
           selectedVisibilityType: "private",
-          selectedWay: userWay,
+          ...(userWay ? { selectedWay: userWay } : {}),
         }),
         credentials: "same-origin",
         headers,

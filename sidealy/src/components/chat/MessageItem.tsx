@@ -15,17 +15,24 @@ import {
 import type React from "react";
 import { useMemo, useState } from "react";
 import { useApp } from "../../context/AppContext";
-import { useTranslation } from "../../services/i18n";
 import { buildRunForMessage } from "../../services/agentRegistry";
+import { useTranslation } from "../../services/i18n";
 import type { Message, Run } from "../../types";
 import { ArtifactCard } from "./ArtifactCard";
-import { ProjectSummaryCard } from "./ProjectSummaryCard";
 import { CodeBlock } from "./CodeBlock";
 import { MissionPlanCard } from "./MissionPlanCard";
+import { ProjectSummaryCard } from "./ProjectSummaryCard";
 import { RunStage } from "./RunStage";
 
 export const MessageItem: React.FC<{ message: Message }> = ({ message }) => {
-  const { activeMessages, artifacts, openConfirmModal, sendMessage, userWay, language } = useApp();
+  const {
+    activeMessages,
+    artifacts,
+    openConfirmModal,
+    sendMessage,
+    userWay,
+    language,
+  } = useApp();
   const { t } = useTranslation();
   const localeTag =
     language === "en" ? "en-US" : language === "es" ? "es-ES" : "fr-FR";
@@ -34,9 +41,7 @@ export const MessageItem: React.FC<{ message: Message }> = ({ message }) => {
   const [speaking, setSpeaking] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editContent, setEditContent] = useState(message.content);
-  const [variants] = useState<
-    { content: string; createdAt: number }[]
-  >(
+  const [variants] = useState<{ content: string; createdAt: number }[]>(
     () =>
       (
         message as unknown as {
@@ -57,7 +62,9 @@ export const MessageItem: React.FC<{ message: Message }> = ({ message }) => {
     if (!editContent.trim()) {
       return;
     }
-    const messageIndex = activeMessages.findIndex((item) => item.id === message.id);
+    const messageIndex = activeMessages.findIndex(
+      (item) => item.id === message.id
+    );
     const hasFollowingMessages =
       messageIndex >= 0 && messageIndex < activeMessages.length - 1;
     const submitEdit = () => {
@@ -79,6 +86,44 @@ export const MessageItem: React.FC<{ message: Message }> = ({ message }) => {
     }
 
     submitEdit();
+  };
+
+  const handleRegenerate = () => {
+    const messageIndex = activeMessages.findIndex(
+      (item) => item.id === message.id
+    );
+    if (messageIndex < 0) {
+      return;
+    }
+
+    const sourceMessage = activeMessages
+      .slice(0, messageIndex)
+      .reverse()
+      .find((item) => item.role === "user");
+    if (!sourceMessage) {
+      return;
+    }
+
+    const regenerate = () => {
+      const selectedAgent = message.run?.turns[0]?.agentId;
+      void sendMessage(sourceMessage.content, sourceMessage.attachments, {
+        agents: selectedAgent ? [selectedAgent] : undefined,
+        replaceMessageId: sourceMessage.id,
+      });
+    };
+
+    if (messageIndex < activeMessages.length - 1) {
+      openConfirmModal({
+        confirmLabel: t("chat.regenerate"),
+        isDestructive: true,
+        message: t("chat.confirmRegenerateMessage"),
+        onConfirm: regenerate,
+        title: t("chat.confirmRegenerateTitle"),
+      });
+      return;
+    }
+
+    regenerate();
   };
 
   const handleNavigateVariant = (nextIndex: number) => {
@@ -559,12 +604,10 @@ export const MessageItem: React.FC<{ message: Message }> = ({ message }) => {
               )}
 
               <button
-                aria-label="Régénérer"
+                aria-label={t("chat.regenerate")}
                 className="grid min-h-[34px] min-w-[34px] place-items-center rounded-lg hover:text-[var(--dsw-alias-label-primary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] transition-all duration-150 active:scale-95"
-                onClick={() =>
-                  sendMessage("Régénérer et approfondir la réponse précédente.")
-                }
-                title="Régénérer"
+                onClick={handleRegenerate}
+                title={t("chat.regenerate")}
                 type="button"
               >
                 <RotateCcw className="w-3.5 h-3.5" />

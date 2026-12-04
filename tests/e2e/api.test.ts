@@ -6,7 +6,10 @@ const ERROR_TEXT_REGEX = /error|failed|trouble/i;
 test.describe("Chat API Integration", () => {
   test("sends message and receives AI response", async ({ page }) => {
     await page.goto("/", { waitUntil: "commit" });
-    await expect(page.getByTestId("multimodal-input")).toHaveAttribute("data-hydrated", "true");
+    await expect(page.getByTestId("multimodal-input")).toHaveAttribute(
+      "data-hydrated",
+      "true"
+    );
 
     const input = page.getByTestId("multimodal-input");
     await input.fill("Hello");
@@ -23,7 +26,10 @@ test.describe("Chat API Integration", () => {
 
   test("redirects to /chat/:id after sending message", async ({ page }) => {
     await page.goto("/", { waitUntil: "commit" });
-    await expect(page.getByTestId("multimodal-input")).toHaveAttribute("data-hydrated", "true");
+    await expect(page.getByTestId("multimodal-input")).toHaveAttribute(
+      "data-hydrated",
+      "true"
+    );
 
     const input = page.getByTestId("multimodal-input");
     await input.fill("Test redirect");
@@ -35,7 +41,10 @@ test.describe("Chat API Integration", () => {
 
   test("clears input after sending", async ({ page }) => {
     await page.goto("/", { waitUntil: "commit" });
-    await expect(page.getByTestId("multimodal-input")).toHaveAttribute("data-hydrated", "true");
+    await expect(page.getByTestId("multimodal-input")).toHaveAttribute(
+      "data-hydrated",
+      "true"
+    );
 
     const input = page.getByTestId("multimodal-input");
     await input.fill("Test message");
@@ -47,7 +56,10 @@ test.describe("Chat API Integration", () => {
 
   test("shows stop button during generation", async ({ page }) => {
     await page.goto("/", { waitUntil: "commit" });
-    await expect(page.getByTestId("multimodal-input")).toHaveAttribute("data-hydrated", "true");
+    await expect(page.getByTestId("multimodal-input")).toHaveAttribute(
+      "data-hydrated",
+      "true"
+    );
     const input = page.getByTestId("multimodal-input");
     await input.fill("Test");
     await page.getByTestId("send-button").click();
@@ -69,7 +81,10 @@ test.describe("Chat Error Handling", () => {
     });
 
     await page.goto("/", { waitUntil: "commit" });
-    await expect(page.getByTestId("multimodal-input")).toHaveAttribute("data-hydrated", "true");
+    await expect(page.getByTestId("multimodal-input")).toHaveAttribute(
+      "data-hydrated",
+      "true"
+    );
     const input = page.getByTestId("multimodal-input");
     await input.fill("Test error");
     await expect(input).toHaveValue("Test error");
@@ -84,20 +99,48 @@ test.describe("Chat Error Handling", () => {
 });
 
 test.describe("Suggested Actions", () => {
-  test("selecting a suggestion prefills the composer without auto-sending", async ({ page }) => {
+  test("selecting a suggestion prefills the composer without auto-sending", async ({
+    page,
+  }) => {
     await page.goto("/", { waitUntil: "commit" });
-    await expect(page.getByTestId("multimodal-input")).toHaveAttribute("data-hydrated", "true");
+    await expect(page.getByTestId("multimodal-input")).toHaveAttribute(
+      "data-hydrated",
+      "true"
+    );
 
     const input = page.getByTestId("multimodal-input");
-    const firstSuggestion = page.locator(
-      "[data-testid='suggested-actions'] button"
-    ).first();
+    const firstSuggestion = page
+      .locator("[data-testid='suggested-actions'] button")
+      .first();
 
     await expect(firstSuggestion).toBeVisible();
     await firstSuggestion.click();
 
     // Suggestions are editable drafts; the user explicitly decides when to send.
-    await expect(input).toHaveValue(/\S/, { timeout: 5_000 });
+    await expect(input).toHaveValue(/\S/, { timeout: 5000 });
     await expect(page).toHaveURL("/");
+  });
+});
+
+test.describe("Connector catalog access", () => {
+  test("shows public connector metadata without opening the private status route", async ({
+    request,
+  }) => {
+    const catalogResponse = await request.get("/api/idealy/connectors");
+    expect(catalogResponse.status()).toBe(200);
+
+    const catalog = (await catalogResponse.json()) as {
+      connectors?: Array<Record<string, unknown> & { id?: string }>;
+    };
+    expect(catalog.connectors?.length).toBeGreaterThan(0);
+    expect(
+      catalog.connectors?.some((connector) => connector.id === "github")
+    ).toBe(true);
+    for (const connector of catalog.connectors ?? []) {
+      expect(connector).not.toHaveProperty("secretEnvNames");
+    }
+
+    const statusResponse = await request.get("/api/idealy/connectors/status");
+    expect(statusResponse.status()).toBe(401);
   });
 });

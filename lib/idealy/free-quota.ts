@@ -1,4 +1,8 @@
 import "server-only";
+import {
+  FREE_GENERATION_LIMIT_MAX,
+  resolveFreeGenerationLimit,
+} from "./free-quota-policy";
 
 export const FREE_QUOTA_EXCEEDED_MESSAGE =
   "Vous avez atteint votre limite de générations gratuites. Les offres payantes arrivent bientôt. Votre progression est sauvegardée.";
@@ -6,9 +10,9 @@ export const FREE_QUOTA_EXCEEDED_MESSAGE =
 export interface FreeQuotaStatus {
   allowed: boolean;
   limit: number;
+  message: string | null;
   remaining: number;
   used: number;
-  message: string | null;
 }
 
 type QuotaRpcRow = {
@@ -20,10 +24,7 @@ type QuotaRpcRow = {
 };
 
 export function getFreeGenerationLimit(): number {
-  const envVal = process.env.IDEALY_FREE_GENERATION_LIMIT;
-  const parsed = envVal ? Number.parseInt(envVal, 10) : 50;
-  // Allow up to 500 generations for demo / evaluation headroom.
-  return Number.isInteger(parsed) && parsed > 0 && parsed <= 500 ? parsed : 50;
+  return resolveFreeGenerationLimit(process.env.IDEALY_FREE_GENERATION_LIMIT);
 }
 
 async function callQuotaRpc(
@@ -38,7 +39,9 @@ async function callQuotaRpc(
     process.env.SUPABASE_URL ??
     process.env.NEXT_PUBLIC_SUPABASE_URL ??
     ""
-  ).trim().replace(/\/+$/, "");
+  )
+    .trim()
+    .replace(/\/+$/, "");
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
 
   if (!supabaseUrl || !serviceRoleKey) {
@@ -50,37 +53,51 @@ async function callQuotaRpc(
   let response: Response;
   try {
     response = await fetch(`${supabaseUrl}/rest/v1/rpc/${functionName}`, {
-      method: "POST",
+      body: JSON.stringify(parameters),
       cache: "no-store",
       headers: {
         Authorization: `Bearer ${serviceRoleKey}`,
         apikey: serviceRoleKey,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(parameters),
+      method: "POST",
     });
-  } catch {
-    throw new Error("Persistent generation quota service is unreachable.");
+  } catch (error) {
+    throw new Error("Persistent generation quota service is unreachable.", {
+      cause: error,
+    });
   }
 
   if (!response.ok) {
     // Do not include response bodies or request headers: they may contain
     // database implementation details. The caller must fail closed.
-    throw new Error(`Persistent generation quota failed (HTTP ${response.status}).`);
+    throw new Error(
+      `Persistent generation quota failed (HTTP ${response.status}).`
+    );
   }
 
   const responseText = await response.text();
-  if (!responseText.trim()) return null;
+  if (!responseText.trim()) {
+    return null;
+  }
 
   try {
     return JSON.parse(responseText) as unknown;
-  } catch {
-    throw new Error("Persistent generation quota returned an invalid response.");
+  } catch (error) {
+    throw new Error(
+      "Persistent generation quota returned an invalid response.",
+      { cause: error }
+    );
   }
 }
 
-function parseQuotaStatus(payload: unknown, fallbackLimit: number): FreeQuotaStatus {
-  const row = (Array.isArray(payload) ? payload[0] : payload) as QuotaRpcRow | null;
+function parseQuotaStatus(
+  payload: unknown,
+  fallbackLimit: number
+): FreeQuotaStatus {
+  const row = (
+    Array.isArray(payload) ? payload[0] : payload
+  ) as QuotaRpcRow | null;
   if (!row || typeof row !== "object") {
     throw new Error("Persistent generation quota returned no status.");
   }
@@ -89,9 +106,13 @@ function parseQuotaStatus(payload: unknown, fallbackLimit: number): FreeQuotaSta
   const remaining = Number(row.remaining);
   const used = Number(row.used);
   if (
-    !Number.isInteger(limit) || limit < 1 || limit > 500 ||
-    !Number.isInteger(remaining) || remaining < 0 ||
-    !Number.isInteger(used) || used < 0 ||
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    limit > FREE_GENERATION_LIMIT_MAX ||
+    !Number.isInteger(remaining) ||
+    remaining < 0 ||
+    !Number.isInteger(used) ||
+    used < 0 ||
     remaining > limit
   ) {
     throw new Error("Persistent generation quota returned an invalid status.");
@@ -101,26 +122,30 @@ function parseQuotaStatus(payload: unknown, fallbackLimit: number): FreeQuotaSta
   return {
     allowed,
     limit,
-    remaining,
-    used,
     message: allowed
       ? null
       : typeof row.message === "string" && row.message.trim()
         ? row.message
         : FREE_QUOTA_EXCEEDED_MESSAGE,
+    remaining,
+    used,
   };
 }
 
 /**
  * Read the durable count, shared by every Vercel instance and deployment.
  */
-export async function getFreeQuotaStatus(userId: string): Promise<FreeQuotaStatus> {
-  if (!userId.trim()) throw new Error("An authenticated user is required for quota lookup.");
+export async function getFreeQuotaStatus(
+  userId: string
+): Promise<FreeQuotaStatus> {
+  if (!userId.trim()) {
+    throw new Error("An authenticated user is required for quota lookup.");
+  }
 
   const limit = getFreeGenerationLimit();
   const payload = await callQuotaRpc("get_idealy_free_generation_status", {
-    p_user_id: userId,
     p_limit: limit,
+    p_user_id: userId,
   });
   return parseQuotaStatus(payload, limit);
 }
@@ -140,17 +165,21 @@ export async function reserveFreeGeneration({
   idempotencyKey: string;
   userId: string;
 }): Promise<FreeQuotaStatus> {
-  if (!userId.trim()) throw new Error("An authenticated user is required for quota reservation.");
+  if (!userId.trim()) {
+    throw new Error("An authenticated user is required for quota reservation.");
+  }
   if (!idempotencyKey.trim() || idempotencyKey.length > 180) {
-    throw new Error("A valid idempotency key is required for quota reservation.");
+    throw new Error(
+      "A valid idempotency key is required for quota reservation."
+    );
   }
 
   const limit = getFreeGenerationLimit();
   const payload = await callQuotaRpc("reserve_idealy_free_generation", {
-    p_user_id: userId,
-    p_idempotency_key: idempotencyKey,
     p_action_type: actionType,
+    p_idempotency_key: idempotencyKey,
     p_limit: limit,
+    p_user_id: userId,
   });
   return parseQuotaStatus(payload, limit);
 }
@@ -167,11 +196,13 @@ export async function commitFreeGeneration({
   userId: string;
 }): Promise<void> {
   if (!userId.trim() || !idempotencyKey.trim()) {
-    throw new Error("User ID and idempotency key are required to commit quota.");
+    throw new Error(
+      "User ID and idempotency key are required to commit quota."
+    );
   }
   await callQuotaRpc("commit_idealy_free_generation", {
-    p_user_id: userId,
     p_idempotency_key: idempotencyKey,
+    p_user_id: userId,
   });
 }
 
@@ -187,10 +218,12 @@ export async function refundFreeGeneration({
   userId: string;
 }): Promise<void> {
   if (!userId.trim() || !idempotencyKey.trim()) {
-    throw new Error("User ID and idempotency key are required to refund quota.");
+    throw new Error(
+      "User ID and idempotency key are required to refund quota."
+    );
   }
   await callQuotaRpc("refund_idealy_free_generation", {
-    p_user_id: userId,
     p_idempotency_key: idempotencyKey,
+    p_user_id: userId,
   });
 }

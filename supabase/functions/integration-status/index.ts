@@ -5,6 +5,15 @@ function canonicalProvider(provider: string) {
   return provider === 'google' ? 'google-drive' : provider;
 }
 
+const managedProviders = new Set([
+  "stripe",
+  "supabase",
+  "postgres",
+  "exa",
+  "fal",
+  "pexels",
+]);
+
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return optionsResponse(request);
   if (request.method !== 'GET' && request.method !== 'POST') return corsResponse({ error: 'Method not allowed' }, 405, request);
@@ -72,6 +81,12 @@ Deno.serve(async (request) => {
           Deno.env.get("SUPABASE_URL")?.trim() &&
           Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim()
         );
+      case "exa":
+        return hasEnv("EXA_API_KEY", "EXA_AI_API_KEY");
+      case "fal":
+        return hasEnv("FAL_KEY", "FAL_AI_API_KEY", "FAL_API_KEY");
+      case "pexels":
+        return hasEnv("PEXELS_API_KEY");
       default:
         return false;
     }
@@ -111,14 +126,19 @@ Deno.serve(async (request) => {
   }
 
   for (const provider of [
-    "github", "canva", "figma", "google", "notion", "slack", "vercel", "stripe", "supabase",
+    "github", "canva", "figma", "google", "notion", "slack", "vercel",
+    "stripe", "supabase", "google-cloud", "postgres", "exa", "fal", "pexels",
   ]) {
     const canonical = canonicalProvider(provider);
     if (result.has(canonical)) continue;
     result.set(canonical, {
       displayName: canonical,
-      connectionType: "oauth",
-      status: "disconnected",
+      connectionType: managedProviders.has(canonical) ? "managed" : "oauth",
+      status: providerServerReady(provider)
+        ? managedProviders.has(canonical)
+          ? "available"
+          : "disconnected"
+        : "configuration_required",
       connectedAt: null,
       expiresAt: null,
       metadata: {},

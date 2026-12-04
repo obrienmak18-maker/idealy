@@ -40,6 +40,8 @@ interface ConfirmModalData {
   title: string;
 }
 
+export type IdealyWay = "ninja" | "mage" | "hunter" | "professional";
+
 interface AppContextValue {
   activeArtifact: Artifact | undefined;
   activeConversation: Conversation | undefined;
@@ -110,7 +112,7 @@ interface AppContextValue {
   setLanguage: (lang: "fr" | "en" | "es") => void;
   setMode: (mode: IntentionMode) => void;
   setTheme: (theme: Theme) => void;
-  setUserWay: (way: "ninja" | "mage" | "hunter" | "professional") => {
+  setUserWay: (way: IdealyWay) => {
     success: boolean;
     error?: string;
   };
@@ -125,18 +127,18 @@ interface AppContextValue {
   theme: Theme;
   toggleArchiveConversation: (id: string) => void;
   togglePinConversation: (id: string) => void;
-  updateMissionFile: (
-    conversationId: string,
-    missionId: string,
-    file: MissionWorkspaceFile
-  ) => void;
   updateArtifactContent: (
     conversationId: string,
     path: string,
     content: string
   ) => void;
+  updateMissionFile: (
+    conversationId: string,
+    missionId: string,
+    file: MissionWorkspaceFile
+  ) => void;
   updateSpace: (id: string, updates: Partial<Space>) => void;
-  userWay: "ninja" | "mage" | "hunter" | "professional";
+  userWay: IdealyWay | null;
   webSearch: boolean;
 }
 
@@ -195,7 +197,9 @@ function pageFromPath(pathname: string): AppPage {
     "/settings": "settings",
   };
   const alias = routeAliases[path];
-  if (alias) return alias;
+  if (alias) {
+    return alias;
+  }
   const match = (Object.entries(pagePaths) as [AppPage, string][]).find(
     ([, route]) => route === path
   );
@@ -240,10 +244,16 @@ function conversationTitleFromPrompt(
   }
 
   const concise = normalized
-    .replace(/^(?:help\s+me(?:\s+to)?|please|could\s+you|can\s+you|aide[z]?-moi\s+(?:à|de)|je\s+(?:voudrais|veux|souhaite)|ayúdame\s+a|por\s+favor)\s+/i, "")
+    .replace(
+      /^(?:help\s+me(?:\s+to)?|please|could\s+you|can\s+you|aide[z]?-moi\s+(?:à|de)|je\s+(?:voudrais|veux|souhaite)|ayúdame\s+a|por\s+favor)\s+/i,
+      ""
+    )
     .replace(/^[@/#]\w+\s*/g, "")
     .replace(/[\s:;,.!?]+$/u, "")
-    .replace(/\s+(?:pour|avec|de|du|des|à|au|sur|dans|et|for|with|of|to|in|on|and|para|con|en|y)$/iu, "")
+    .replace(
+      /\s+(?:pour|avec|de|du|des|à|au|sur|dans|et|for|with|of|to|in|on|and|para|con|en|y)$/iu,
+      ""
+    )
     .trim();
   const title = concise || normalized || "New chat";
   const points = Array.from(title);
@@ -306,47 +316,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   const [webSearch, setWebSearch] = useState<boolean>(false);
 
   // Way and Language state
-  const [userWay, setUserWayState] = useState<
-    "ninja" | "mage" | "hunter" | "professional"
-  >(() => {
-    if (typeof window === "undefined") {
-      return "ninja";
-    }
-    const urlWay = new URLSearchParams(window.location.search).get("way");
-    if (
-      urlWay === "mage" ||
-      urlWay === "ninja" ||
-      urlWay === "hunter" ||
-      urlWay === "professional"
-    ) {
-      try {
-        window.localStorage.setItem("idealy_user_way", urlWay);
-      } catch {}
-      return urlWay;
-    }
-    const cookieMatch = document.cookie.match(
-      /(?:^|;\s*)idealy_user_way=([^;]+)/
-    );
-    const cookieWay = cookieMatch ? decodeURIComponent(cookieMatch[1]) : null;
-    if (
-      cookieWay === "mage" ||
-      cookieWay === "ninja" ||
-      cookieWay === "hunter" ||
-      cookieWay === "professional"
-    ) {
-      try {
-        window.localStorage.setItem("idealy_user_way", cookieWay);
-      } catch {}
-      return cookieWay;
-    }
-    const stored = window.localStorage.getItem("idealy_user_way");
-    return stored === "mage" ||
-      stored === "ninja" ||
-      stored === "hunter" ||
-      stored === "professional"
-      ? stored
-      : "ninja";
-  });
+  const [userWay, setUserWayState] = useState<IdealyWay | null>(null);
 
   const [language, setLanguageState] = useState<"fr" | "en" | "es">(() => {
     if (typeof window === "undefined") {
@@ -394,45 +364,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   });
 
-  const setUserWay = useCallback(
-    (nextWay: "ninja" | "mage" | "hunter" | "professional") => {
-      try {
-        const historyRaw = window.localStorage.getItem(
-          "idealy_way_changes_history"
-        );
-        const history: number[] = historyRaw ? JSON.parse(historyRaw) : [];
-        const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
-        const recent = history.filter(
-          (t) => typeof t === "number" && t > thirtyDaysAgo
-        );
+  const setUserWay = useCallback((nextWay: IdealyWay) => {
+    try {
+      const historyRaw = window.localStorage.getItem(
+        "idealy_way_changes_history"
+      );
+      const history: number[] = historyRaw ? JSON.parse(historyRaw) : [];
+      const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
+      const recent = history.filter(
+        (t) => typeof t === "number" && t > thirtyDaysAgo
+      );
 
-        if (recent.length >= 2) {
-          return {
-            error: "Limite atteinte : 2 changements de voie maximum par mois.",
-            success: false,
-          };
-        }
-
-        const now = Date.now();
-        const updatedHistory = [...recent, now];
-        window.localStorage.setItem(
-          "idealy_way_changes_history",
-          JSON.stringify(updatedHistory)
-        );
-        window.localStorage.setItem("idealy_user_way", nextWay);
-        document.cookie = `idealy_user_way=${nextWay}; path=/; max-age=31536000; SameSite=Lax`;
-        setUserWayState(nextWay);
-        setRemainingWayChanges(Math.max(0, 2 - updatedHistory.length));
-        return { success: true };
-      } catch {
-        window.localStorage.setItem("idealy_user_way", nextWay);
-        document.cookie = `idealy_user_way=${nextWay}; path=/; max-age=31536000; SameSite=Lax`;
-        setUserWayState(nextWay);
-        return { success: true };
+      if (recent.length >= 2) {
+        return {
+          error: "Limite atteinte : 2 changements de voie maximum par mois.",
+          success: false,
+        };
       }
-    },
-    []
-  );
+
+      const now = Date.now();
+      const updatedHistory = [...recent, now];
+      window.localStorage.setItem(
+        "idealy_way_changes_history",
+        JSON.stringify(updatedHistory)
+      );
+      document.cookie = `idealy_user_way=${nextWay}; path=/; max-age=31536000; SameSite=Lax`;
+      setUserWayState(nextWay);
+      setRemainingWayChanges(Math.max(0, 2 - updatedHistory.length));
+      return { success: true };
+    } catch {
+      document.cookie = `idealy_user_way=${nextWay}; path=/; max-age=31536000; SameSite=Lax`;
+      setUserWayState(nextWay);
+      return { success: true };
+    }
+  }, []);
 
   const setLanguage = useCallback((nextLang: "fr" | "en" | "es") => {
     window.localStorage.setItem("idealy_language", nextLang);
@@ -457,12 +422,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
             credentials: "same-origin",
           }
         );
-        if (!response.ok || cancelled) return;
+        if (!response.ok || cancelled) {
+          return;
+        }
         const profile = (await response.json()) as {
           preferredLanguage?: "fr" | "en" | "es";
-          way?: "ninja" | "mage" | "hunter" | "professional";
+          way?: IdealyWay | null;
         };
-        if (cancelled) return;
+        if (cancelled) {
+          return;
+        }
         if (
           profile.preferredLanguage &&
           (profile.preferredLanguage === "fr" ||
@@ -471,7 +440,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         ) {
           const savedLanguage = window.localStorage.getItem("idealy_language");
           const hasLocalLanguage =
-            savedLanguage === "fr" || savedLanguage === "en" || savedLanguage === "es";
+            savedLanguage === "fr" ||
+            savedLanguage === "en" ||
+            savedLanguage === "es";
           if (!hasLocalLanguage) {
             setLanguageState(profile.preferredLanguage);
             try {
@@ -485,17 +456,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
           }
         }
         if (
-          profile.way &&
-          (profile.way === "ninja" ||
-            profile.way === "mage" ||
-            profile.way === "hunter" ||
-            profile.way === "professional")
+          profile.way === "ninja" ||
+          profile.way === "mage" ||
+          profile.way === "hunter" ||
+          profile.way === "professional"
         ) {
           setUserWayState(profile.way);
-          try {
-            window.localStorage.setItem("idealy_user_way", profile.way);
-            document.cookie = `idealy_user_way=${profile.way}; path=/; max-age=31536000; SameSite=Lax`;
-          } catch {}
+        } else {
+          setUserWayState(null);
         }
       } catch {
         // Unauthenticated or offline fallback
@@ -504,7 +472,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [activePage]);
 
   // Firestore Project Sync
   const { project: syncedProject } =
@@ -1058,12 +1026,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   const updateMissionFile = useCallback(
-    (
-      conversationId: string,
-      missionId: string,
-      file: MissionWorkspaceFile
-    ) => {
-      const normalizedPath = file.path.replaceAll("\\", "/").replace(/^\/+/, "");
+    (conversationId: string, missionId: string, file: MissionWorkspaceFile) => {
+      const normalizedPath = file.path
+        .replaceAll("\\", "/")
+        .replace(/^\/+/, "");
       setMessages((current) => {
         let targetIndex = -1;
         for (let index = current.length - 1; index >= 0; index -= 1) {
@@ -1076,16 +1042,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
             break;
           }
         }
-        if (targetIndex < 0) return current;
+        if (targetIndex < 0) {
+          return current;
+        }
 
         const target = current[targetIndex];
         const missionFiles = target.mission?.files ?? [];
         const existingIndex = missionFiles.findIndex(
-          (item) => item.path.replaceAll("\\", "/").replace(/^\/+/, "") === normalizedPath
+          (item) =>
+            item.path.replaceAll("\\", "/").replace(/^\/+/, "") ===
+            normalizedPath
         );
         const nextFiles = [...missionFiles];
-        if (existingIndex >= 0) nextFiles[existingIndex] = file;
-        else nextFiles.push(file);
+        if (existingIndex >= 0) {
+          nextFiles[existingIndex] = file;
+        } else {
+          nextFiles.push(file);
+        }
         const next = current.map((message, index) =>
           index === targetIndex && message.mission
             ? { ...message, mission: { ...message.mission, files: nextFiles } }
@@ -1136,12 +1109,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
           (message) => message.id === sendOpts.replaceMessageId
         )
       : -1;
-    const replacedMessage = replaceIndex >= 0 ? conversationMessages[replaceIndex] : undefined;
+    const replacedMessage =
+      replaceIndex >= 0 ? conversationMessages[replaceIndex] : undefined;
     const messagesAfterReplacement =
       replaceIndex >= 0 ? conversationMessages.slice(replaceIndex + 1) : [];
     const retainedMessageIds = new Set(
       replaceIndex >= 0
-        ? conversationMessages.slice(0, replaceIndex).map((message) => message.id)
+        ? conversationMessages
+            .slice(0, replaceIndex)
+            .map((message) => message.id)
         : conversationMessages.map((message) => message.id)
     );
     const retainedMessages = replacedMessage
@@ -1179,10 +1155,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
           StorageService.saveArtifacts(next);
           return next;
         });
-        if (
-          activeArtifactId &&
-          discardedArtifactIds.has(activeArtifactId)
-        ) {
+        if (activeArtifactId && discardedArtifactIds.has(activeArtifactId)) {
           setActiveArtifactId(null);
         }
       }
@@ -1210,6 +1183,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     // 2. Create placeholder assistant message with routed Run
     const initialRun = buildRunForMessage(content, "", {
       deepThink: useDeepThink,
+      explicitAgent: sendOpts?.agents?.[0],
       mode: currentMode,
       wayId: userWay,
     });
@@ -1226,7 +1200,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       run: initialRun,
     };
 
-    const nextMessages = [...retainedMessages, userMessage, initialAssistantMessage];
+    const nextMessages = [
+      ...retainedMessages,
+      userMessage,
+      initialAssistantMessage,
+    ];
     setMessages(nextMessages);
     StorageService.saveMessages(nextMessages);
 
@@ -1290,6 +1268,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
                   content,
                   accumulatedContent,
                   {
+                    explicitAgent: sendOpts?.agents?.[0],
                     mode: currentMode,
                     reasoning: accumulatedReasoning,
                     wayId: userWay,
@@ -1314,6 +1293,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
                   content,
                   accumulatedContent,
                   {
+                    explicitAgent: sendOpts?.agents?.[0],
                     mode: currentMode,
                     reasoning: accumulatedReasoning,
                     wayId: userWay,
@@ -1333,7 +1313,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
           },
           onMissionFileEvent: (event: MissionFileActivity) => {
             const rawPath = event.file?.path ?? event.path ?? "";
-            const normalizedPath = rawPath.replaceAll("\\", "/").replace(/^\/+/, "");
+            const normalizedPath = rawPath
+              .replaceAll("\\", "/")
+              .replace(/^\/+/, "");
             const hasSavedContent =
               (event.eventType === "file_saved" ||
                 event.eventType === "file_content") &&
@@ -1344,7 +1326,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
             if (hasSavedContent) {
               const fileContent = event.file?.content ?? "";
               const fileLanguage =
-                event.file?.language || normalizedPath.split(".").pop() || "text";
+                event.file?.language ||
+                normalizedPath.split(".").pop() ||
+                "text";
               linkedArtifactId =
                 streamFileArtifactIds.get(normalizedPath) ??
                 `file:${currentConvId}:${normalizedPath}`;
@@ -1357,8 +1341,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
                   (artifact) =>
                     artifact.id === targetArtifactId ||
                     (artifact.conversationId === currentConvId &&
-                      artifact.title.replaceAll("\\", "/").replace(/^\/+/, "") ===
-                        normalizedPath)
+                      artifact.title
+                        .replaceAll("\\", "/")
+                        .replace(/^\/+/, "") === normalizedPath)
                 );
                 const resolvedArtifact: Artifact = existing
                   ? {
@@ -1447,13 +1432,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
 
                 return {
                   ...message,
-                  ...(nextArtifactIds !== message.artifactIds
-                    ? { artifactIds: nextArtifactIds }
-                    : {}),
+                  ...(nextArtifactIds === message.artifactIds
+                    ? {}
+                    : { artifactIds: nextArtifactIds }),
                   fileEvents: nextFileEvents,
-                  ...(nextMission !== message.mission
-                    ? { mission: nextMission }
-                    : {}),
+                  ...(nextMission === message.mission
+                    ? {}
+                    : { mission: nextMission }),
                 };
               });
               StorageService.saveMessages(updated);
@@ -1500,6 +1485,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
                   content,
                   accumulatedContent,
                   {
+                    explicitAgent: sendOpts?.agents?.[0],
                     mode: currentMode,
                     reasoning: accumulatedReasoning,
                     wayId: userWay,
@@ -1563,16 +1549,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         conversationId: currentConvId,
         conversationTitle: activeConversation.title,
         deepThink: useDeepThink,
-        messageId: userMessage.id,
         editTarget: replacedMessage
           ? {
+              content: replacedMessage.content,
+              createdAt: replacedMessage.createdAt,
               id: replacedMessage.id.startsWith("backend-")
                 ? replacedMessage.id.slice("backend-".length)
                 : replacedMessage.id,
-              content: replacedMessage.content,
-              createdAt: replacedMessage.createdAt,
             }
           : undefined,
+        messageId: userMessage.id,
         mode: currentMode,
         signal: abortController.signal,
         spaceInstructions: currentSpace?.instructions,
@@ -1725,11 +1711,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       const build = result?.buildVerification;
       const buildVerification =
         build &&
-        ["passed", "failed", "not-configured", "unsupported"].includes(String(build.status))
+        ["passed", "failed", "not-configured", "unsupported"].includes(
+          String(build.status)
+        )
           ? {
               status: build.status as MissionBuildVerification["status"],
               ...(typeof build.runtime === "string"
-                ? { runtime: build.runtime as MissionBuildVerification["runtime"] }
+                ? {
+                    runtime:
+                      build.runtime as MissionBuildVerification["runtime"],
+                  }
                 : {}),
               ...(typeof build.command === "string"
                 ? { command: build.command }
@@ -1908,8 +1899,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         theme,
         toggleArchiveConversation,
         togglePinConversation,
-        updateMissionFile,
         updateArtifactContent,
+        updateMissionFile,
         updateSpace,
         userWay,
         webSearch,

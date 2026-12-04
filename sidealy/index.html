@@ -2,6 +2,7 @@
 <html class="h-full" lang="en">
   <head>
     <meta charset="UTF-8">
+    <meta content="noindex, nofollow" name="robots">
     <link href="/favicon.svg" rel="icon" type="image/svg+xml">
     <link href="/idealy-mark.svg" rel="alternate icon" type="image/svg+xml">
     <link href="/favicon.ico" rel="alternate icon">
@@ -24,14 +25,13 @@
     <script>
     "use strict";
     (() => {
-      var saved, theme, prefersDark, isDark;
       try {
-        saved = localStorage.getItem("idealy_theme_v1");
-        theme = saved ? JSON.parse(saved) : "dark";
-        prefersDark =
-          window.matchMedia &&
-          window.matchMedia("(prefers-color-scheme: dark)").matches;
-        isDark =
+        const saved = localStorage.getItem("idealy_theme_v1");
+        const theme = saved ? JSON.parse(saved) : "dark";
+        const prefersDark = window.matchMedia?.(
+          "(prefers-color-scheme: dark)"
+        ).matches;
+        const isDark =
           theme === "dark" ||
           (theme === "system" ? prefersDark : false) ||
           !theme;
@@ -42,7 +42,7 @@
           document.documentElement.classList.remove("dark");
           document.documentElement.style.colorScheme = "light";
         }
-      } catch (e) {
+      } catch {
         document.documentElement.classList.add("dark");
       }
     })();

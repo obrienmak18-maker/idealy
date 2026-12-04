@@ -2,22 +2,21 @@
 
 import { type ConfirmationResult, RecaptchaVerifier } from "firebase/auth";
 import { Loader2, Phone } from "lucide-react";
+import Link from "next/link";
 import { signIn as signInWithAuthJs } from "next-auth/react";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-
 import {
   checkGoogleRedirectResult,
   clearGoogleRedirectPending,
-  wasGoogleRedirectPending,
   confirmPhoneCodeFirebase,
   getFirebaseAuth,
   isFirebaseConfigured,
   prepareFirebaseIdTokenForSupabase,
   sendPhoneCodeFirebase,
   signInWithGoogleFirebase,
+  wasGoogleRedirectPending,
 } from "@/lib/firebase/client";
-import Link from "next/link";
 import { useTranslation } from "@/lib/i18n/provider";
 
 function GoogleIcon() {
@@ -58,8 +57,13 @@ export function FirebaseProviderActions({
 }) {
   const { t } = useTranslation();
   const [isPending, startTransition] = useTransition();
-  const [internalTermsAccepted, setInternalTermsAccepted] = useState(!requireTerms);
-  const termsAccepted = controlledTermsAccepted !== undefined ? controlledTermsAccepted : internalTermsAccepted;
+  const [internalTermsAccepted, setInternalTermsAccepted] = useState(
+    !requireTerms
+  );
+  const termsAccepted =
+    controlledTermsAccepted === undefined
+      ? internalTermsAccepted
+      : controlledTermsAccepted;
   const firebaseConfigured = isFirebaseConfigured();
   const [providerError, setProviderError] = useState<string | null>(null);
   const [phoneNumber, setPhoneNumber] = useState("");
@@ -67,7 +71,9 @@ export function FirebaseProviderActions({
   const [confirmationResult, setConfirmationResult] =
     useState<ConfirmationResult | null>(null);
   const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
-  const [pendingRedirectIdToken, setPendingRedirectIdToken] = useState<string | null>(null);
+  const [pendingRedirectIdToken, setPendingRedirectIdToken] = useState<
+    string | null
+  >(null);
   const turnstileClientEnabled = Boolean(
     process.env.NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY?.trim()
   );
@@ -76,12 +82,13 @@ export function FirebaseProviderActions({
   const completeAuth = useCallback(
     async (idToken: string, challengeToken: string) => {
       try {
-        const supabaseIdToken = await prepareFirebaseIdTokenForSupabase(idToken);
+        const supabaseIdToken =
+          await prepareFirebaseIdTokenForSupabase(idToken);
         const result = await signInWithAuthJs("firebase", {
           idToken: supabaseIdToken,
-          turnstileToken: challengeToken,
-          turnstileAction: requireTerms ? "register" : "login",
           redirect: false,
+          turnstileAction: requireTerms ? "register" : "login",
+          turnstileToken: challengeToken,
         });
 
         if (!result || result.error) {
@@ -89,7 +96,7 @@ export function FirebaseProviderActions({
           throw new Error("firebase_session_rejected");
         }
 
-        toast.success(t("auth.loginSuccess", "Connexion réussie ! Chargement de votre espace…"));
+        toast.success(t("auth.loginSuccess"));
         await new Promise((resolve) => setTimeout(resolve, 150));
         window.location.replace(nextPath || "/");
       } catch (err: unknown) {
@@ -109,7 +116,9 @@ export function FirebaseProviderActions({
 
     void checkGoogleRedirectResult()
       .then(async (idToken) => {
-        if (!isActive) return;
+        if (!isActive) {
+          return;
+        }
 
         if (idToken) {
           clearGoogleRedirectPending();
@@ -119,17 +128,16 @@ export function FirebaseProviderActions({
 
         if (redirectWasPending) {
           clearGoogleRedirectPending();
-          const message = t(
-            "auth.googleRedirectMissing",
-            "Google n’a pas terminé la connexion. Réessayez ou utilisez votre adresse e-mail."
-          );
+          const message = t("auth.googleRedirectMissing");
           setProviderError(message);
           toast.error(message);
         }
       })
       .catch((err: unknown) => {
         clearGoogleRedirectPending();
-        if (!isActive) return;
+        if (!isActive) {
+          return;
+        }
 
         console.error("Google redirect sign-in could not be completed:", err);
         const code =
@@ -138,11 +146,8 @@ export function FirebaseProviderActions({
             : "";
         const message =
           code === "auth/unauthorized-domain"
-            ? "Ce domaine n’est pas autorisé dans Firebase. Ajoutez localhost et le domaine publié dans Firebase Authentication > Paramètres > Domaines autorisés."
-            : t(
-                "auth.googleFailed",
-                "La connexion Google n’a pas abouti. Réessayez ou utilisez votre adresse e-mail."
-              );
+            ? t("auth.googleUnauthorizedDomain")
+            : t("auth.googleFailed");
         setProviderError(message);
         toast.error(message);
       });
@@ -150,23 +155,28 @@ export function FirebaseProviderActions({
     return () => {
       isActive = false;
     };
-  }, [completeAuth, t]);
+  }, [t]);
 
   useEffect(() => {
-    if (!pendingRedirectIdToken || (turnstileClientEnabled && !turnstileToken)) {
+    if (
+      !pendingRedirectIdToken ||
+      (turnstileClientEnabled && !turnstileToken)
+    ) {
       return;
     }
 
     let isActive = true;
     void completeAuth(pendingRedirectIdToken, turnstileToken)
       .then(() => {
-        if (isActive) setPendingRedirectIdToken(null);
+        if (isActive) {
+          setPendingRedirectIdToken(null);
+        }
       })
       .catch(() => {
-        if (!isActive) return;
-        setProviderError(
-          "Google a terminé la connexion, mais Idealy n’a pas pu ouvrir la session. Recommencez avec une nouvelle vérification."
-        );
+        if (!isActive) {
+          return;
+        }
+        setProviderError(t("auth.googleSessionRejected"));
         onTurnstileTokenChange("");
         setPendingRedirectIdToken(null);
       });
@@ -180,19 +190,21 @@ export function FirebaseProviderActions({
     pendingRedirectIdToken,
     turnstileClientEnabled,
     turnstileToken,
+    t,
   ]);
 
   const handleGoogleSignIn = useCallback(() => {
     setProviderError(null);
     if (turnstileClientEnabled && !turnstileToken) {
-      const message = "Complétez la vérification anti-robot avant de continuer.";
+      const message = requireTerms
+        ? t("auth.turnstileRequiredForRegister")
+        : t("auth.turnstileRequiredForLogin");
       setProviderError(message);
       toast.error(message);
       return;
     }
     if (requireTerms && !termsAccepted) {
-      const message =
-        "Veuillez accepter les conditions d'utilisation et la politique de confidentialité avant de continuer.";
+      const message = t("auth.termsRequired");
       setProviderError(message);
       toast.error(message);
       return;
@@ -200,10 +212,7 @@ export function FirebaseProviderActions({
 
     startTransition(async () => {
       if (!firebaseConfigured) {
-        const message = t(
-          "auth.firebaseUnavailable",
-          "Google n’est pas encore configuré pour cet environnement."
-        );
+        const message = t("auth.firebaseUnavailable");
         setProviderError(message);
         toast.error(message);
         return;
@@ -228,10 +237,7 @@ export function FirebaseProviderActions({
           message.includes("popup-closed-by-user") ||
           message.includes("cancelled")
         ) {
-          const cancelledMessage = t(
-            "auth.googleCancelled",
-            "Connexion Google annulée. Cliquez sur le même bouton pour réessayer."
-          );
+          const cancelledMessage = t("auth.googleCancelled");
           setProviderError(cancelledMessage);
           toast.info(cancelledMessage);
           return;
@@ -239,26 +245,35 @@ export function FirebaseProviderActions({
 
         const errorMessage =
           code === "auth/unauthorized-domain"
-            ? "Ce domaine n’est pas autorisé dans Firebase. Ajoutez localhost et le domaine publié dans Firebase Authentication > Paramètres > Domaines autorisés."
+            ? t("auth.googleUnauthorizedDomain")
             : code === "auth/network-request-failed"
-              ? "Connexion réseau impossible pendant l’authentification. Vérifiez Internet puis réessayez."
+              ? t("auth.googleNetworkFailed")
               : message === "firebase_session_rejected"
-                ? "Google a répondu, mais Idealy n’a pas pu créer votre session. Le serveur a refusé la connexion."
-                : t(
-                    "auth.googleFailed",
-                    "La connexion Google n’a pas abouti. Réessayez ou utilisez votre adresse e-mail."
-                  );
+                ? t("auth.googleSessionRejected")
+                : t("auth.googleFailed");
 
         setProviderError(errorMessage);
         toast.error(errorMessage);
       }
     });
-  }, [completeAuth, firebaseConfigured, nextPath, onTurnstileTokenChange, requireTerms, t, termsAccepted, turnstileClientEnabled, turnstileToken]);
+  }, [
+    completeAuth,
+    firebaseConfigured,
+    onTurnstileTokenChange,
+    requireTerms,
+    t,
+    termsAccepted,
+    turnstileClientEnabled,
+    turnstileToken,
+  ]);
 
   const handleSendPhoneCode = useCallback(() => {
     if (!firebaseConfigured) {
       toast.info(
-        t("auth.phoneUnavailable", "La connexion par SMS n’est pas encore configurée. Utilisez votre adresse e-mail.")
+        t(
+          "auth.phoneUnavailable",
+          "La connexion par SMS n’est pas encore configurée. Utilisez votre adresse e-mail."
+        )
       );
       return;
     }
@@ -276,13 +291,11 @@ export function FirebaseProviderActions({
         recaptchaVerifierRef.current = verifier;
         const result = await sendPhoneCodeFirebase(phoneNumber, verifier);
         setConfirmationResult(result);
-        toast.success("Code envoyé. Consultez vos SMS.");
+        toast.success(t("auth.phoneCodeSent"));
       } catch {
         recaptchaVerifierRef.current?.clear();
         recaptchaVerifierRef.current = null;
-        toast.error(
-          "Impossible d’envoyer le code. Utilisez le format international, par exemple +33 6 12 34 56 78."
-        );
+        toast.error(t("auth.phoneCodeFailed"));
       }
     });
   }, [firebaseConfigured, phoneNumber, t]);
@@ -300,10 +313,10 @@ export function FirebaseProviderActions({
         );
         await completeAuth(idToken, turnstileToken);
       } catch {
-        toast.error("Code incorrect ou expiré. Demandez un nouveau code.");
+        toast.error(t("auth.phoneCodeInvalid"));
       }
     });
-  }, [confirmationResult, verificationCode, completeAuth]);
+  }, [confirmationResult, verificationCode, completeAuth, t, turnstileToken]);
 
   const handlePhoneNumberChange = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -326,7 +339,9 @@ export function FirebaseProviderActions({
           <span className="w-full border-t border-border/50" />
         </div>
         <div className="relative flex justify-center text-xs uppercase">
-          <span className="bg-card px-2 text-muted-foreground">ou</span>
+          <span className="bg-card px-2 text-muted-foreground">
+            {t("auth.orDivider", "or")}
+          </span>
         </div>
       </div>
 
@@ -339,13 +354,21 @@ export function FirebaseProviderActions({
             type="checkbox"
           />
           <span>
-            J’accepte les{" "}
-            <Link className="text-foreground underline underline-offset-2" href="/terms" target="_blank">
-              conditions d’utilisation
+            {t("auth.termsPrefix", "I agree to the")}{" "}
+            <Link
+              className="text-foreground underline underline-offset-2"
+              href="/terms"
+              target="_blank"
+            >
+              {t("auth.termsLink", "terms of service")}
             </Link>{" "}
-            et la{" "}
-            <Link className="text-foreground underline underline-offset-2" href="/privacy" target="_blank">
-              politique de confidentialité
+            {t("auth.termsConnector", "and the")}{" "}
+            <Link
+              className="text-foreground underline underline-offset-2"
+              href="/privacy"
+              target="_blank"
+            >
+              {t("auth.privacyLink", "privacy policy")}
             </Link>
             .
           </span>
@@ -354,7 +377,12 @@ export function FirebaseProviderActions({
 
       <button
         className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-border/50 bg-muted/30 text-sm transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
-        disabled={isPending || !firebaseConfigured || (turnstileClientEnabled && !turnstileToken) || (requireTerms && !termsAccepted)}
+        disabled={
+          isPending ||
+          !firebaseConfigured ||
+          (turnstileClientEnabled && !turnstileToken) ||
+          (requireTerms && !termsAccepted)
+        }
         onClick={handleGoogleSignIn}
         type="button"
       >
@@ -364,8 +392,8 @@ export function FirebaseProviderActions({
           <GoogleIcon />
         )}
         {isPending && !confirmationResult
-          ? "Connexion avec Google en cours…"
-          : (t("auth.googleButton") || "Continuer avec Google")}
+          ? t("auth.googleSigningIn")
+          : t("auth.googleButton", "Google")}
       </button>
 
       {providerError ? (
@@ -379,69 +407,86 @@ export function FirebaseProviderActions({
         </div>
       ) : null}
 
-      {!firebaseConfigured ? (
+      {firebaseConfigured ? null : (
         <p className="text-center text-[11px] leading-relaxed text-muted-foreground">
-          {t("auth.firebaseUnavailable", "Google n’est pas encore configuré pour cet environnement.")}
+          {t(
+            "auth.firebaseUnavailable",
+            "Google n’est pas encore configuré pour cet environnement."
+          )}
         </p>
-      ) : null}
+      )}
 
       {phoneAuthEnabled ? (
-      <div className="rounded-xl border border-border/45 bg-muted/20 p-3">
-        <div className="mb-2 flex items-center gap-2 text-sm font-medium">
-          <Phone className="size-4 text-muted-foreground" />
-          {t("auth.phoneButton", "Continuer avec un numéro de téléphone")}
+        <div className="rounded-xl border border-border/45 bg-muted/20 p-3">
+          <div className="mb-2 flex items-center gap-2 text-sm font-medium">
+            <Phone className="size-4 text-muted-foreground" />
+            {t("auth.phoneButton", "Continuer avec un numéro de téléphone")}
+          </div>
+          {confirmationResult ? (
+            <div className="flex gap-2">
+              <input
+                aria-label={t("auth.phoneCodeLabel", "Text message code")}
+                autoComplete="one-time-code"
+                className="h-9 min-w-0 flex-1 rounded-lg border border-border/50 bg-background/70 px-3 text-sm tracking-[0.25em] outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-foreground/30 focus:ring-2 focus:ring-ring/30"
+                disabled={isPending || !firebaseConfigured}
+                inputMode="numeric"
+                maxLength={6}
+                onChange={handleVerificationCodeChange}
+                placeholder="123456"
+                type="text"
+                value={verificationCode}
+              />
+              <button
+                className="h-9 shrink-0 rounded-lg bg-foreground px-3 text-xs font-medium text-background transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={isPending || verificationCode.trim().length < 6}
+                onClick={handleConfirmPhoneCode}
+                type="button"
+              >
+                {isPending
+                  ? t("auth.phoneVerifying", "Verifying…")
+                  : t("auth.phoneVerify", "Verify")}
+              </button>
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              <input
+                aria-label={t("auth.phoneNumberLabel", "Phone number")}
+                autoComplete="tel"
+                className="h-9 min-w-0 flex-1 rounded-lg border border-border/50 bg-background/70 px-3 text-sm outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-foreground/30 focus:ring-2 focus:ring-ring/30"
+                disabled={isPending}
+                onChange={handlePhoneNumberChange}
+                placeholder="+33 6 12 34 56 78"
+                type="tel"
+                value={phoneNumber}
+              />
+              <button
+                className="h-9 shrink-0 rounded-lg bg-foreground px-3 text-xs font-medium text-background transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={
+                  isPending ||
+                  !firebaseConfigured ||
+                  phoneNumber.trim().length < 8
+                }
+                onClick={handleSendPhoneCode}
+                type="button"
+              >
+                {isPending
+                  ? t("auth.phoneSending", "Sending…")
+                  : t("auth.phoneSend", "Send")}
+              </button>
+            </div>
+          )}
+          <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+            {firebaseConfigured
+              ? t(
+                  "auth.phoneNotice",
+                  "Firebase protège l’envoi du code par son reCAPTCHA officiel."
+                )
+              : t(
+                  "auth.phoneUnavailable",
+                  "La connexion par SMS n’est pas encore configurée. Utilisez votre adresse e-mail."
+                )}
+          </p>
         </div>
-        {confirmationResult ? (
-          <div className="flex gap-2">
-            <input
-              aria-label="Code reçu par SMS"
-              autoComplete="one-time-code"
-              className="h-9 min-w-0 flex-1 rounded-lg border border-border/50 bg-background/70 px-3 text-sm tracking-[0.25em] outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-foreground/30 focus:ring-2 focus:ring-ring/30"
-              disabled={isPending || !firebaseConfigured}
-              inputMode="numeric"
-              maxLength={6}
-              onChange={handleVerificationCodeChange}
-              placeholder="123456"
-              type="text"
-              value={verificationCode}
-            />
-            <button
-              className="h-9 shrink-0 rounded-lg bg-foreground px-3 text-xs font-medium text-background transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={isPending || verificationCode.trim().length < 6}
-              onClick={handleConfirmPhoneCode}
-              type="button"
-            >
-              {isPending ? "Vérification…" : "Valider"}
-            </button>
-          </div>
-        ) : (
-          <div className="flex gap-2">
-            <input
-              aria-label="Numéro de téléphone"
-              autoComplete="tel"
-              className="h-9 min-w-0 flex-1 rounded-lg border border-border/50 bg-background/70 px-3 text-sm outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-foreground/30 focus:ring-2 focus:ring-ring/30"
-              disabled={isPending}
-              onChange={handlePhoneNumberChange}
-              placeholder="+33 6 12 34 56 78"
-              type="tel"
-              value={phoneNumber}
-            />
-            <button
-              className="h-9 shrink-0 rounded-lg bg-foreground px-3 text-xs font-medium text-background transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={isPending || !firebaseConfigured || phoneNumber.trim().length < 8}
-              onClick={handleSendPhoneCode}
-              type="button"
-            >
-              {isPending ? "Envoi…" : "Envoyer"}
-            </button>
-          </div>
-        )}
-        <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-          {firebaseConfigured
-            ? t("auth.phoneNotice", "Firebase protège l’envoi du code par son reCAPTCHA officiel.")
-            : t("auth.phoneUnavailable", "La connexion par SMS n’est pas encore configurée. Utilisez votre adresse e-mail.")}
-        </p>
-      </div>
       ) : null}
       <div
         aria-hidden="true"

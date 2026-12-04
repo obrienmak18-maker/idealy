@@ -9,16 +9,8 @@ import type {
   PointerEvent as ReactPointerEvent,
 } from "react";
 import { Component, useCallback, useEffect, useRef, useState } from "react";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { CosmicHorizon } from "@/components/branding/cosmic-horizon";
+import { YcDemoBanner } from "@/components/branding/yc-demo-banner";
 import { useActiveChat } from "@/hooks/use-active-chat";
 import { useArtifactSelector } from "@/hooks/use-artifact";
 import type { Attachment, ChatMessage } from "@/lib/types";
@@ -28,13 +20,11 @@ import { BuildTopBar } from "./build-top-bar";
 import { ChatHeader } from "./chat-header";
 import { CommandPalette } from "./command-palette";
 import { DataStreamHandler } from "./data-stream-handler";
+import { LiveVoiceDialog } from "./live-voice-dialog";
 import { submitEditedMessage } from "./message-editor";
 import { Messages } from "./messages";
 import { MultimodalInput } from "./multimodal-input";
 import { RealtimePresence } from "./realtime-presence";
-import { CosmicHorizon } from "@/components/branding/cosmic-horizon";
-import { YcDemoBanner } from "@/components/branding/yc-demo-banner";
-import { LiveVoiceDialog } from "./live-voice-dialog";
 
 class ArtifactErrorBoundary extends Component<
   { children: ReactNode },
@@ -113,7 +103,19 @@ export function ChatShell({ initialPrompt }: { initialPrompt?: string }) {
     null
   );
   const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const isArtifactVisible = useArtifactSelector(chatId, (state) => state.isVisible);
+  const isArtifactVisibleInStore = useArtifactSelector(
+    chatId,
+    (state) => state.isVisible
+  );
+  const [isArtifactHydrated, setIsArtifactHydrated] = useState(false);
+
+  useEffect(() => {
+    setIsArtifactHydrated(true);
+  }, []);
+
+  // SWR may have a client-side artifact cache before hydration. Keep the first
+  // server and client render identical, then reveal the cached artifact.
+  const isArtifactVisible = isArtifactHydrated && isArtifactVisibleInStore;
   const [chatPaneWidth, setChatPaneWidth] = useState(42);
   const [isResizing, setIsResizing] = useState(false);
   const [isMobileCanvasOpen, setIsMobileCanvasOpen] = useState(false);
@@ -153,7 +155,9 @@ export function ChatShell({ initialPrompt }: { initialPrompt?: string }) {
   useEffect(() => {
     const handleWorkspaceViewChange = (event: Event) => {
       const view = (event as CustomEvent<string>).detail;
-      setIsMobileCanvasOpen(["preview", "code", "data", "database"].includes(view));
+      setIsMobileCanvasOpen(
+        ["preview", "code", "data", "database"].includes(view)
+      );
     };
     const handleShowChat = () => setIsMobileCanvasOpen(false);
 
@@ -277,9 +281,13 @@ export function ChatShell({ initialPrompt }: { initialPrompt?: string }) {
               "w-full md:w-[var(--idealy-chat-pane-width)]"
             )}
             data-idealy-chat-pane="true"
-            style={{
-              "--idealy-chat-pane-width": isArtifactVisible ? `${chatPaneWidth}%` : "100%",
-            } as CSSProperties}
+            style={
+              {
+                "--idealy-chat-pane-width": isArtifactVisible
+                  ? `${chatPaneWidth}%`
+                  : "100%",
+              } as CSSProperties
+            }
           >
             {!isArtifactVisible && (
               <ChatHeader
@@ -380,7 +388,13 @@ export function ChatShell({ initialPrompt }: { initialPrompt?: string }) {
                 </button>
               </div>
             ) : null}
-            <div className={isArtifactVisible ? "min-h-0 flex-1 overflow-hidden" : "contents"}>
+            <div
+              className={
+                isArtifactVisible
+                  ? "min-h-0 flex-1 overflow-hidden"
+                  : "contents"
+              }
+            >
               <ArtifactErrorBoundary key={chatId}>
                 <Artifact
                   addToolApprovalResponse={addToolApprovalResponse}

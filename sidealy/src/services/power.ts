@@ -58,11 +58,7 @@ function getFallbackPower(): PowerResult {
 export async function fetchPower(signal?: AbortSignal): Promise<PowerResult> {
   try {
     const bearer = await getBearerToken();
-    const userWay = localStorage.getItem("idealy_user_way") || "ninja";
-    const headers: Record<string, string> = {
-      Accept: "application/json",
-      "x-idealy-user-way": userWay,
-    };
+    const headers: Record<string, string> = { Accept: "application/json" };
     if (bearer) {
       headers["Authorization"] = `Bearer ${bearer}`;
     }
@@ -96,7 +92,7 @@ export async function fetchPower(signal?: AbortSignal): Promise<PowerResult> {
       "Mana";
     const power: PowerStatus = {
       balance,
-      canExecute: data.canExecute !== false,
+      canExecute: data.canExecute === true,
       periodKey:
         typeof data.lastMonthlyAllocationAt === "string"
           ? data.lastMonthlyAllocationAt

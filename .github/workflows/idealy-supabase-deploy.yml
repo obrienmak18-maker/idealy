@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feat/idealy-live-backend
+      - fix/idealy-production-readiness-final
   workflow_dispatch:
     inputs:
       functions:

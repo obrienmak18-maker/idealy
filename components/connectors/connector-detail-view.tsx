@@ -1,22 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
 import {
   ArrowLeft,
   CheckCircle2,
+  Code2,
   ExternalLink,
+  Key,
+  Layers,
+  Link2,
+  Loader2,
   ShieldCheck,
   Sparkles,
-  Key,
-  Loader2,
-  Link2,
-  Layers,
-  Code2,
 } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { getFirebaseBearerHeaders } from "@/lib/firebase/client";
 import { getConnectorBrandLogo } from "@/components/connectors/brand-logos";
+import { getFirebaseBearerHeaders } from "@/lib/firebase/client";
 import type { ConnectorDefinition } from "@/lib/idealy/connectors";
 
 interface ConnectorDetailViewProps {
@@ -37,48 +37,81 @@ export function ConnectorDetailView({ connector }: ConnectorDetailViewProps) {
         credentials: "same-origin",
         headers,
       });
-      if (!response.ok) throw new Error("Connector status unavailable");
-      const payload = await response.json() as {
-        integrations?: Array<{ provider?: string; status?: string; serverReady?: boolean }>
+      if (!response.ok) {
+        throw new Error("Connector status unavailable");
+      }
+      const payload = (await response.json()) as {
+        integrations?: Array<{
+          provider?: string;
+          status?: string;
+          serverReady?: boolean;
+        }>;
       };
-      if (!active) return;
+      if (!active) {
+        return;
+      }
       const status = payload.integrations?.find(
-        (entry) => entry.provider === connector.id || entry.provider === connector.provider,
+        (entry) =>
+          entry.provider === connector.id ||
+          entry.provider === connector.provider
       );
-      setIsConnected(status?.status === "active" && status.serverReady === true);
-    })().catch(() => {
-      if (active) setIsConnected(false);
-    }).finally(() => {
-      if (active) setChecking(false);
-    });
-    return () => { active = false; };
+      setIsConnected(
+        status?.status === "active" && status.serverReady === true
+      );
+    })()
+      .catch(() => {
+        if (active) {
+          setIsConnected(false);
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setChecking(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
   }, [connector.id, connector.provider]);
 
   const startOAuth = async () => {
-    if (connector.auth !== "oauth2" || isConnected) return;
+    if (connector.auth !== "oauth2" || isConnected) {
+      return;
+    }
     setConnecting(true);
-    const provider = connector.id === "google-drive" ? "google-drive" : connector.provider;
+    const provider =
+      connector.id === "google-drive" ? "google-drive" : connector.provider;
     try {
-      const endpoint = provider === "vercel"
-        ? "/api/idealy/connectors/vercel/start"
-        : "/api/idealy/connectors/start";
+      const endpoint =
+        provider === "vercel"
+          ? "/api/idealy/connectors/vercel/start"
+          : "/api/idealy/connectors/start";
       const authHeaders = await getFirebaseBearerHeaders();
       const response = await fetch(endpoint, {
-        method: "POST",
+        body: JSON.stringify({ provider }),
         credentials: "same-origin",
         headers: { "Content-Type": "application/json", ...authHeaders },
-        body: JSON.stringify({ provider }),
+        method: "POST",
       });
-      const payload = await response.json().catch(() => null) as { url?: string; error?: string } | null;
+      const payload = (await response.json().catch(() => null)) as {
+        url?: string;
+        error?: string;
+      } | null;
       if (response.status === 401) {
         throw new Error("Sign in to Idealy before connecting this account.");
       }
       if (!response.ok || !payload?.url) {
-        throw new Error(payload?.error ?? "OAuth connection is temporarily unavailable.");
+        throw new Error(
+          payload?.error ?? "OAuth connection is temporarily unavailable."
+        );
       }
       window.location.assign(payload.url);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Unable to initiate connection.");
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Unable to initiate connection."
+      );
       setConnecting(false);
     }
   };
@@ -88,8 +121,8 @@ export function ConnectorDetailView({ connector }: ConnectorDetailViewProps) {
         {/* Navigation retour */}
         <div className="mb-6">
           <Link
-            href="/connectors"
             className="inline-flex items-center gap-2 rounded-full border border-outline-variant bg-surface-container-low px-3.5 py-2 text-xs font-medium text-on-surface-variant shadow-sm transition-colors hover:border-ring/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            href="/connectors"
           >
             <ArrowLeft className="size-3.5" />
             <span>Back to connectors</span>
@@ -103,7 +136,11 @@ export function ConnectorDetailView({ connector }: ConnectorDetailViewProps) {
           <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between relative z-10">
             <div className="flex items-start gap-5">
               <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl border border-outline-variant bg-surface-container-high shadow-sm">
-                {getConnectorBrandLogo(connector.id, "size-8 text-foreground", 32)}
+                {getConnectorBrandLogo(
+                  connector.id,
+                  "size-8 text-foreground",
+                  32
+                )}
               </div>
 
               <div>
@@ -135,17 +172,23 @@ export function ConnectorDetailView({ connector }: ConnectorDetailViewProps) {
             <div className="flex shrink-0 items-center gap-3">
               {connector.auth === "oauth2" && !isConnected ? (
                 <button
-                  type="button"
+                  className="inline-flex items-center gap-2 rounded-full border border-transparent bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                   disabled={checking || connecting}
                   onClick={() => void startOAuth()}
-                  className="inline-flex items-center gap-2 rounded-full border border-transparent bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  type="button"
                 >
                   {checking || connecting ? (
                     <Loader2 className="size-3.5 animate-spin" />
                   ) : (
                     <Link2 className="size-3.5" />
                   )}
-                  <span>{checking ? "Vérification…" : connecting ? "Redirection…" : "Connecter avec " + connector.label}</span>
+                  <span>
+                    {checking
+                      ? "Vérification…"
+                      : connecting
+                        ? "Redirection…"
+                        : `Connecter avec ${connector.label}`}
+                  </span>
                 </button>
               ) : isConnected ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-idealy-success/30 bg-idealy-success/10 px-3 py-2 text-xs font-medium text-idealy-success">
@@ -155,18 +198,20 @@ export function ConnectorDetailView({ connector }: ConnectorDetailViewProps) {
               ) : (
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card/60 px-3 py-2 text-xs text-muted-foreground">
                   <ShieldCheck className="size-3.5" />
-                  {connector.auth === "managed" ? "Géré par Idealy" : "Configuration serveur"}
+                  {connector.auth === "managed"
+                    ? "Géré par Idealy"
+                    : "Configuration serveur"}
                 </span>
               )}
 
               {connector.docsUrl && (
                 <a
-                  href={connector.docsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex size-10 items-center justify-center rounded-full border border-outline-variant bg-surface-container text-on-surface-variant transition-colors hover:border-ring/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                  title="Documentation officielle"
                   aria-label="Documentation officielle"
+                  className="inline-flex size-10 items-center justify-center rounded-full border border-outline-variant bg-surface-container text-on-surface-variant transition-colors hover:border-ring/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  href={connector.docsUrl}
+                  rel="noopener noreferrer"
+                  target="_blank"
+                  title="Documentation officielle"
                 >
                   <ExternalLink className="size-4" />
                 </a>
@@ -192,8 +237,8 @@ export function ConnectorDetailView({ connector }: ConnectorDetailViewProps) {
             <div className="space-y-2.5">
               {connector.operations.map((op) => (
                 <div
-                  key={op.id}
                   className="flex items-center justify-between rounded-xl border border-outline-variant/60 bg-surface-container p-3 text-xs"
+                  key={op.id}
                 >
                   <div className="flex items-center gap-2.5">
                     <span
@@ -201,8 +246,8 @@ export function ConnectorDetailView({ connector }: ConnectorDetailViewProps) {
                         op.risk === "read"
                           ? "bg-emerald-400"
                           : op.risk === "write"
-                          ? "bg-amber-400"
-                          : "bg-rose-400"
+                            ? "bg-amber-400"
+                            : "bg-rose-400"
                       }`}
                     />
                     <span className="font-medium text-foreground">
@@ -236,7 +281,9 @@ export function ConnectorDetailView({ connector }: ConnectorDetailViewProps) {
                   <span>Isolation des secrets</span>
                 </div>
                 <p className="text-[11px] leading-relaxed text-muted-foreground">
-                  Le client navigateur ne reçoit jamais les secrets d'API ni les jetons sensibles. Toutes les requêtes transitent par notre proxy serveur sécurisé.
+                  Le client navigateur ne reçoit jamais les secrets d'API ni les
+                  jetons sensibles. Toutes les requêtes transitent par notre
+                  proxy serveur sécurisé.
                 </p>
               </div>
 
@@ -249,8 +296,8 @@ export function ConnectorDetailView({ connector }: ConnectorDetailViewProps) {
                   {connector.dataBoundary === "user-selected-assets"
                     ? "Accès restreint exclusivement aux ressources et dépôts explicitement sélectionnés par l'utilisateur."
                     : connector.dataBoundary === "metadata-only"
-                    ? "Accès strictement limité aux métadonnées techniques sans lecture du contenu utilisateur."
-                    : "Périmètre d'action géré de manière sécurisée côté serveur pour l'espace projet actif."}
+                      ? "Accès strictement limité aux métadonnées techniques sans lecture du contenu utilisateur."
+                      : "Périmètre d'action géré de manière sécurisée côté serveur pour l'espace projet actif."}
                 </p>
               </div>
             </div>
@@ -269,8 +316,8 @@ export function ConnectorDetailView({ connector }: ConnectorDetailViewProps) {
             <div className="flex flex-wrap gap-2">
               {connector.scopes.map((scope) => (
                 <span
-                  key={scope}
                   className="rounded-lg border border-outline-variant bg-surface-container px-2.5 py-1 font-mono text-[11px] text-on-surface-variant"
+                  key={scope}
                 >
                   {scope}
                 </span>
@@ -284,7 +331,7 @@ export function ConnectorDetailView({ connector }: ConnectorDetailViewProps) {
           <div className="mt-6 rounded-2xl border border-outline-variant/70 bg-surface-container p-4">
             <div className="space-y-1.5 text-xs text-muted-foreground">
               {connector.notes.map((note, idx) => (
-                <div key={idx} className="flex items-start gap-2">
+                <div className="flex items-start gap-2" key={idx}>
                   <span className="text-primary">•</span>
                   <span>{note}</span>
                 </div>

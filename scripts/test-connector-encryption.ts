@@ -1,10 +1,38 @@
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import {
   decryptConnectorToken,
   encryptConnectorToken,
 } from "../lib/security/connector-encryption";
 
-console.log("Testing Connector AES-256-GCM Encryption & Cryptographic Vault...");
+console.log(
+  "Testing Connector AES-256-GCM Encryption & Cryptographic Vault..."
+);
+
+const originalKey = process.env.INTEGRATION_ENCRYPTION_KEY;
+delete process.env.INTEGRATION_ENCRYPTION_KEY;
+assert.throws(
+  () => encryptConnectorToken("must-not-encrypt-without-a-key"),
+  /INTEGRATION_ENCRYPTION_KEY is required/,
+  "Missing encryption key must fail closed"
+);
+
+process.env.INTEGRATION_ENCRYPTION_KEY = "%%%invalid-base64%%%";
+assert.throws(
+  () => encryptConnectorToken("must-not-encrypt-with-an-invalid-key"),
+  /must be valid base64/,
+  "Malformed encryption key must be rejected"
+);
+
+process.env.INTEGRATION_ENCRYPTION_KEY =
+  Buffer.from("short key").toString("base64");
+assert.throws(
+  () => encryptConnectorToken("must-not-encrypt-with-a-short-key"),
+  /exactly 32 bytes/,
+  "A base64 key with the wrong decoded length must be rejected"
+);
+
+process.env.INTEGRATION_ENCRYPTION_KEY = randomBytes(32).toString("base64");
 
 const rawTokens = [
   "mock_github_pat_1234567890abcdef",
@@ -23,7 +51,11 @@ for (const token of rawTokens) {
   assert.notEqual(encrypted.ciphertext, token);
 
   const decrypted = decryptConnectorToken(encrypted.ciphertext, encrypted.iv);
-  assert.equal(decrypted, token, `Decrypted token should match original: ${token}`);
+  assert.equal(
+    decrypted,
+    token,
+    `Decrypted token should match original: ${token}`
+  );
 }
 
 // Tamper test
@@ -41,4 +73,12 @@ assert.throws(
   "Tampered ciphertext must be rejected"
 );
 
-console.log("Connector encryption verified: AES-256-GCM roundtrip & tamper detection passed. ✓");
+console.log(
+  "Connector encryption verified: AES-256-GCM roundtrip & tamper detection passed. ✓"
+);
+
+if (originalKey === undefined) {
+  delete process.env.INTEGRATION_ENCRYPTION_KEY;
+} else {
+  process.env.INTEGRATION_ENCRYPTION_KEY = originalKey;
+}

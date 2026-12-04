@@ -43,6 +43,18 @@ jobs:
       - name: Verify Idealy backend manifest
         run: pnpm backend:verify
 
+      - name: Free generation quota policy contract
+        run: pnpm test:free-quota-policy
+
+      - name: AI transient network failover contract
+        run: pnpm test:ai-failover
+
+      - name: Idealy Edge AI response stream contract
+        run: pnpm test:ai-edge-stream
+
+      - name: Gemini Live audio turn-boundary contract
+        run: pnpm test:live-audio
+
       - name: Typecheck application
         run: pnpm typecheck
 
@@ -51,6 +63,9 @@ jobs:
 
       - name: Mission files contract
         run: pnpm test:mission-files
+
+      - name: Preview compiler isolation contract
+        run: pnpm test:preview-compiler
 
       - name: Connector registry contract
         run: pnpm test:connectors
@@ -112,6 +127,31 @@ jobs:
       - name: Build application
         run: pnpm build
 
+  lint:
+    name: Application lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.32.1
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint application
+        run: pnpm check
+
   supabase-local:
     name: Local Supabase migration and RLS contract
     needs: backend-and-next
@@ -165,6 +205,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.116.0
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4

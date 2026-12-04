@@ -1,7 +1,12 @@
-import { Suspense } from "react";
+import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
+import { Suspense } from "react";
 import { AuthPageShell } from "@/components/auth/auth-page-shell";
+
+export const metadata: Metadata = {
+  robots: { follow: true, index: false },
+};
 
 const authShellCopy = {
   en: {

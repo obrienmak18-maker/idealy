@@ -9,8 +9,8 @@ import {
   type Dispatch,
   type ReactNode,
   type SetStateAction,
-  useContext,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -175,6 +175,25 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
 
         return {
           body: {
+            connectors: (() => {
+              try {
+                const storedConnectors = JSON.parse(
+                  window.sessionStorage.getItem("idealy:active-connectors") ??
+                    "[]"
+                );
+                return Array.isArray(storedConnectors)
+                  ? storedConnectors
+                      .filter(
+                        (connector): connector is string =>
+                          typeof connector === "string" &&
+                          connector.length <= 80
+                      )
+                      .slice(0, 20)
+                  : [];
+              } catch {
+                return [];
+              }
+            })(),
             id: request.id,
             ...(isToolApprovalContinuation
               ? { messages: request.messages }
@@ -190,7 +209,12 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
 
   const sendMessage: UseChatHelpers<ChatMessage>["sendMessage"] = useCallback(
     async (message, options) => {
-      if (message && typeof message === "object" && "role" in message && message.role === "user") {
+      if (
+        message &&
+        typeof message === "object" &&
+        "role" in message &&
+        message.role === "user"
+      ) {
         hasSentUserMessageRef.current = true;
       }
       if (!isDemoMode) {
@@ -218,7 +242,13 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
         setWaitingStatus(undefined);
       }, 550);
     },
-    [isDemoMode, sendRemoteMessage, setDataStream, setMessages, setWaitingStatus]
+    [
+      isDemoMode,
+      sendRemoteMessage,
+      setDataStream,
+      setMessages,
+      setWaitingStatus,
+    ]
   );
 
   useEffect(() => {
@@ -245,7 +275,7 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
     if (chatData?.messages) {
       setMessages(chatData.messages);
     }
-  }, [chatId, chatData?.messages, isNewChat, setMessages]);
+  }, [chatData?.messages, isNewChat, setMessages]);
 
   useEffect(() => {
     if (chatData && !isNewChat) {
@@ -303,7 +333,7 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
     if (pathname !== "/") {
       router.push("/");
     }
-  }, [pathname, router, setDataStream, setInput, setMessages, setWaitingStatus]);
+  }, [pathname, router, setDataStream, setMessages, setWaitingStatus]);
 
   const value = useMemo<ActiveChatContextValue>(
     () => ({

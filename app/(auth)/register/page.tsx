@@ -1,9 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useActionState, useCallback, useEffect, useState } from "react";
+import {
+  startTransition,
+  useActionState,
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 
 import { FirebaseProviderActions } from "@/components/auth/firebase-provider-actions";
+import { TurnstileField } from "@/components/auth/turnstile-field";
 import { AuthForm } from "@/components/chat/auth-form";
 import { SubmitButton } from "@/components/chat/submit-button";
 import { toast } from "@/components/chat/toast";
@@ -14,30 +21,30 @@ import {
   signUpWithEmailFirebase,
 } from "@/lib/firebase/client";
 import { isIdealyWay } from "@/lib/idealy/product-contract";
-import { TurnstileField } from "@/components/auth/turnstile-field";
 import { type RegisterActionState, register } from "../actions";
 
-const registerMessages = {
-  confirmation_required:
-    "Le compte a été créé, mais la connexion n’a pas pu être confirmée. Réessayez de vous connecter.",
-  invalid_credentials:
-    "Le compte a été créé, mais la connexion n’a pas pu être confirmée. Réessayez de vous connecter.",
-  invalid_data:
-    "Saisissez une adresse e-mail valide et un mot de passe de 6 caractères minimum.",
-  pending_confirmation:
-    "Votre compte est créé. Consultez votre e-mail pour le confirmer avant de vous connecter.",
-  service_unavailable:
-    "Le service d’inscription est momentanément indisponible. Réessayez dans un instant.",
-  turnstile_failed: "La vérification anti-robot a échoué ou a expiré. Recommencez la vérification.",
-  user_exists: "Un compte existe déjà avec cette adresse e-mail.",
+const registerMessageKeys = {
+  confirmation_required: "auth.accountCreatedSignInFailed",
+  invalid_credentials: "auth.accountCreatedSignInFailed",
+  invalid_data: "auth.invalidData",
+  pending_confirmation: "auth.pendingConfirmation",
+  service_unavailable: "auth.registrationUnavailable",
+  turnstile_failed: "auth.turnstileFailed",
+  user_exists: "auth.accountExists",
 } as const;
 
 function firebaseErrorCode(error: unknown) {
   if (typeof error === "object" && error !== null) {
-    if ("code" in error && typeof (error as { code: unknown }).code === "string") {
+    if (
+      "code" in error &&
+      typeof (error as { code: unknown }).code === "string"
+    ) {
       return (error as { code: string }).code;
     }
-    if ("message" in error && typeof (error as { message: unknown }).message === "string") {
+    if (
+      "message" in error &&
+      typeof (error as { message: unknown }).message === "string"
+    ) {
       return (error as { message: string }).message;
     }
   }
@@ -71,14 +78,14 @@ export default function Page() {
   );
 
   const legacyFeedback =
-    state.status in registerMessages
-      ? registerMessages[state.status as keyof typeof registerMessages]
+    state.status in registerMessageKeys
+      ? t(registerMessageKeys[state.status as keyof typeof registerMessageKeys])
       : null;
   const feedback = firebaseError ?? legacyFeedback;
   const isPositiveFeedback =
     !firebaseError && state.status === "pending_confirmation";
 
-  const getOnboardingUrl = () => {
+  const getOnboardingUrl = useCallback(() => {
     if (typeof window === "undefined") {
       return "/onboarding";
     }
@@ -94,68 +101,74 @@ export default function Page() {
         : "/studio";
     const onboarding = new URLSearchParams();
     onboarding.set("next", safeNext);
-    if (isIdealyWay(selectedWay)) onboarding.set("way", selectedWay);
+    if (isIdealyWay(selectedWay)) {
+      onboarding.set("way", selectedWay);
+    }
     for (const key of ["plan", "level", "cycle", "power"]) {
       const value = params.get(key);
-      if (value && value.length <= 32) onboarding.set(key, value);
+      if (value && value.length <= 32) {
+        onboarding.set(key, value);
+      }
     }
     const query = onboarding.toString();
     return query ? `/onboarding?${query}` : "/onboarding";
-  };
+  }, []);
 
   useEffect(() => {
     if (state.status === "user_exists") {
       toast({
-        description: "Un compte existe déjà avec cette adresse e-mail.",
+        description: t("auth.accountExists"),
         type: "error",
       });
-    } else if (state.status === "invalid_credentials") {
+    } else if (
+      state.status === "invalid_credentials" ||
+      state.status === "confirmation_required"
+    ) {
       toast({
-        description:
-          "Le compte a été créé, mais la connexion n’a pas pu être confirmée. Réessayez de vous connecter.",
+        description: t("auth.accountCreatedSignInFailed"),
         type: "error",
       });
     } else if (state.status === "service_unavailable") {
       toast({
-        description:
-          "Le service d’inscription est momentanément indisponible. Réessayez dans un instant.",
+        description: t("auth.registrationUnavailable"),
         type: "error",
       });
     } else if (state.status === "pending_confirmation") {
       toast({
-        description:
-          "Votre compte est créé. Consultez votre e-mail pour le confirmer avant de vous connecter.",
+        description: t("auth.pendingConfirmation"),
         type: "success",
       });
     } else if (state.status === "invalid_data") {
       toast({
-        description:
-          "Saisissez une adresse e-mail valide et un mot de passe de 6 caractères minimum.",
+        description: t("auth.invalidData"),
         type: "error",
       });
     } else if (state.status === "success") {
-      toast({ description: "Compte Idealy créé.", type: "success" });
+      toast({ description: t("auth.accountCreated"), type: "success" });
       setIsSuccessful(true);
       window.location.replace(getOnboardingUrl());
     }
-  }, [state.status]);
+  }, [getOnboardingUrl, state.status, t]);
 
   const handleSubmit = async (formData: FormData) => {
-    const emailValue = String(formData.get("email") ?? "").trim().toLowerCase();
+    const emailValue = String(formData.get("email") ?? "")
+      .trim()
+      .toLowerCase();
     const passwordValue = String(formData.get("password") ?? "");
     setEmail(emailValue);
     setFirebaseError(null);
     setPendingConfirmation(false);
 
     if (formData.get("terms") !== "on") {
-      setFirebaseError(
-        "Acceptez les conditions d’utilisation et la politique de confidentialité pour continuer."
-      );
+      setFirebaseError(t("auth.termsRequired"));
       return;
     }
 
-    if (turnstileClientEnabled && !String(formData.get("turnstileToken") ?? "").trim()) {
-      setFirebaseError("Complétez la vérification anti-robot avant de créer votre compte.");
+    if (
+      turnstileClientEnabled &&
+      !String(formData.get("turnstileToken") ?? "").trim()
+    ) {
+      setFirebaseError(t("auth.turnstileRequiredForRegister"));
       return;
     }
 
@@ -169,12 +182,12 @@ export default function Page() {
 
     try {
       const preflight = await fetch("/api/auth/register/preflight", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email: emailValue,
           turnstileToken: String(formData.get("turnstileToken") ?? ""),
         }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
       });
       const result = (await preflight.json().catch(() => ({}))) as {
         error?: string;
@@ -183,20 +196,20 @@ export default function Page() {
       setTurnstileToken("");
 
       if (preflight.status === 409 || result.status === "user_exists") {
-        setFirebaseError("Un compte existe déjà avec cette adresse e-mail. Connectez-vous plutôt que de créer un nouveau compte.");
+        setFirebaseError(t("auth.accountExistsAction"));
         return;
       }
       if (!preflight.ok) {
         setFirebaseError(
           result.error === "turnstile_failed"
-            ? "La vérification anti-robot a échoué ou a expiré. Recommencez la vérification."
-            : "Le service d’inscription est momentanément indisponible. Réessayez dans un instant."
+            ? t("auth.turnstileFailed")
+            : t("auth.registrationUnavailable")
         );
         return;
       }
     } catch {
       setTurnstileToken("");
-      setFirebaseError("Le service d’inscription est momentanément indisponible. Réessayez dans un instant.");
+      setFirebaseError(t("auth.registrationUnavailable"));
       return;
     }
 
@@ -207,24 +220,24 @@ export default function Page() {
         await sendEmailVerificationFirebase();
       } catch {
         setPendingConfirmation(true);
-        setFirebaseError("Votre compte a été créé, mais l’e-mail de confirmation n’a pas pu être envoyé. Réessayez depuis la page de connexion.");
+        setFirebaseError(t("auth.registrationConfirmationEmailFailed"));
         return;
       }
 
       setPendingConfirmation(true);
       setIsSuccessful(true);
-      toast({ description: "Compte créé. Consultez votre e-mail pour confirmer votre adresse avant de vous connecter.", type: "success" });
+      toast({ description: t("auth.pendingConfirmation"), type: "success" });
     } catch (error) {
       const code = firebaseErrorCode(error);
       if (code === "auth/email-already-in-use") {
-        setFirebaseError("Un compte existe déjà avec cette adresse e-mail. Connectez-vous plutôt que de créer un nouveau compte.");
+        setFirebaseError(t("auth.accountExistsAction"));
         return;
       }
       if (code === "auth/invalid-email" || code === "auth/weak-password") {
-        setFirebaseError("Saisissez une adresse e-mail valide et un mot de passe de 6 caractères minimum.");
+        setFirebaseError(t("auth.invalidData"));
         return;
       }
-      setFirebaseError("La création du compte est indisponible. Vérifiez votre connexion puis réessayez.");
+      setFirebaseError(t("auth.registrationUnavailable"));
     }
   };
 
@@ -256,78 +269,100 @@ export default function Page() {
             />
             <span>{feedback}</span>
           </div>
-          {feedback.includes("existe déjà") ? (
+          {state.status === "user_exists" ? (
             <div className="flex items-center gap-2 text-xs pt-1 pl-4">
               <Link
                 className="font-semibold text-foreground underline underline-offset-2 hover:opacity-80"
                 href="/login"
                 prefetch={true}
               >
-                {t("auth.goToLogin", "Go to sign in →")}
+                {t("auth.goToLogin")}
               </Link>
             </div>
           ) : null}
         </div>
       ) : null}
-      <TurnstileField action="register" value={turnstileToken} onChange={setTurnstileToken} />
+      <TurnstileField
+        action="register"
+        onChange={setTurnstileToken}
+        value={turnstileToken}
+      />
       {pendingConfirmation ? (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-foreground" role="status">
-          <p className="font-semibold">{t("auth.verifyEmailHeading", "Check your email address")}</p>
+        <div
+          className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-foreground"
+          role="status"
+        >
+          <p className="font-semibold">{t("auth.verifyEmailHeading")}</p>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            {t("auth.verifyEmailSent", "We sent a confirmation link to")} {email}.
+            {t("auth.verifyEmailSent")} {email}.
           </p>
-          <Link className="mt-3 inline-flex text-xs font-semibold underline underline-offset-4" href="/login">
-            {t("auth.emailConfirmedSignIn", "I confirmed my email — sign in")}
+          <Link
+            className="mt-3 inline-flex text-xs font-semibold underline underline-offset-4"
+            href="/login"
+          >
+            {t("auth.emailConfirmedSignIn")}
           </Link>
         </div>
       ) : (
-      <AuthForm action={handleSubmit} defaultEmail={email} passwordAutoComplete="new-password">
-        <input name="turnstileToken" type="hidden" value={turnstileToken} />
-        <label className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground cursor-pointer select-none">
-          <input
-            checked={termsAccepted}
-            className="mt-0.5 size-4 shrink-0 accent-foreground cursor-pointer"
-            name="terms"
-            onChange={handleTermsChange}
-            required
-            type="checkbox"
-          />
-          <span>
-            {t("auth.termsPrefix", "I accept the")}{" "}
-            <Link className="text-foreground underline" href="/terms" prefetch={true}>
-              {t("auth.termsLink", "terms of service")}
-            </Link>{" "}
-            {t("auth.termsConnector", "and")}{" "}
-            <Link className="text-foreground underline" href="/privacy" prefetch={true}>
-              {t("auth.privacyLink", "privacy policy")}
+        <AuthForm
+          action={handleSubmit}
+          defaultEmail={email}
+          passwordAutoComplete="new-password"
+        >
+          <input name="turnstileToken" type="hidden" value={turnstileToken} />
+          <label className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground cursor-pointer select-none">
+            <input
+              checked={termsAccepted}
+              className="mt-0.5 size-4 shrink-0 accent-foreground cursor-pointer"
+              name="terms"
+              onChange={handleTermsChange}
+              required
+              type="checkbox"
+            />
+            <span>
+              {t("auth.termsPrefix", "I accept the")}{" "}
+              <Link
+                className="text-foreground underline"
+                href="/terms"
+                prefetch={true}
+              >
+                {t("auth.termsLink", "terms of service")}
+              </Link>{" "}
+              {t("auth.termsConnector", "and")}{" "}
+              <Link
+                className="text-foreground underline"
+                href="/privacy"
+                prefetch={true}
+              >
+                {t("auth.privacyLink", "privacy policy")}
+              </Link>
+              .
+            </span>
+          </label>
+          <SubmitButton isSuccessful={isSuccessful}>
+            {t("auth.submitRegister", "Create account")}
+          </SubmitButton>
+          <p className="text-center text-[13px] text-muted-foreground">
+            {t("auth.haveAccount", "Already have an account?")}{" "}
+            <Link
+              className="text-foreground underline-offset-4 hover:underline"
+              href="/login"
+              prefetch={true}
+            >
+              {t("auth.submitLogin", "Sign in")}
             </Link>
-            .
-          </span>
-        </label>
-        <SubmitButton isSuccessful={isSuccessful}>
-          {t("auth.submitRegister", "Create account")}
-        </SubmitButton>
-        <p className="text-center text-[13px] text-muted-foreground">
-          {t("auth.haveAccount", "Already have an account?")}{" "}
-          <Link
-            className="text-foreground underline-offset-4 hover:underline"
-            href="/login"
-            prefetch={true}
-          >
-            {t("auth.submitLogin", "Sign in")}
-          </Link>
-        </p>
-      </AuthForm>
+          </p>
+        </AuthForm>
       )}
-      {!pendingConfirmation ? (
+      {pendingConfirmation ? null : (
         <FirebaseProviderActions
           nextPath={getOnboardingUrl()}
+          onTurnstileTokenChange={setTurnstileToken}
           requireTerms={true}
           termsAccepted={termsAccepted}
           turnstileToken={turnstileToken}
-          onTurnstileTokenChange={setTurnstileToken}
         />
-      ) : null}
+      )}
     </>
   );
 }

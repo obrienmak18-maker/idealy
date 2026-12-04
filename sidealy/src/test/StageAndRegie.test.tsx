@@ -1,14 +1,14 @@
-import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { AgentAvatar } from "../components/chat/AgentAvatar";
+import { ReasoningBlock } from "../components/chat/ReasoningBlock";
+import { RunStage } from "../components/chat/RunStage";
 import {
-  STATIC_AGENT_REGISTRY,
+  buildRunForMessage,
   getAgentById,
   routeRun,
-  buildRunForMessage,
+  STATIC_AGENT_REGISTRY,
 } from "../services/agentRegistry";
-import { ReasoningBlock } from "../components/chat/ReasoningBlock";
-import { AgentAvatar } from "../components/chat/AgentAvatar";
-import { RunStage } from "../components/chat/RunStage";
 
 describe("Stage & Régie Engine — Recette et Spécifications Produit", () => {
   // Test 1 : Registre Statique d'Identités
@@ -33,14 +33,17 @@ describe("Stage & Régie Engine — Recette et Spécifications Produit", () => {
 
   // Test 2 : Test du Solo (Section 10 - Recette)
   it("Test du Solo : une question simple déclenche un run solo avec 1 seul agent sans carte d'équipe", () => {
-    const route = routeRun("Comment fonctionne le hook useEffect en React ?");
+    const route = routeRun("Comment fonctionne le hook useEffect en React ?", {
+      wayId: "ninja",
+    });
     expect(route.mode).toBe("solo");
     expect(route.agents).toHaveLength(1);
     expect(route.agents[0].id).toBe("naruto");
 
     const run = buildRunForMessage(
       "Comment fonctionne le hook useEffect en React ?",
-      "useEffect permet d'exécuter des effets de bord dans les composants fonctionnels."
+      "useEffect permet d'exécuter des effets de bord dans les composants fonctionnels.",
+      { wayId: "ninja" }
     );
     expect(run.mode).toBe("solo");
     expect(run.turns).toHaveLength(1);
@@ -48,8 +51,8 @@ describe("Stage & Régie Engine — Recette et Spécifications Produit", () => {
 
     const { container } = render(
       <RunStage
-        run={run}
         renderFormattedContent={(content) => <div>{content}</div>}
+        run={run}
       />
     );
 
@@ -57,12 +60,16 @@ describe("Stage & Régie Engine — Recette et Spécifications Produit", () => {
     expect(container.querySelector("[aria-label*='Régie de run']")).toBeNull();
     // Affiche le locuteur avec son nom épuré et son rôle en title
     expect(screen.getByText("Naruto")).toBeDefined();
-    expect(screen.getByText("Naruto").getAttribute("title")).toContain("Ingénieur Full-Stack");
+    expect(screen.getByText("Naruto").getAttribute("title")).toContain(
+      "Ingénieur Full-Stack"
+    );
   });
 
   // Test 3 : Mention explicite d'agent
   it("priorise l'agent mentionné explicitement", () => {
-    const route = routeRun("@sasuke Peux-tu analyser la structure de la base de données ?");
+    const route = routeRun(
+      "@sasuke Peux-tu analyser la structure de la base de données ?"
+    );
     expect(route.mode).toBe("solo");
     expect(route.agents).toHaveLength(1);
     expect(route.agents[0].id).toBe("sasuke");
@@ -73,7 +80,7 @@ describe("Stage & Régie Engine — Recette et Spécifications Produit", () => {
   it("Test de la Passation : sur une production complète, la passation est explicite et le plafond de 3 agents est respecté", () => {
     const route = routeRun(
       "Construis une application complète de gestion de tâches avec validation",
-      { mode: "produce" }
+      { mode: "produce", wayId: "ninja" }
     );
     expect(route.mode).toBe("équipe");
     expect(route.agents.length).toBeLessThanOrEqual(3);
@@ -82,7 +89,7 @@ describe("Stage & Régie Engine — Recette et Spécifications Produit", () => {
     const run = buildRunForMessage(
       "Construis une application complète de gestion de tâches avec validation",
       "export const TodoApp = () => <div>App</div>;",
-      { mode: "produce" }
+      { mode: "produce", wayId: "ninja" }
     );
 
     expect(run.mode).toBe("équipe");
@@ -103,13 +110,15 @@ describe("Stage & Régie Engine — Recette et Spécifications Produit", () => {
 
     const { container } = render(
       <RunStage
-        run={run}
         renderFormattedContent={(content) => <div>{content}</div>}
+        run={run}
       />
     );
 
     // Vérifie la présence de la régie d'équipe
-    expect(container.querySelector("[aria-label*='Régie de run à 3']")).not.toBeNull();
+    expect(
+      container.querySelector("[aria-label*='Régie de run à 3']")
+    ).not.toBeNull();
     // Vérifie le connecteur de passation et la présence des agents
     expect(screen.getAllByText(/Minato/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/Naruto/).length).toBeGreaterThanOrEqual(1);
