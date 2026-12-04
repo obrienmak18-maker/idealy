@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { getSafeToken } from "@/lib/auth/session-token";
 import { getIdealySupabaseFunctionUrl } from "@/lib/idealy/config";
+import { getConnectorDefinition } from "@/lib/idealy/connectors";
 
 function noStore() {
   return { "Cache-Control": "no-store" };
@@ -56,31 +57,11 @@ function hasEnvironmentValue(...names: string[]) {
 
 function isProviderServerReady(provider: string) {
   const canonical = canonicalProvider(provider);
-  if (canonical === "stripe") {
-    return hasEnvironmentValue("STRIPE_SECRET_KEY");
+  // Supabase Edge owns readiness for connectors executed in that runtime.
+  // Vercel variables cannot prove that Edge secrets are configured.
+  if (getConnectorDefinition(canonical)?.runtime === "supabase-edge") {
+    return false;
   }
-  if (canonical === "supabase") {
-    return Boolean(
-      process.env.SUPABASE_URL?.trim() &&
-        process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
-    );
-  }
-  if (canonical === "exa") {
-    return hasEnvironmentValue("EXA_API_KEY");
-  }
-  if (canonical === "fal") {
-    return hasEnvironmentValue("FAL_KEY", "FAL_AI_API_KEY");
-  }
-  if (canonical === "pexels") {
-    return hasEnvironmentValue("PEXELS_API_KEY");
-  }
-  if (canonical === "postgres") {
-    return hasEnvironmentValue("DATABASE_URL");
-  }
-  if (canonical === "google-cloud") {
-    return hasEnvironmentValue("GOOGLE_APPLICATION_CREDENTIALS");
-  }
-
   // Integration token encryption happens inside Supabase Edge Functions.
   // This route only reads the user-scoped connection status and must not
   // require the Edge Function's encryption key from the Vercel environment.
@@ -164,9 +145,10 @@ export async function GET(request: Request) {
   const anonKey = process.env.SUPABASE_ANON_KEY?.trim();
   const admin = supabaseUserId ? getSupabaseAdmin() : null;
 
-  // Use the trusted user ID and server-only service role first. Supabase
-  // access tokens can expire between requests and produce repeated 401s.
-  if (accessToken && anonKey && !admin) {
+  // Ask the Edge Function first because it owns connector OAuth and API-key
+  // secrets. The service-role client is a database fallback, not the source
+  // of truth for secrets configured in Supabase Edge.
+  if (accessToken && anonKey) {
     try {
       const response = await fetch(
         getIdealySupabaseFunctionUrl("integration-status"),
@@ -191,6 +173,37 @@ export async function GET(request: Request) {
           const knownProviders = new Set(
             integrations.map((item: { provider?: string }) => item.provider)
           );
+          const reconciledIntegrations = integrations.map(
+            (item: {
+              provider?: string;
+              serverReady?: boolean;
+              status?: string;
+            }) => {
+              const provider =
+                typeof item.provider === "string"
+                  ? canonicalProvider(item.provider)
+                  : "";
+              if (
+                !provider ||
+                item.serverReady === true ||
+                getConnectorDefinition(provider)?.runtime === "supabase-edge" ||
+                !isProviderServerReady(provider)
+              ) {
+                return item;
+              }
+
+              return {
+                ...item,
+                serverReady: true,
+                status:
+                  item.status === "expired"
+                    ? "expired"
+                    : NON_OAUTH_PROVIDERS.has(provider)
+                      ? "available"
+                      : "disconnected",
+              };
+            }
+          );
           const supplements = CONNECTOR_PROVIDERS.filter(
             (provider) => !knownProviders.has(provider)
           ).map((provider) => {
@@ -214,7 +227,10 @@ export async function GET(request: Request) {
             };
           });
           return Response.json(
-            { ...payload, integrations: [...integrations, ...supplements] },
+            {
+              ...payload,
+              integrations: [...reconciledIntegrations, ...supplements],
+            },
             {
               headers: noStore(),
               status: 200,
@@ -227,8 +243,8 @@ export async function GET(request: Request) {
     }
   }
 
-  // Fall back to the Edge Function only if the server-side user lookup is not
-  // configured; the query below is always scoped to the authenticated user.
+  // If the Edge Function cannot answer, the server-side lookup remains scoped
+  // to the authenticated Supabase user.
   if (supabaseUserId && admin) {
     try {
       const { data, error } = await admin

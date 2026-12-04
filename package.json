@@ -27,6 +27,7 @@
     "test:connectors": "tsx scripts/test-connectors.ts",
     "test:ai-failover": "tsx scripts/test-ai-failover.ts",
     "test:ai-edge-stream": "tsx scripts/test-ai-edge-stream.ts",
+    "test:live-audio": "tsx scripts/test-live-audio.ts",
     "test:free-quota-policy": "tsx scripts/test-free-quota-policy.ts",
     "test:auth-outcome": "tsx scripts/test-auth-outcome.ts",
     "test:demo-program": "tsx scripts/test-demo-program.ts",

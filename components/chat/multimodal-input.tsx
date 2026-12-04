@@ -33,6 +33,7 @@ import { getConnectorBrandLogo } from "@/components/connectors/brand-logos";
 import { useFreeQuota } from "@/hooks/use-free-quota";
 import { useVoice } from "@/hooks/use-voice";
 import { CHAT_ATTACHMENT_MAX_BYTES } from "@/lib/chat-attachments";
+import { getFirebaseBearerHeaders } from "@/lib/firebase/client";
 import { useTranslation } from "@/lib/i18n/provider";
 import { voiesCatalog } from "@/lib/idealy/voies-catalog";
 import {
@@ -214,8 +215,11 @@ function PureMultimodalInput({
     let cancelled = false;
     async function loadConnectedConnectors() {
       try {
+        const headers = await getFirebaseBearerHeaders();
         const response = await fetch("/api/idealy/connectors/status", {
           cache: "no-store",
+          credentials: "same-origin",
+          headers,
         });
         if (!response.ok) {
           return;
@@ -231,7 +235,8 @@ function PureMultimodalInput({
           ? payload.integrations
               .filter(
                 (entry) =>
-                  entry.status === "active" && entry.serverReady === true
+                  (entry.status === "active" || entry.status === "available") &&
+                  entry.serverReady === true
               )
               .map((entry) => entry.provider)
               .filter((id): id is string => typeof id === "string")
@@ -1104,6 +1109,9 @@ function PureMultimodalInput({
                 </div>
                 {[
                   { id: "github", label: "GitHub" },
+                  { id: "exa", label: "Exa Search" },
+                  { id: "fal", label: "Fal AI" },
+                  { id: "pexels", label: "Pexels" },
                   { id: "supabase", label: "Supabase" },
                   { id: "stripe", label: "Stripe" },
                   { id: "vercel", label: "Vercel" },
@@ -1112,49 +1120,51 @@ function PureMultimodalInput({
                   { id: "figma", label: "Figma" },
                   { id: "google-drive", label: "Google Drive" },
                   { id: "postgres", label: "PostgreSQL" },
-                ].map((conn) => {
-                  const isConnected = connectedConnectorIds.includes(conn.id);
-                  const isSelected =
-                    isConnected && selectedConnectors.includes(conn.id);
-                  return (
-                    <PromptInputActionMenuItem
-                      className={`gap-2 rounded-lg py-1.5 text-[11.5px] cursor-pointer ${isSelected ? "bg-primary/10 text-primary font-medium" : ""}`}
-                      key={conn.id}
-                      onSelect={(e) => {
-                        e.preventDefault();
-                        if (!isConnected) {
-                          router.push("/plugins");
-                          return;
-                        }
-                        toggleConnector(conn.id);
-                      }}
-                    >
-                      <div className="flex size-4 items-center justify-center">
-                        {getConnectorBrandLogo(conn.id, "size-3.5")}
-                      </div>
-                      <span className="flex-1">{conn.label}</span>
-                      {isSelected ? (
-                        <CheckIcon className="size-3 text-primary" />
-                      ) : isConnected ? (
-                        <span className="text-[9px] text-muted-foreground">
-                          {language.startsWith("en")
-                            ? "Connected"
-                            : language.startsWith("es")
-                              ? "Conectado"
-                              : "Connecté"}
-                        </span>
-                      ) : (
-                        <span className="text-[9px] text-muted-foreground">
-                          {language.startsWith("en")
-                            ? "Connect"
-                            : language.startsWith("es")
-                              ? "Conectar"
-                              : "Connecter"}
-                        </span>
-                      )}
-                    </PromptInputActionMenuItem>
-                  );
-                })}
+                ]
+                  .filter((conn) => ["exa", "fal", "pexels"].includes(conn.id))
+                  .map((conn) => {
+                    const isConnected = connectedConnectorIds.includes(conn.id);
+                    const isSelected =
+                      isConnected && selectedConnectors.includes(conn.id);
+                    return (
+                      <PromptInputActionMenuItem
+                        className={`gap-2 rounded-lg py-1.5 text-[11.5px] cursor-pointer ${isSelected ? "bg-primary/10 text-primary font-medium" : ""}`}
+                        key={conn.id}
+                        onSelect={(e) => {
+                          e.preventDefault();
+                          if (!isConnected) {
+                            router.push("/plugins");
+                            return;
+                          }
+                          toggleConnector(conn.id);
+                        }}
+                      >
+                        <div className="flex size-4 items-center justify-center">
+                          {getConnectorBrandLogo(conn.id, "size-3.5")}
+                        </div>
+                        <span className="flex-1">{conn.label}</span>
+                        {isSelected ? (
+                          <CheckIcon className="size-3 text-primary" />
+                        ) : isConnected ? (
+                          <span className="text-[9px] text-muted-foreground">
+                            {language.startsWith("en")
+                              ? "Connected"
+                              : language.startsWith("es")
+                                ? "Conectado"
+                                : "Connecté"}
+                          </span>
+                        ) : (
+                          <span className="text-[9px] text-muted-foreground">
+                            {language.startsWith("en")
+                              ? "Connect"
+                              : language.startsWith("es")
+                                ? "Conectar"
+                                : "Connecter"}
+                          </span>
+                        )}
+                      </PromptInputActionMenuItem>
+                    );
+                  })}
               </PromptInputActionMenuContent>
             </PromptInputActionMenu>
           </PromptInputTools>

@@ -52,6 +52,9 @@ jobs:
       - name: Idealy Edge AI response stream contract
         run: pnpm test:ai-edge-stream
 
+      - name: Gemini Live audio turn-boundary contract
+        run: pnpm test:live-audio
+
       - name: Typecheck application
         run: pnpm typecheck
 

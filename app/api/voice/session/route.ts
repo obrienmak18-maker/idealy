@@ -2,8 +2,10 @@ import { NextResponse } from "next/server";
 import { getSafeSession } from "@/lib/auth/session-token";
 import { getMyIdealyOnboardingStatus } from "@/lib/idealy/backend-adapter";
 import type { IdealyWay } from "@/lib/idealy/product-contract";
+import { checkIpRateLimit } from "@/lib/ratelimit";
 
 const LIVE_MODEL = "gemini-3.8-live";
+const LIVE_SESSION_TOKEN_TTL_MS = 15 * 60 * 1000;
 const LIVE_WEBSOCKET_BASE =
   "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
 
@@ -16,6 +18,37 @@ export async function GET(request: Request) {
         error: "Please sign in to Idealy to open a Live voice session.",
       },
       { headers: { "Cache-Control": "no-store" }, status: 401 }
+    );
+  }
+
+  const { searchParams } = new URL(request.url);
+  const requestedLang = (
+    searchParams.get("lang") ||
+    request.headers.get("x-idealy-lang") ||
+    "en"
+  ).toLowerCase();
+
+  try {
+    await checkIpRateLimit(session.user.id, {
+      keyPrefix: "ip-rate-limit:idealy-live-session:user",
+      maxRequests: 8,
+      windowSeconds: 10 * 60,
+    });
+  } catch {
+    const message = requestedLang.startsWith("fr")
+      ? "Trop de sessions vocales Live. Attendez un peu avant de vous reconnecter."
+      : requestedLang.startsWith("es")
+        ? "Demasiadas sesiones de voz Live. Espera antes de volver a conectarte."
+        : "Too many Live voice sessions. Please wait before reconnecting.";
+    return NextResponse.json(
+      { configured: false, error: message },
+      {
+        headers: {
+          "Cache-Control": "no-store",
+          "Retry-After": String(10 * 60),
+        },
+        status: 429,
+      }
     );
   }
 
@@ -48,12 +81,6 @@ export async function GET(request: Request) {
     );
   }
 
-  const { searchParams } = new URL(request.url);
-  const requestedLang = (
-    searchParams.get("lang") ||
-    request.headers.get("x-idealy-lang") ||
-    "en"
-  ).toLowerCase();
   const requestedVoice = (
     searchParams.get("voice") ||
     request.headers.get("x-idealy-voice") ||
@@ -107,7 +134,7 @@ export async function GET(request: Request) {
         bidiGenerateContentSetup: {
           model: `models/${LIVE_MODEL}`,
         },
-        expireTime: new Date(now + 30 * 60 * 1000).toISOString(),
+        expireTime: new Date(now + LIVE_SESSION_TOKEN_TTL_MS).toISOString(),
         fieldMask: "model",
         newSessionExpireTime: new Date(now + 60 * 1000).toISOString(),
         uses: 1,
@@ -165,6 +192,11 @@ export async function GET(request: Request) {
     : requestedLang.startsWith("es")
       ? "Responde naturalmente en español, con frases claras y dinámicas."
       : "Respond naturally in English with clear, concise phrasing.";
+  const languageCode = requestedLang.startsWith("fr")
+    ? "fr-FR"
+    : requestedLang.startsWith("es")
+      ? "es-ES"
+      : "en-US";
 
   const systemInstruction = `You are Idealy's real-time voice studio companion running in the ${activeWay} Way. ${langPrompt} Help the user brainstorm architectures, fix UI issues, and steer live product builds without reading raw JSON or long code blocks aloud.`;
 
@@ -175,6 +207,7 @@ export async function GET(request: Request) {
     {
       configured: true,
       language: requestedLang,
+      languageCode,
       model: LIVE_MODEL,
       sampleRate: 16_000,
       systemInstruction,

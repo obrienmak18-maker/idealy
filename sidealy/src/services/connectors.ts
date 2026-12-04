@@ -3,11 +3,14 @@ import type { ConnectorDefinition } from "../components/connectors/default-conne
 /** Keep in sync with the executable connector manifest in plugin-engine. */
 export const CHAT_EXECUTABLE_CONNECTOR_IDS = new Set([
   "canva",
+  "exa",
+  "fal",
   "figma",
   "github",
   "google",
   "google-drive",
   "notion",
+  "pexels",
   "slack",
   "stripe",
   "supabase",

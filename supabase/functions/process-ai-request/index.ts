@@ -46,6 +46,7 @@ type LLMRequest = {
   workspaceStream?: boolean;
   squadRun?: boolean;
   language?: string;
+  connectors?: string[];
 };
 
 const DEFAULT_MODELS: Record<Provider, string> = {
@@ -783,6 +784,26 @@ Deno.serve(async (req) => {
     if (input.squadRun !== undefined && typeof input.squadRun !== 'boolean') return jsonError('squadRun must be boolean.', 400, headers);
     if (input.language !== undefined && typeof input.language !== 'string') return jsonError('language must be a string.', 400, headers);
     if (input.language !== undefined && !['fr','en','es'].includes(normalizeResponseLanguage(input.language))) return jsonError('Unsupported language.', 400, headers);
+    if (
+      input.connectors !== undefined &&
+      (!Array.isArray(input.connectors) ||
+        input.connectors.length > 20 ||
+        input.connectors.some(
+          (connector) =>
+            typeof connector !== "string" || connector.length > 80
+        ))
+    ) {
+      return jsonError('connectors must be an array of up to 20 connector IDs.', 400, headers);
+    }
+    const selectedToolConnectors = Array.isArray(input.connectors)
+      ? Array.from(
+          new Set(
+            input.connectors.filter((connector) =>
+              ["exa", "fal", "pexels"].includes(connector)
+            )
+          )
+        )
+      : [];
     if (input.workspaceStream === true && (!input.missionId || !isValidUUID(input.missionId))) return jsonError('workspaceStream requires a missionId.', 400, headers);
 
     if (input.intentOnly === true) {
@@ -856,6 +877,23 @@ Deno.serve(async (req) => {
     let resolution = await resolveConfiguredAIProvider(user.id, supabaseAdmin, provider, model, mode);
     const managed = resolution.mode !== 'byok';
     const intentCategory = input.intentCategory ?? 'EXECUTION';
+    if (
+      selectedToolConnectors.length > 0 &&
+      resolution.provider === "anthropic" &&
+      stream &&
+      !input.workspaceStream &&
+      input.planOnly !== true &&
+      input.squadRun !== true &&
+      !input.missionId &&
+      intentCategory !== "EXECUTION"
+    ) {
+      return jsonError(
+        "Selected connectors are not supported with the Anthropic provider yet. Choose a supported provider or deselect the connectors.",
+        422,
+        headers,
+        "CONNECTOR_PROVIDER_UNSUPPORTED"
+      );
+    }
     let energyRemaining: number | null = null;
 
     // Mission execution is billed by the canonical Power contract.
@@ -923,7 +961,8 @@ Deno.serve(async (req) => {
       input.squadRun !== true &&
       !input.missionId &&
       intentCategory !== "EXECUTION" &&
-      shouldUseChatTools(prompt) &&
+      (shouldUseChatTools(prompt) ||
+        selectedToolConnectors.length > 0) &&
       resolution.provider !== "anthropic";
 
     if (canUseChatTools) {
@@ -935,6 +974,7 @@ Deno.serve(async (req) => {
         messages,
         maxTokens,
         language: responseLanguage,
+        connectors: selectedToolConnectors,
         responseHeaders: headers,
         requestSignal: req.signal,
       });

@@ -1,8 +1,13 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
 import { Mic, MicOff, PhoneOff, Radio, Volume2 } from "lucide-react";
-import { LiveAudioClient, type LiveSessionStatus } from "@/lib/ai/live-audio-client";
+import { useEffect, useRef, useState } from "react";
+import {
+  LiveAudioClient,
+  type LiveSessionStatus,
+} from "@/lib/ai/live-audio-client";
+import { getFirebaseBearerHeaders } from "@/lib/firebase/client";
+import { useTranslation } from "@/lib/i18n/provider";
 
 type LiveVoiceDialogProps = {
   isOpen: boolean;
@@ -15,10 +20,53 @@ export function LiveVoiceDialog({
   onClose,
   wayName = "Ninja",
 }: LiveVoiceDialogProps) {
+  const { language } = useTranslation();
+  const locale = language.startsWith("fr")
+    ? "fr"
+    : language.startsWith("es")
+      ? "es"
+      : "en";
+  const copy = {
+    en: {
+      close: "End voice session",
+      connecting: "Connecting to Gemini Live…",
+      ended: "Voice session ended",
+      listening: (name: string) => `${name} is listening`,
+      mute: "Mute microphone",
+      speaking: (name: string) => `${name} is speaking`,
+      title: "Live voice",
+      unmute: "Unmute microphone",
+      you: "You",
+    },
+    es: {
+      close: "Finalizar sesión de voz",
+      connecting: "Conectando con Gemini Live…",
+      ended: "Sesión de voz finalizada",
+      listening: (name: string) => `${name} te escucha`,
+      mute: "Silenciar micrófono",
+      speaking: (name: string) => `${name} te responde`,
+      title: "Voz en directo",
+      unmute: "Activar micrófono",
+      you: "Tú",
+    },
+    fr: {
+      close: "Terminer la session vocale",
+      connecting: "Connexion à Gemini Live…",
+      ended: "Session vocale terminée",
+      listening: (name: string) => `${name} vous écoute`,
+      mute: "Couper le micro",
+      speaking: (name: string) => `${name} vous répond`,
+      title: "Voix en direct",
+      unmute: "Activer le micro",
+      you: "Vous",
+    },
+  }[locale];
   const [status, setStatus] = useState<LiveSessionStatus>("disconnected");
   const [isMuted, setIsMuted] = useState(false);
   const [audioLevel, setAudioLevel] = useState(0);
-  const [transcripts, setTranscripts] = useState<Array<{ text: string; isUser: boolean }>>([]);
+  const [transcripts, setTranscripts] = useState<
+    Array<{ text: string; isUser: boolean }>
+  >([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const clientRef = useRef<LiveAudioClient | null>(null);
 
@@ -26,26 +74,45 @@ export function LiveVoiceDialog({
     if (isOpen) {
       setErrorMessage(null);
       setTranscripts([]);
+      setIsMuted(false);
+      setAudioLevel(0);
       const client = new LiveAudioClient({
+        onAudioLevel: (lvl) => setAudioLevel(lvl),
+        onError: (err) => setErrorMessage(err),
         onStatusChange: (s) => setStatus(s),
         onTranscription: (text, isUser) => {
-          setTranscripts((prev) => [...prev.slice(-10), { text, isUser }]);
+          setTranscripts((prev) => {
+            const last = prev.at(-1);
+            if (!last || last.isUser !== isUser) {
+              return [...prev.slice(-10), { isUser, text }];
+            }
+
+            const nextText = text.startsWith(last.text)
+              ? text
+              : `${last.text}${/^\s/.test(text) ? "" : " "}${text}`;
+            return [...prev.slice(0, -1), { isUser, text: nextText }];
+          });
         },
-        onError: (err) => setErrorMessage(err),
-        onAudioLevel: (lvl) => setAudioLevel(lvl),
       });
       clientRef.current = client;
-      client.connect();
+      let active = true;
+      void getFirebaseBearerHeaders()
+        .catch(() => ({}))
+        .then((headers) => {
+          if (active) {
+            return client.connect(language, headers);
+          }
+        });
 
       return () => {
+        active = false;
         client.disconnect();
         clientRef.current = null;
       };
-    } else {
-      clientRef.current?.disconnect();
-      clientRef.current = null;
     }
-  }, [isOpen]);
+    clientRef.current?.disconnect();
+    clientRef.current = null;
+  }, [isOpen, language]);
 
   const toggleMute = () => {
     if (clientRef.current) {
@@ -60,7 +127,9 @@ export function LiveVoiceDialog({
     onClose();
   };
 
-  if (!isOpen) return null;
+  if (!isOpen) {
+    return null;
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-md p-4 animate-in fade-in duration-200">
@@ -70,7 +139,7 @@ export function LiveVoiceDialog({
           <div className="flex items-center gap-2">
             <Radio className="size-4 animate-pulse text-emerald-500" />
             <h3 className="text-sm font-semibold text-foreground">
-              Live Voice Session (Gemini 3.8 Live)
+              {copy.title}
             </h3>
           </div>
           <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
@@ -97,11 +166,12 @@ export function LiveVoiceDialog({
           </div>
 
           <p className="mt-4 text-xs font-medium text-muted-foreground">
-            {status === "connecting" && "Connecting to real-time voice stream…"}
-            {status === "listening" && "Idealy is listening…"}
-            {status === "speaking" && "Idealy is speaking…"}
+            {status === "connecting" && copy.connecting}
+            {status === "connected" && copy.listening(wayName)}
+            {status === "listening" && copy.listening(wayName)}
+            {status === "speaking" && copy.speaking(wayName)}
             {status === "error" && (errorMessage || "Voice connection error")}
-            {status === "disconnected" && "Session ended"}
+            {status === "disconnected" && copy.ended}
           </p>
         </div>
 
@@ -109,8 +179,13 @@ export function LiveVoiceDialog({
         {transcripts.length > 0 && (
           <div className="max-h-24 overflow-y-auto rounded-lg border border-border/40 bg-background/50 p-2.5 text-xs text-muted-foreground space-y-1">
             {transcripts.map((t, idx) => (
-              <p key={idx} className={t.isUser ? "text-primary" : "text-foreground"}>
-                <span className="font-semibold">{t.isUser ? "You" : "Idealy"} : </span>
+              <p
+                className={t.isUser ? "text-primary" : "text-foreground"}
+                key={idx}
+              >
+                <span className="font-semibold">
+                  {t.isUser ? copy.you : wayName} :{" "}
+                </span>
                 {t.text}
               </p>
             ))}
@@ -120,23 +195,27 @@ export function LiveVoiceDialog({
         {/* Actions Controls */}
         <div className="mt-6 flex items-center justify-center gap-4">
           <button
-            type="button"
-            onClick={toggleMute}
             className={`grid size-12 place-items-center rounded-full border transition-colors ${
               isMuted
                 ? "border-amber-500/50 bg-amber-500/10 text-amber-500"
                 : "border-border/60 bg-muted/60 text-foreground hover:bg-muted"
             }`}
-            title={isMuted ? "Unmute microphone" : "Mute microphone"}
+            onClick={toggleMute}
+            title={isMuted ? copy.unmute : copy.mute}
+            type="button"
           >
-            {isMuted ? <MicOff className="size-5" /> : <Mic className="size-5" />}
+            {isMuted ? (
+              <MicOff className="size-5" />
+            ) : (
+              <Mic className="size-5" />
+            )}
           </button>
 
           <button
-            type="button"
-            onClick={handleHangup}
             className="grid size-12 place-items-center rounded-full bg-red-600 text-white shadow-lg transition-transform hover:scale-105 active:scale-95"
-            title="End call"
+            onClick={handleHangup}
+            title={copy.close}
+            type="button"
           >
             <PhoneOff className="size-5" />
           </button>

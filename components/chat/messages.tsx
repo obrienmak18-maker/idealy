@@ -71,10 +71,6 @@ function PureMessages({
     typeof metadata?.missionSquadStatus === "string"
       ? metadata.missionSquadStatus
       : null;
-  const missionIsActive =
-    missionSquadStatus === "building" ||
-    missionSquadStatus === "reviewing" ||
-    missionSquadStatus === "auto_correction_started";
   const [activeHomeTab, setActiveHomeTab] = useState<
     "suggestions" | "templates" | "specification"
   >("suggestions");
@@ -221,6 +217,25 @@ function PureMessages({
             part.type === "text" && /plan enregistré pour/i.test(part.text)
         )
     )?.id;
+  const latestUserText =
+    messages.at(-1)?.role === "user"
+      ? (messages
+          .at(-1)
+          ?.parts.filter((part) => part.type === "text")
+          .map((part) => part.text)
+          .join(" ") ?? "")
+      : "";
+  const pendingAgentToken = latestUserText.match(
+    /(?:^|\s)@([A-Za-z][A-Za-z0-9_-]{1,39})\b/
+  )?.[1];
+  const pendingAgent =
+    pendingAgentToken?.toLowerCase() === "alvin"
+      ? alvinMessenger
+      : activeWayData?.agents.find(
+          (agent) =>
+            agent.name.toLowerCase() === pendingAgentToken?.toLowerCase()
+        );
+  const pendingSpeaker = pendingAgent ?? chiefAgent ?? alvinMessenger;
 
   return (
     <div className="relative flex-1 bg-background overflow-hidden">
@@ -392,16 +407,8 @@ function PureMessages({
             {status === "submitted" &&
               messages.at(-1)?.role !== "assistant" && (
                 <ThinkingMessage
-                  agentAvatar={
-                    missionIsActive || !!missionId
-                      ? (chiefAgent?.avatarUrl ?? alvinMessenger.avatarUrl)
-                      : alvinMessenger.avatarUrl
-                  }
-                  agentName={
-                    missionIsActive || !!missionId
-                      ? (chiefAgent?.name ?? "Chef d'équipe")
-                      : alvinMessenger.name
-                  }
+                  agentAvatar={pendingSpeaker.avatarUrl}
+                  agentName={pendingSpeaker.name}
                 />
               )}
 

@@ -90,6 +90,7 @@ import {
   updateIdealyMission,
 } from "@/lib/idealy/backend-adapter";
 import { getIdealyAiFunctionUrl } from "@/lib/idealy/config";
+import { getConnectorDefinition } from "@/lib/idealy/connectors";
 import {
   type DesignSpecification,
   designSpecificationToPrompt,
@@ -114,6 +115,34 @@ export const maxDuration = 300;
 
 function shouldUseIdealyEdgeProvider() {
   return process.env.IDEALY_AI_PROVIDER === "supabase-function";
+}
+
+type ConnectorFallbackToolName = "webSearch" | "generateImage" | "searchImages";
+
+function getConnectorFallbackToolNames(
+  connectors: string[]
+): ConnectorFallbackToolName[] {
+  const names: ConnectorFallbackToolName[] = [];
+  if (
+    connectors.includes("exa") &&
+    (process.env.EXA_API_KEY?.trim() ||
+      process.env.EXA_AI_API_KEY?.trim() ||
+      process.env.EXA_AI_API_kEY?.trim())
+  ) {
+    names.push("webSearch");
+  }
+  if (
+    connectors.includes("fal") &&
+    (process.env.FAL_KEY?.trim() ||
+      process.env.FAL_AI_API_KEY?.trim() ||
+      process.env.FAL_API_KEY?.trim())
+  ) {
+    names.push("generateImage");
+  }
+  if (connectors.includes("pexels") && process.env.PEXELS_API_KEY?.trim()) {
+    names.push("searchImages");
+  }
+  return names;
 }
 
 function localizeChatStreamError(
@@ -388,11 +417,10 @@ function getChatWaitingMessage(
       : "en";
   if (key === "modelSlow") {
     return locale === "en"
-      ? (modelName || "The model") + " is taking a little longer than usual…"
+      ? `${modelName || "The model"} is taking a little longer than usual…`
       : locale === "es"
-        ? (modelName || "El modelo") +
-          " está tardando un poco más de lo habitual…"
-        : (modelName || "Le modèle") + " met un peu plus de temps que prévu…";
+        ? `${modelName || "El modelo"} está tardando un poco más de lo habitual…`
+        : `${modelName || "Le modèle"} met un peu plus de temps que prévu…`;
   }
   const messages = {
     en: {
@@ -466,6 +494,7 @@ async function streamIdealyEdgeResponse({
   language,
   requestedAgent,
   requestedAgents,
+  connectors,
   provider,
   model,
 }: {
@@ -484,6 +513,7 @@ async function streamIdealyEdgeResponse({
   language?: string | null;
   requestedAgent?: string | null;
   requestedAgents?: string[];
+  connectors?: string[];
   provider?: string;
   model?: string;
 }) {
@@ -503,6 +533,7 @@ async function streamIdealyEdgeResponse({
       mode: "auto",
       ...(provider ? { provider } : {}),
       ...(model ? { model } : {}),
+      connectors: connectors ?? [],
       language: language ?? "en",
       prompt: getIdealyPrompt(messages),
       stream: true,
@@ -682,6 +713,7 @@ export async function POST(request: Request) {
           for (const chunk of demoText.match(/.{1,18}(?:\s|$)/g) ?? [
             demoText,
           ]) {
+            // biome-ignore lint/performance/noAwaitInLoops: Preserve ordered, cancellable progressive streaming.
             if (!(await waitForDemoChunk(request.signal, demoChunkDelayMs))) {
               return;
             }
@@ -689,6 +721,7 @@ export async function POST(request: Request) {
           }
           writer.write({ id: textId, type: "text-end" });
           for (let end = 160; end <= demoCode.length; end += 160) {
+            // biome-ignore lint/performance/noAwaitInLoops: Preserve ordered, cancellable code streaming.
             if (!(await waitForDemoChunk(request.signal, demoChunkDelayMs))) {
               return;
             }
@@ -771,7 +804,7 @@ export async function POST(request: Request) {
             Math.abs(left.createdAt.getTime() - target.createdAt) -
             Math.abs(right.createdAt.getTime() - target.createdAt)
         );
-        targetMessage = exactMatches[0];
+        [targetMessage] = exactMatches;
       }
 
       if (!targetMessage) {
@@ -840,6 +873,30 @@ export async function POST(request: Request) {
       .filter((name): name is string => !!name);
     const requestedAgents = resolvedAgents.slice(0, 3);
     const requestedAgent = requestedAgents[0] ?? null;
+    const connectorCandidates = [
+      ...(Array.isArray(requestBody.connectors) ? requestBody.connectors : []),
+      ...(request.headers.get("x-idealy-connectors") ?? "").split(","),
+    ];
+    const selectedServerConnectors = Array.from(
+      new Set(
+        connectorCandidates
+          .filter(
+            (candidate): candidate is string => typeof candidate === "string"
+          )
+          .map((candidate) => candidate.trim().toLowerCase())
+          .filter((candidate) => ["exa", "fal", "pexels"].includes(candidate))
+      )
+    ).filter(
+      (connectorId) =>
+        getConnectorDefinition(connectorId)?.availability === "configured"
+    );
+    const selectedFallbackToolNames = getConnectorFallbackToolNames(
+      selectedServerConnectors
+    );
+    const hasSelectedServerConnectors = selectedServerConnectors.length > 0;
+    const selectedConnectorFallbackInstruction = hasSelectedServerConnectors
+      ? `\n\n[SELECTED CONNECTOR FALLBACK]\nOnly these selected connectors have configured direct-server fallback tools: ${selectedFallbackToolNames.join(", ") || "none"}. Do not claim to use another connector or delegate connector work. If the selected connector is unavailable on this fallback path, say the Edge request failed and the connector cannot be used in this response.`
+      : "";
 
     // Fast, resilient interceptor for conversational greetings across all environments
     if (lastUserPrompt && isSimpleGreeting(lastUserPrompt)) {
@@ -1026,7 +1083,7 @@ export async function POST(request: Request) {
 
     const modelInputMessages = uiMessages.map((uiMessage) => {
       const parts = (
-        uiMessage.parts as unknown as Array<Record<string, unknown>>
+        uiMessage.parts as unknown as Record<string, unknown>[]
       ).flatMap((part) => {
         if (part.type !== "file") {
           return [part];
@@ -1135,23 +1192,6 @@ export async function POST(request: Request) {
           clearHealthCheckTimer();
         };
 
-        const userWay = getUserWayFromRequest(
-          request,
-          requestBody?.selectedWay
-        );
-        const userTone = getUserToneFromRequest(
-          request,
-          requestBody?.selectedTone
-        );
-        const userDisplayName = getUserDisplayNameFromRequest(
-          request,
-          requestBody?.selectedUserName
-        );
-        const userLanguage = getUserLanguageFromRequest(
-          request,
-          requestBody?.selectedLanguage
-        );
-
         const lastUserText =
           message?.role === "user"
             ? getTextFromMessageParts(message).trim()
@@ -1177,7 +1217,7 @@ export async function POST(request: Request) {
           return;
         }
 
-        if (shouldUseIdealyEdgeProvider()) {
+        if (shouldUseIdealyEdgeProvider() || hasSelectedServerConnectors) {
           let intentCategory: "CONVERSATION" | "IDEATION" | "EXECUTION" =
             "CONVERSATION";
           const idealyPrompt =
@@ -1293,7 +1333,7 @@ export async function POST(request: Request) {
             if (intentCategory === "EXECUTION" && missionId && missionPlan) {
               const assistantId = generateId();
               dataStream.write({ id: assistantId, type: "text-start" });
-              const agentPrefix = requestedAgent ? "@" + requestedAgent : null;
+              const agentPrefix = requestedAgent ? `@${requestedAgent}` : null;
               const planMessage = userLanguage?.startsWith("en")
                 ? agentPrefix
                   ? agentPrefix +
@@ -1329,6 +1369,7 @@ export async function POST(request: Request) {
             } else {
               try {
                 await streamIdealyEdgeResponse({
+                  connectors: selectedServerConnectors,
                   dataStream,
                   designSpecification: missionPlan?.design,
                   idempotencyKey: `${idempotencyKey}:run`,
@@ -1373,20 +1414,22 @@ export async function POST(request: Request) {
                           activeTools:
                             isReasoningModel && !supportsTools
                               ? []
-                              : [
-                                  "getWeather",
-                                  "createDocument",
-                                  "editDocument",
-                                  "updateDocument",
-                                  "requestSuggestions",
-                                  "searchImages",
-                                  "generateImage",
-                                  "dispatchSubAgents",
-                                  "webSearch",
-                                  "executeSandbox",
-                                  "generateVideo",
-                                  "renderWidget",
-                                ],
+                              : hasSelectedServerConnectors
+                                ? selectedFallbackToolNames
+                                : [
+                                    "getWeather",
+                                    "createDocument",
+                                    "editDocument",
+                                    "updateDocument",
+                                    "requestSuggestions",
+                                    "searchImages",
+                                    "generateImage",
+                                    "dispatchSubAgents",
+                                    "webSearch",
+                                    "executeSandbox",
+                                    "generateVideo",
+                                    "renderWidget",
+                                  ],
                           instructions: `${systemPrompt({
                             language: userLanguage,
                             requestHints,
@@ -1394,7 +1437,7 @@ export async function POST(request: Request) {
                             userDisplayName,
                             userTone,
                             userWay,
-                          })}\n\n[DSH/IDEALY ENGINEERING STANDARDS]\nHandle errors explicitly with recovery states, maintain 390px+ responsive layouts without overflow, support accessible dark/light themes, keep strings localized, and build complete interactive files via createDocument without placeholders. Use believable product copy, avoid lorem ipsum and decorative emoji icons, split substantial interfaces into reusable modules, and review the design at 390px, 820px, and 1440px before finishing.${selectedAgentsInstruction(requestedAgents, userLanguage)}`,
+                          })}\n\n[DSH/IDEALY ENGINEERING STANDARDS]\nHandle errors explicitly with recovery states, maintain 390px+ responsive layouts without overflow, support accessible dark/light themes, keep strings localized, and build complete interactive files via createDocument without placeholders. Use believable product copy, avoid lorem ipsum and decorative emoji icons, split substantial interfaces into reusable modules, and review the design at 390px, 820px, and 1440px before finishing.${selectedConnectorFallbackInstruction}${hasSelectedServerConnectors ? "" : selectedAgentsInstruction(requestedAgents, userLanguage)}`,
                           messages: modelMessages,
                           model: getLanguageModel(activeModelId),
                           onAbort() {
@@ -1498,20 +1541,22 @@ export async function POST(request: Request) {
                   activeTools:
                     isReasoningModel && !supportsTools
                       ? []
-                      : [
-                          "getWeather",
-                          "createDocument",
-                          "editDocument",
-                          "updateDocument",
-                          "requestSuggestions",
-                          "searchImages",
-                          "generateImage",
-                          "dispatchSubAgents",
-                          "webSearch",
-                          "executeSandbox",
-                          "generateVideo",
-                          "renderWidget",
-                        ],
+                      : hasSelectedServerConnectors
+                        ? selectedFallbackToolNames
+                        : [
+                            "getWeather",
+                            "createDocument",
+                            "editDocument",
+                            "updateDocument",
+                            "requestSuggestions",
+                            "searchImages",
+                            "generateImage",
+                            "dispatchSubAgents",
+                            "webSearch",
+                            "executeSandbox",
+                            "generateVideo",
+                            "renderWidget",
+                          ],
                   instructions: `${systemPrompt({
                     language: userLanguage,
                     requestHints,
@@ -1519,7 +1564,7 @@ export async function POST(request: Request) {
                     userDisplayName,
                     userTone,
                     userWay,
-                  })}\n\n[DSH/IDEALY ENGINEERING STANDARDS]\nHandle errors explicitly with recovery states, maintain 390px+ responsive layouts without overflow, support accessible dark/light themes, keep strings localized, and build complete interactive files via createDocument without placeholders. Use believable product copy, avoid lorem ipsum and decorative emoji icons, split substantial interfaces into reusable modules, and review the design at 390px, 820px, and 1440px before finishing.${selectedAgentsInstruction(requestedAgents, userLanguage)}`,
+                  })}\n\n[DSH/IDEALY ENGINEERING STANDARDS]\nHandle errors explicitly with recovery states, maintain 390px+ responsive layouts without overflow, support accessible dark/light themes, keep strings localized, and build complete interactive files via createDocument without placeholders. Use believable product copy, avoid lorem ipsum and decorative emoji icons, split substantial interfaces into reusable modules, and review the design at 390px, 820px, and 1440px before finishing.${selectedConnectorFallbackInstruction}${hasSelectedServerConnectors ? "" : selectedAgentsInstruction(requestedAgents, userLanguage)}`,
                   messages: modelMessages,
                   model: getLanguageModel(activeModelId),
                   onAbort() {

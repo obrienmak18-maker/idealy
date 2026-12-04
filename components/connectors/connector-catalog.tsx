@@ -2,9 +2,9 @@
 
 import { Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { getFirebaseBearerHeaders } from "@/lib/firebase/client";
 import type { ConnectorDefinition } from "@/lib/idealy/connectors";
 import { Input } from "../ui/input";
-import { getFirebaseBearerHeaders } from "@/lib/firebase/client";
 import { ConnectorCard } from "./connector-card";
 
 type IntegrationStatus = {
@@ -12,19 +12,8 @@ type IntegrationStatus = {
   status: string;
   serverReady?: boolean;
   displayName?: string | null;
+  connectionType?: string | null;
 };
-
-const VISIBLE_PROVIDERS = new Set([
-  "github",
-  "supabase",
-  "stripe",
-  "vercel",
-  "canva",
-  "figma",
-  "google-drive",
-  "notion",
-  "slack",
-]);
 
 export function ConnectorCatalog({
   connectors,
@@ -56,19 +45,25 @@ export function ConnectorCatalog({
         throw new Error("Connectez-vous pour relier vos propres comptes.");
       }
       if (!response.ok) {
-        throw new Error("Le statut des comptes est momentanément indisponible.");
+        throw new Error(
+          "Le statut des comptes est momentanément indisponible."
+        );
       }
-      const payload = await response.json() as {
+      const payload = (await response.json()) as {
         integrations?: IntegrationStatus[];
       };
       if (active) {
         setConnectServiceState("ready");
-        setStatuses(Array.isArray(payload.integrations) ? payload.integrations : []);
+        setStatuses(
+          Array.isArray(payload.integrations) ? payload.integrations : []
+        );
       }
     })().catch((error: unknown) => {
       if (active) {
         setConnectServiceState("unavailable");
-        setNotice(error instanceof Error ? error.message : "Statut indisponible.");
+        setNotice(
+          error instanceof Error ? error.message : "Statut indisponible."
+        );
       }
     });
     return () => {
@@ -81,7 +76,7 @@ export function ConnectorCatalog({
     [statuses]
   );
   const visible = connectors.filter((connector) => {
-    if (!VISIBLE_PROVIDERS.has(connector.provider)) {
+    if (connector.availability === "deprecated") {
       return false;
     }
     const value =
@@ -114,17 +109,29 @@ export function ConnectorCatalog({
       </div>
       <div className="divide-y divide-outline-variant/60 overflow-hidden rounded-2xl border border-outline-variant/70 bg-surface-container-low">
         {visible.map((connector) => {
-          const canonicalProvider = connector.provider === "google" ? "google-drive" : connector.provider;
-          const status = statusByProvider.get(canonicalProvider) ?? statusByProvider.get(connector.id);
+          const canonicalProvider =
+            connector.provider === "google"
+              ? "google-drive"
+              : connector.provider;
+          const status =
+            statusByProvider.get(canonicalProvider) ??
+            statusByProvider.get(connector.id);
           return (
             <ConnectorCard
-              connected={status?.status === "active" && status.serverReady === true}
+              connected={
+                status?.status === "active" && status.serverReady === true
+              }
               connector={connector}
               connectServiceState={connectServiceState}
               connectUnavailableReason={notice}
               displayName={status?.displayName ?? null}
               key={connector.id}
-              managed={connector.availability === "configured"}
+              managed={
+                connector.auth !== "oauth2" &&
+                status?.status === "available" &&
+                status.serverReady === true
+              }
+              serverStatus={status ?? null}
             />
           );
         })}

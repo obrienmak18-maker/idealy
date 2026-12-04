@@ -1,6 +1,7 @@
 "use client";
 import type { UseChatHelpers } from "@ai-sdk/react";
 import { AlertTriangle, CheckCircle2, Clock } from "lucide-react";
+import Image from "next/image";
 import { useCallback } from "react";
 import { IdealyMark } from "@/components/branding/idealy-logo";
 import type { Vote } from "@/lib/db/schema";
@@ -340,23 +341,12 @@ const PurePreviewMessage = ({
     activeWayData?.agents?.find((agent) => agent.isChief) ??
     activeWayData?.agents?.[0];
 
-  // Alvin is the messenger who greets and clarifies requirements until the squad begins execution.
-  // When tools (such as createDocument, plan, mission) are invoked, the squad chief takes over execution.
   const explicitlyRequestedAgent = requestedAgentName
     ? activeWayData?.agents.find((agent) => agent.name === requestedAgentName)
     : undefined;
-  const hasExecutionArtifacts = message.parts?.some(
-    (part) =>
-      part.type.startsWith("tool-") ||
-      part.type === "data-idealy-mission" ||
-      part.type === "data-idealy-plan"
-  );
-  const activeAgent = isAlvinRequested
-    ? alvinMessenger
-    : (explicitlyRequestedAgent ??
-      (hasExecutionArtifacts
-        ? (chiefAgent ?? alvinMessenger)
-        : alvinMessenger));
+  const activeAgent =
+    explicitlyRequestedAgent ??
+    (isAlvinRequested ? alvinMessenger : (chiefAgent ?? alvinMessenger));
   const agentName = activeAgent.name;
   const agentRole = activeAgent.role;
   const agentAvatar = activeAgent.avatarUrl;
@@ -770,11 +760,13 @@ const PurePreviewMessage = ({
             <div className="flex items-center gap-2 pt-0.5 flex-wrap">
               <div className="relative flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-sky-500/20 to-violet-500/20 ring-1 ring-sky-400/30">
                 {agentAvatar ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <Image
                     alt={agentName}
                     className="size-full object-cover"
+                    fill
+                    sizes="28px"
                     src={agentAvatar}
+                    unoptimized
                   />
                 ) : (
                   <IdealyMark className="size-3.5" size={14} />
@@ -806,31 +798,31 @@ export const ThinkingMessage = ({
 }: {
   agentName?: string;
   agentAvatar?: string;
-} = {}) => {
-  return (
-    <div
-      className="group/message w-full"
-      data-role="assistant"
-      data-testid="message-assistant-loading"
-    >
-      <div className="flex items-start gap-3">
-        <div className="flex h-[calc(13px*1.65)] shrink-0 items-center">
-          <div className="relative flex size-7 items-center justify-center overflow-hidden rounded-lg bg-gradient-to-br from-sky-500/20 to-violet-500/20 ring-1 ring-sky-400/30 animate-pulse">
-            {agentAvatar ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                alt={agentName}
-                className="size-full object-cover"
-                src={agentAvatar}
-              />
-            ) : (
-              <IdealyMark className="size-4" size={16} />
-            )}
-          </div>
+} = {}) => (
+  <div
+    className="group/message w-full"
+    data-role="assistant"
+    data-testid="message-assistant-loading"
+  >
+    <div className="flex items-start gap-3">
+      <div className="flex h-[calc(13px*1.65)] shrink-0 items-center">
+        <div className="relative flex size-7 items-center justify-center overflow-hidden rounded-lg bg-gradient-to-br from-sky-500/20 to-violet-500/20 ring-1 ring-sky-400/30 animate-pulse">
+          {agentAvatar ? (
+            <Image
+              alt={agentName}
+              className="size-full object-cover"
+              fill
+              sizes="28px"
+              src={agentAvatar}
+              unoptimized
+            />
+          ) : (
+            <IdealyMark className="size-4" size={16} />
+          )}
         </div>
-
-        <WaitingText />
       </div>
+
+      <WaitingText />
     </div>
-  );
-};
+  </div>
+);
