@@ -95,6 +95,7 @@ import {
   type DesignSpecification,
   designSpecificationToPrompt,
 } from "@/lib/idealy/design-engine";
+import { type IdealyRoute, routeIdealyRequest } from "@/lib/idealy/routing";
 import {
   commitFreeGeneration,
   FREE_QUOTA_EXCEEDED_MESSAGE,
@@ -573,10 +574,34 @@ async function streamIdealyEdgeResponse({
   }
 
   const assistantId = generateId();
+  let reasoningId: string | null = null;
+  let reasoningStarted = false;
   let textStarted = false;
 
+  const endReasoning = () => {
+    if (reasoningStarted && reasoningId) {
+      dataStream.write({ id: reasoningId, type: "reasoning-end" });
+      reasoningStarted = false;
+    }
+  };
+
   for await (const event of readIdealyEdgeStream(response)) {
+    if (event.kind === "reasoning") {
+      if (!reasoningStarted) {
+        reasoningId = generateId();
+        dataStream.write({ id: reasoningId, type: "reasoning-start" });
+        reasoningStarted = true;
+      }
+      dataStream.write({
+        delta: event.text,
+        id: reasoningId as string,
+        type: "reasoning-delta",
+      });
+      continue;
+    }
+
     if (event.kind === "text") {
+      endReasoning();
       if (!textStarted) {
         dataStream.write({ id: assistantId, type: "text-start" });
         textStarted = true;
@@ -604,6 +629,7 @@ async function streamIdealyEdgeResponse({
     });
   }
 
+  endReasoning();
   if (textStarted) {
     dataStream.write({ id: assistantId, type: "text-end" });
   }
@@ -647,6 +673,39 @@ function waitForDemoChunk(signal: AbortSignal, delayMs: number) {
   });
 }
 
+const PLACEHOLDER_CHAT_TITLES = new Set([
+  "nouvelle discussion",
+  "new chat",
+  "nueva conversación",
+  "nueva conversacion",
+]);
+
+function getDefaultChatTitle(language?: string | null): string {
+  const normalized = language?.toLowerCase() ?? "";
+  if (normalized.startsWith("en")) return "New chat";
+  if (normalized.startsWith("es")) return "Nueva conversación";
+  return "Nouvelle discussion";
+}
+
+function isPlaceholderChatTitle(title?: string | null): boolean {
+  const normalized = title?.trim().toLowerCase() ?? "";
+  return !normalized || PLACEHOLDER_CHAT_TITLES.has(normalized);
+}
+
+function getFallbackChatTitle(
+  prompt: string,
+  language?: string | null
+): string {
+  const cleaned = prompt
+    .replace(/@[A-Za-z0-9_-]{2,40}/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) {
+    return getDefaultChatTitle(language);
+  }
+  return cleaned.length > 64 ? `${cleaned.slice(0, 61).trimEnd()}…` : cleaned;
+}
+
 export { getStreamContext };
 
 export async function POST(request: Request) {
@@ -671,14 +730,49 @@ export async function POST(request: Request) {
       const demoLanguage =
         getUserLanguageFromRequest(request, requestBody.selectedLanguage) ??
         "en";
+      const demoWay = getUserWayFromRequest(request, requestBody.selectedWay);
+      const demoTone = getUserToneFromRequest(
+        request,
+        requestBody.selectedTone
+      );
+      const demoDisplayName = getUserDisplayNameFromRequest(
+        request,
+        requestBody.selectedUserName
+      );
+      const demoRoster = getMissionAgentRoster(demoWay);
+      const demoStructuredAgents: string[] = Array.isArray(requestBody?.agents)
+        ? requestBody.agents
+        : [];
+      const demoHeaderAgents = (request.headers.get("x-idealy-agents") ?? "")
+        .split(",")
+        .map((s: string) => s.trim())
+        .filter(Boolean);
+      const demoMentioned =
+        lastUserPrompt.match(/(?:^|\s)@([A-Za-z0-9_-]{2,40})/)?.[1] ?? null;
+      const demoRequestedAgent =
+        [
+          ...demoStructuredAgents,
+          ...demoHeaderAgents,
+          ...(demoMentioned ? [demoMentioned] : []),
+        ]
+          .map(
+            (candidate) =>
+              demoRoster.find(
+                (agent) => agent.name.toLowerCase() === candidate.toLowerCase()
+              )?.name
+          )
+          .find((name): name is string => !!name) ?? null;
 
       if (isSimpleGreeting(lastUserPrompt)) {
         const demoStream = createUIMessageStream({
           execute: async ({ writer }) => {
             const textId = generateId();
             const reply = getGreetingReply({
+              agentName: demoRequestedAgent,
+              displayName: demoDisplayName,
               language: demoLanguage,
-              way: "professional",
+              tone: demoTone,
+              way: demoWay,
             });
             writer.write({ id: textId, type: "text-start" });
             writer.write({ delta: reply, id: textId, type: "text-delta" });
@@ -688,6 +782,8 @@ export async function POST(request: Request) {
         });
         return createUIMessageStreamResponse({ stream: demoStream });
       }
+
+      const demoTitle = getFallbackChatTitle(lastUserPrompt, demoLanguage);
 
       const demoText = demoLanguage.startsWith("fr")
         ? "J’ai compris votre idée. En mode démonstration, les agents Idealy prennent le relais : l’Architecte structure la mission, le Builder prépare le premier écran et le Reviewer vérifie la cohérence. L’aperçu s’ouvre dans l’espace de création."
@@ -701,37 +797,72 @@ export async function POST(request: Request) {
         execute: async ({ writer }) => {
           const textId = generateId();
           const documentId = generateId();
-          writer.write({ data: "code", type: "data-kind" });
-          writer.write({ data: documentId, type: "data-id" });
-          writer.write({ data: "Mission workspace", type: "data-title" });
-          writer.write({
-            data: injectFreeIdealyBadge(demoPreview, true),
-            type: "data-preview",
-          });
-          writer.write({ data: true, type: "data-clear" });
-          writer.write({ id: textId, type: "text-start" });
+          const writeIfActive = (
+            part: Parameters<typeof writer.write>[0]
+          ): boolean => {
+            if (request.signal.aborted) {
+              return false;
+            }
+            try {
+              writer.write(part);
+              return true;
+            } catch {
+              return false;
+            }
+          };
+          if (
+            !(
+              writeIfActive({ data: "code", type: "data-kind" }) &&
+              writeIfActive({ data: documentId, type: "data-id" }) &&
+              writeIfActive({
+                data: "Mission workspace",
+                type: "data-title",
+              }) &&
+              writeIfActive({
+                data: demoTitle,
+                type: "data-chat-title",
+              }) &&
+              writeIfActive({
+                data: injectFreeIdealyBadge(demoPreview, true),
+                type: "data-preview",
+              }) &&
+              writeIfActive({ data: true, type: "data-clear" }) &&
+              writeIfActive({ id: textId, type: "text-start" })
+            )
+          ) {
+            return;
+          }
           for (const chunk of demoText.match(/.{1,18}(?:\s|$)/g) ?? [
             demoText,
           ]) {
-            // biome-ignore lint/performance/noAwaitInLoops: Preserve ordered, cancellable progressive streaming.
             if (!(await waitForDemoChunk(request.signal, demoChunkDelayMs))) {
               return;
             }
-            writer.write({ delta: chunk, id: textId, type: "text-delta" });
+            if (
+              !writeIfActive({ delta: chunk, id: textId, type: "text-delta" })
+            ) {
+              return;
+            }
           }
-          writer.write({ id: textId, type: "text-end" });
+          if (!writeIfActive({ id: textId, type: "text-end" })) {
+            return;
+          }
           for (let end = 160; end <= demoCode.length; end += 160) {
-            // biome-ignore lint/performance/noAwaitInLoops: Preserve ordered, cancellable code streaming.
             if (!(await waitForDemoChunk(request.signal, demoChunkDelayMs))) {
               return;
             }
-            writer.write({
-              data: demoCode.slice(0, end),
-              type: "data-codeDelta",
-            });
+            if (
+              !writeIfActive({
+                data: demoCode.slice(0, end),
+                type: "data-codeDelta",
+              })
+            ) {
+              return;
+            }
           }
-          writer.write({ data: demoCode, type: "data-codeDelta" });
-          writer.write({ data: true, type: "data-finish" });
+          if (writeIfActive({ data: demoCode, type: "data-codeDelta" })) {
+            writeIfActive({ data: true, type: "data-finish" });
+          }
         },
       });
       return createUIMessageStreamResponse({ stream: demoStream });
@@ -877,19 +1008,36 @@ export async function POST(request: Request) {
       ...(Array.isArray(requestBody.connectors) ? requestBody.connectors : []),
       ...(request.headers.get("x-idealy-connectors") ?? "").split(","),
     ];
-    const selectedServerConnectors = Array.from(
+    const selectedConnectors = Array.from(
       new Set(
         connectorCandidates
           .filter(
             (candidate): candidate is string => typeof candidate === "string"
           )
           .map((candidate) => candidate.trim().toLowerCase())
-          .filter((candidate) => ["exa", "fal", "pexels"].includes(candidate))
+          .filter((candidate) =>
+            [
+              "exa",
+              "fal",
+              "pexels",
+              "github",
+              "google",
+              "google-drive",
+              "vercel",
+              "canva",
+              "figma",
+              "notion",
+              "slack",
+            ].includes(candidate)
+          )
       )
-    ).filter(
-      (connectorId) =>
-        getConnectorDefinition(connectorId)?.availability === "configured"
     );
+    const selectedServerConnectors = selectedConnectors
+      .filter((candidate) => ["exa", "fal", "pexels"].includes(candidate))
+      .filter(
+        (connectorId) =>
+          getConnectorDefinition(connectorId)?.availability === "configured"
+      );
     const selectedFallbackToolNames = getConnectorFallbackToolNames(
       selectedServerConnectors
     );
@@ -904,7 +1052,7 @@ export async function POST(request: Request) {
       if (!existingChat && message?.role === "user") {
         await saveChat({
           id,
-          title: "Nouvelle discussion",
+          title: getDefaultChatTitle(userLanguage),
           userId: effectiveUser.id,
           visibility: selectedVisibilityType,
         }).catch(() => undefined);
@@ -995,11 +1143,14 @@ export async function POST(request: Request) {
       }
       messagesFromDb = await getMessagesByChatId({ id });
       if (
-        requestBody.editTarget &&
         message?.role === "user" &&
-        messagesFromDb.length === 0
+        (isPlaceholderChatTitle(chat.title) ||
+          (requestBody.editTarget && messagesFromDb.length === 0))
       ) {
-        titlePromise = generateTitleFromUserMessage({ message });
+        titlePromise = generateTitleFromUserMessage({
+          language: userLanguage,
+          message,
+        });
       }
     }
 
@@ -1044,11 +1195,14 @@ export async function POST(request: Request) {
     if (!chat && message?.role === "user") {
       await saveChat({
         id,
-        title: "Nouvelle discussion",
+        title: getFallbackChatTitle(lastUserPrompt, userLanguage),
         userId: effectiveUser.id,
         visibility: selectedVisibilityType,
       });
-      titlePromise = generateTitleFromUserMessage({ message });
+      titlePromise = generateTitleFromUserMessage({
+        language: userLanguage,
+        message,
+      });
     }
 
     const { longitude, latitude, city, country } = geolocation(request);
@@ -1217,7 +1371,11 @@ export async function POST(request: Request) {
           return;
         }
 
-        if (shouldUseIdealyEdgeProvider() || hasSelectedServerConnectors) {
+        if (
+          shouldUseIdealyEdgeProvider() ||
+          hasSelectedServerConnectors ||
+          selectedConnectors.length > 0
+        ) {
           let intentCategory: "CONVERSATION" | "IDEATION" | "EXECUTION" =
             "CONVERSATION";
           const idealyPrompt =
@@ -1228,6 +1386,7 @@ export async function POST(request: Request) {
               : `chat:${id}:continuation`;
 
           let missionId: string | undefined;
+          let missionRoute: IdealyRoute | undefined;
           let missionPlan:
             | Awaited<ReturnType<typeof createIdealyMissionPlan>>
             | undefined;
@@ -1300,6 +1459,14 @@ export async function POST(request: Request) {
                 "thinking",
                 getChatWaitingMessage(statusLanguage, "planning")
               );
+              missionRoute = routeIdealyRequest({
+                intent: intentCategory,
+                prompt: idealyPrompt,
+              });
+              dataStream.write({
+                data: missionRoute,
+                type: "data-idealy-route",
+              });
               missionPlan = await createIdealyMissionPlan({
                 idempotencyKey: `${idempotencyKey}:plan`,
                 missionId,
@@ -1314,6 +1481,7 @@ export async function POST(request: Request) {
                 dna: {
                   intentCategory,
                   plan: missionPlan,
+                  route: missionRoute,
                   stage: "planned",
                   ...(requestedAgent ? { requestedAgent } : {}),
                   ...(requestedAgents.length ? { requestedAgents } : {}),
@@ -1334,32 +1502,57 @@ export async function POST(request: Request) {
               const assistantId = generateId();
               dataStream.write({ id: assistantId, type: "text-start" });
               const agentPrefix = requestedAgent ? `@${requestedAgent}` : null;
+              const isFocusedRoute = missionRoute?.depth === "focused";
               const planMessage = userLanguage?.startsWith("en")
                 ? agentPrefix
                   ? agentPrefix +
                     " has prepared a proposed plan for **" +
                     missionPlan.projectKind +
-                    "**. The squad has not started yet. Review or edit the plan below, then approve it to start building."
+                    (isFocusedRoute
+                      ? "**. Only a focused build + verification run is scheduled (" +
+                        String(missionRoute?.powerPoints ?? 10) +
+                        " Power), and nothing has started yet. Review or edit the plan below, then approve it to launch."
+                      : "**. The squad has not started yet. Review or edit the plan below, then approve it to start building.")
                   : "Here is the proposed plan for **" +
                     missionPlan.projectKind +
-                    "**. The squad has not started yet. Review or edit the plan below, then approve it to start building."
+                    (isFocusedRoute
+                      ? "**. A focused build + verification run is scheduled (" +
+                        String(missionRoute?.powerPoints ?? 10) +
+                        " Power), and nothing has started yet. Review or edit the plan below, then approve it to launch."
+                      : "**. The squad has not started yet. Review or edit the plan below, then approve it to start building.")
                 : userLanguage?.startsWith("es")
                   ? agentPrefix
                     ? agentPrefix +
                       " preparó una propuesta para **" +
                       missionPlan.projectKind +
-                      "**. El equipo aún no ha empezado. Revisa o modifica el plan y después apruébalo para comenzar."
+                      (isFocusedRoute
+                        ? "**. Se programó una ejecución enfocada de construcción y verificación (" +
+                          String(missionRoute?.powerPoints ?? 10) +
+                          " Power) y aún no ha empezado. Revisa o modifica el plan y apruébalo para iniciar."
+                        : "**. El equipo aún no ha empezado. Revisa o modifica el plan y después apruébalo para comenzar.")
                     : "Este es el plan propuesto para **" +
                       missionPlan.projectKind +
-                      "**. El equipo aún no ha empezado. Revisa o modifica el plan y después apruébalo para comenzar."
+                      (isFocusedRoute
+                        ? "**. Se programó una ejecución enfocada de construcción y verificación (" +
+                          String(missionRoute?.powerPoints ?? 10) +
+                          " Power) y aún no ha empezado. Revisa o modifica el plan y apruébalo para iniciar."
+                        : "**. El equipo aún no ha empezado. Revisa o modifica el plan y después apruébalo para comenzar.")
                   : agentPrefix
                     ? agentPrefix +
                       " a préparé une proposition pour **" +
                       missionPlan.projectKind +
-                      "**. L’escouade n’a pas encore démarré. Vérifiez ou modifiez le plan ci-dessous, puis validez-le pour commencer."
+                      (isFocusedRoute
+                        ? "**. Une exécution ciblée construction + vérification (" +
+                          String(missionRoute?.powerPoints ?? 10) +
+                          " Power) est prévue et n’a pas encore démarré. Vérifiez ou modifiez le plan ci-dessous, puis validez-le pour lancer."
+                        : "**. L’escouade n’a pas encore démarré. Vérifiez ou modifiez le plan ci-dessous, puis validez-le pour commencer.")
                     : "Plan enregistré pour **" +
                       missionPlan.projectKind +
-                      "**. L’escouade n’a pas encore démarré. Vérifiez ou modifiez le plan ci-dessous, puis cliquez sur **Valider et lancer** pour commencer la construction.";
+                      (isFocusedRoute
+                        ? "**. Une exécution ciblée construction + vérification (" +
+                          String(missionRoute?.powerPoints ?? 10) +
+                          " Power) est prévue et n’a pas encore démarré. Vérifiez ou modifiez le plan ci-dessous, puis validez-le pour lancer."
+                        : "**. L’escouade n’a pas encore démarré. Vérifiez ou modifiez le plan ci-dessous, puis cliquez sur **Valider et lancer** pour commencer la construction.");
               dataStream.write({
                 delta: planMessage,
                 id: assistantId,
@@ -1369,7 +1562,7 @@ export async function POST(request: Request) {
             } else {
               try {
                 await streamIdealyEdgeResponse({
-                  connectors: selectedServerConnectors,
+                  connectors: selectedConnectors,
                   dataStream,
                   designSpecification: missionPlan?.design,
                   idempotencyKey: `${idempotencyKey}:run`,
@@ -1631,7 +1824,7 @@ export async function POST(request: Request) {
           try {
             const title = await titlePromise;
             dataStream.write({ data: title, type: "data-chat-title" });
-            updateChatTitleById({ chatId: id, title });
+            await updateChatTitleById({ chatId: id, title });
           } catch {
             /* non-fatal */
           }

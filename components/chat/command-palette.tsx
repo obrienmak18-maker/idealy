@@ -242,13 +242,12 @@ export function CommandPalette() {
           },
           {
             id: "ai-live-voice",
-            label: "Mode Vocal Live (Gemini Live API)",
+            label: "Mode Vocal Live (Idealy Live)",
             icon: <RadioIcon className="size-4 text-emerald-500" />,
-            keywords: "live voice appel vocal temps reel gemini websocket micro",
+            keywords:
+              "live voice appel vocal temps reel idealy websocket micro",
             onSelect: () => {
-              window.dispatchEvent(
-                new CustomEvent("idealy:open-live-voice")
-              );
+              window.dispatchEvent(new CustomEvent("idealy:open-live-voice"));
               close();
             },
           },
@@ -258,9 +257,7 @@ export function CommandPalette() {
             icon: <MicIcon className="size-4" />,
             keywords: "micro parler voix speech recognition",
             onSelect: () => {
-              window.dispatchEvent(
-                new CustomEvent("idealy:toggle-voice")
-              );
+              window.dispatchEvent(new CustomEvent("idealy:toggle-voice"));
               close();
             },
           },
@@ -271,10 +268,7 @@ export function CommandPalette() {
         actions: [
           {
             id: "theme-toggle",
-            label:
-              resolvedTheme === "dark"
-                ? "Mode clair"
-                : "Mode sombre",
+            label: resolvedTheme === "dark" ? "Mode clair" : "Mode sombre",
             icon:
               resolvedTheme === "dark" ? (
                 <SunIcon className="size-4" />

@@ -103,7 +103,7 @@ export class LiveAudioClient {
       }
 
       if (!config.configured) {
-        throw new Error(config.error || "Gemini Live API non configurée");
+        throw new Error(config.error || "Idealy Live API non configurée");
       }
 
       const socket = new WebSocket(config.wsUrl);
@@ -115,7 +115,7 @@ export class LiveAudioClient {
           if (setupReceived) {
             return;
           }
-          reject(new Error("Gemini Live n’a pas confirmé la configuration."));
+          reject(new Error("Idealy Live n’a pas confirmé la configuration."));
           socket.close();
         }, 15_000);
 
@@ -177,7 +177,7 @@ export class LiveAudioClient {
               const detail =
                 typeof response.error.message === "string"
                   ? response.error.message
-                  : "Gemini Live a rejeté la configuration.";
+                  : "Idealy Live a rejeté la configuration.";
               if (setupReceived) {
                 this.fail(detail);
               } else {

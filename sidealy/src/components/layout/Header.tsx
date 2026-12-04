@@ -1,4 +1,14 @@
-import { ChevronDown, Download, FileArchive, Menu, PanelRight, Pencil, Pin, SquarePen, Trash2 } from "lucide-react";
+import {
+  ChevronDown,
+  Download,
+  FileArchive,
+  Menu,
+  PanelRight,
+  Pencil,
+  Pin,
+  SquarePen,
+  Trash2,
+} from "lucide-react";
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../../context/AppContext";
@@ -45,7 +55,7 @@ export const Header: React.FC<HeaderProps> = ({ inStudio = false }) => {
   const hasWorkspace = hasConversationWorkspace(
     activeMessages,
     artifacts,
-    activeConversation?.id,
+    activeConversation?.id
   );
 
   const openWorkspace = () => {
@@ -71,7 +81,9 @@ export const Header: React.FC<HeaderProps> = ({ inStudio = false }) => {
     setMenuOpen(false);
     openConfirmModal({
       title: t("studio.deleteProject"),
-      message: ti("studio.deleteConfirm", { title: activeConversation.title || "Project" }),
+      message: ti("studio.deleteConfirm", {
+        title: activeConversation.title || "Project",
+      }),
       confirmLabel: t("sidebar.delete"),
       isDestructive: true,
       onConfirm: () => deleteConversation(activeConversation.id),
@@ -97,7 +109,7 @@ export const Header: React.FC<HeaderProps> = ({ inStudio = false }) => {
       <div className="flex min-w-0 items-center gap-2">
         <button
           aria-label="Ouvrir le menu de navigation"
-          className="grid h-8 w-8 place-items-center rounded-xl text-[var(--dsw-alias-label-secondary)] transition-colors hover:bg-[var(--dsw-alias-interactive-bg-hover)] focus-ring md:hidden"
+          className="grid h-9 w-9 place-items-center rounded-xl text-[var(--dsw-alias-label-secondary)] transition-colors hover:bg-[var(--dsw-alias-interactive-bg-hover)] focus-ring md:hidden"
           onClick={() => setIsMobileDrawerOpen(true)}
           type="button"
         >
@@ -125,7 +137,7 @@ export const Header: React.FC<HeaderProps> = ({ inStudio = false }) => {
               <button
                 type="button"
                 onClick={() => setMenuOpen((prev) => !prev)}
-                className="group flex max-w-[240px] sm:max-w-md items-center gap-1.5 rounded-lg px-2 py-1 text-left text-xs transition-colors hover:bg-[var(--dsw-alias-interactive-bg-hover)] focus-ring"
+                className="group flex max-w-[165px] sm:max-w-md items-center gap-1.5 rounded-lg px-2 py-1 text-left text-xs transition-colors hover:bg-[var(--dsw-alias-interactive-bg-hover)] focus-ring"
                 title="Options de la discussion"
               >
                 <span className="truncate font-semibold text-[var(--dsw-alias-label-primary)]">
@@ -160,7 +172,9 @@ export const Header: React.FC<HeaderProps> = ({ inStudio = false }) => {
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[var(--dsw-alias-label-primary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] transition-colors"
                 >
                   <Pin className="h-3.5 w-3.5 text-[var(--dsw-alias-label-tertiary)]" />
-                  <span>{activeConversation.isPinned ? "Désépingler" : "Épingler"}</span>
+                  <span>
+                    {activeConversation.isPinned ? "Désépingler" : "Épingler"}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -214,13 +228,15 @@ export const Header: React.FC<HeaderProps> = ({ inStudio = false }) => {
             type="button"
           >
             <PanelRight aria-hidden="true" className="h-3.5 w-3.5" />
-            <span className="text-[11px] font-semibold">{t("studio.preview")}</span>
+            <span className="text-[11px] font-semibold">
+              {t("studio.preview")}
+            </span>
           </button>
         )}
         {hasMessages && (
           <button
             aria-label={t("sidebar.newChat")}
-            className="grid h-8 w-8 place-items-center rounded-xl text-[var(--dsw-alias-label-secondary)] transition-colors hover:bg-[var(--dsw-alias-interactive-bg-hover)] focus-ring md:hidden"
+            className="grid h-9 w-9 place-items-center rounded-xl text-[var(--dsw-alias-label-secondary)] transition-colors hover:bg-[var(--dsw-alias-interactive-bg-hover)] focus-ring md:hidden"
             onClick={() => createConversation()}
             type="button"
           >

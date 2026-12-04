@@ -232,7 +232,10 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
   };
 
   return (
-    <header ref={headerRef} className="studio-top-bar flex h-11 shrink-0 items-center justify-between border-b border-[var(--dsw-alias-border-l1)] bg-[var(--dsw-alias-bg-base)]/95 px-2.5 sm:px-3 backdrop-blur-md">
+    <header
+      ref={headerRef}
+      className="studio-top-bar flex h-11 shrink-0 items-center justify-between gap-1 border-b border-[var(--dsw-alias-border-l1)] bg-[var(--dsw-alias-bg-base)]/95 px-2 sm:px-3 backdrop-blur-md"
+    >
       {/* Left: Project title + Dropdown Menu */}
       <div
         className="flex items-center gap-1.5 min-w-0 shrink-0 relative"
@@ -266,7 +269,7 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
           />
         ) : (
           <button
-            className={`group flex min-w-0 items-center gap-1 rounded-lg px-1.5 py-1 text-xs font-semibold text-[var(--dsw-alias-label-primary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] transition-colors truncate ${ultraCompact && !isCompactChat ? "max-w-[24vw]" : "max-w-[min(210px,38vw)]"}`}
+            className={`group flex min-w-0 items-center gap-1 rounded-lg px-1.5 py-1 text-xs font-semibold text-[var(--dsw-alias-label-primary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] transition-colors truncate ${ultraCompact && !isCompactChat ? "max-w-[24vw]" : "max-w-[min(170px,36vw)] sm:max-w-[min(210px,38vw)]"}`}
             onClick={() => setProjectMenuOpen((o) => !o)}
             title={activeConversation?.title || "Projet Idealy"}
             type="button"
@@ -339,32 +342,34 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
 
       {/* Center: Segmented tab switcher — hidden when a document artifact is active */}
       {showWorkspaceChrome && (
-      <nav
-        aria-label="Mode Studio"
-        className="flex items-center rounded-xl border border-[var(--dsw-alias-border-l1)] bg-[var(--dsw-alias-bg-layer-1)] p-0.5 shadow-2xs"
-      >
-        {tabs.map((tab) => {
-          const active = activeTab === tab.id;
-          return (
-            <button
-              aria-selected={active}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 sm:px-3 py-1 text-xs font-semibold transition-all duration-150 ${
-                active
-                  ? "bg-[var(--dsw-alias-bg-base)] text-[var(--dsw-alias-label-primary)] shadow-xs"
-                  : "text-[var(--dsw-alias-label-secondary)] hover:text-[var(--dsw-alias-label-primary)]"
-              }`}
-              key={tab.id}
-              onClick={() => onTabChange(tab.id)}
-              role="tab"
-              title={tab.label}
-              type="button"
-            >
-              {tab.icon}
-              {(active || !compact) && !ultraCompact && <span>{tab.label}</span>}
-            </button>
-          );
-        })}
-      </nav>
+        <nav
+          aria-label="Mode Studio"
+          className="flex items-center rounded-xl border border-[var(--dsw-alias-border-l1)] bg-[var(--dsw-alias-bg-layer-1)] p-0.5 shadow-2xs"
+        >
+          {tabs.map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                aria-selected={active}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 sm:px-3 py-1 text-xs font-semibold transition-all duration-150 ${
+                  active
+                    ? "bg-[var(--dsw-alias-bg-base)] text-[var(--dsw-alias-label-primary)] shadow-xs"
+                    : "text-[var(--dsw-alias-label-secondary)] hover:text-[var(--dsw-alias-label-primary)]"
+                }`}
+                key={tab.id}
+                onClick={() => onTabChange(tab.id)}
+                role="tab"
+                title={tab.label}
+                type="button"
+              >
+                {tab.icon}
+                {(active || !compact) && !ultraCompact && (
+                  <span>{tab.label}</span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
       )}
 
       {/* Right: Contextual actions */}
@@ -380,120 +385,138 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
             <SquarePen aria-hidden="true" className="h-4 w-4" />
           </button>
         )}
-        {showWorkspaceChrome && <>
-        {activeTab === "preview" && (
+        {showWorkspaceChrome && (
           <>
-            {/* Device viewport toggle: SHOWN ONLY ON DESKTOP VIEWPORTS */}
-            {showDeviceControls && !compact && (
-              <div className="flex items-center rounded-lg border border-[var(--dsw-alias-border-l1)] bg-[var(--dsw-alias-bg-layer-1)] p-0.5 shadow-2xs">
-                {devices.map((d) => (
-                  <button
-                    aria-label={d.label}
-                    className={`grid h-6 w-6 place-items-center rounded-md transition-colors ${
-                      device === d.id
-                        ? "bg-[var(--dsw-alias-bg-base)] text-[var(--dsw-alias-label-primary)] shadow-xs"
-                        : "text-[var(--dsw-alias-label-tertiary)] hover:text-[var(--dsw-alias-label-primary)]"
-                    }`}
-                    key={d.id}
-                    onClick={() => onDeviceChange?.(d.id)}
-                    title={d.label}
-                    type="button"
-                  >
-                    {d.icon}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {/* Route selector dropdown */}
-            {routes.length > 1 && (
-              <div className="relative" ref={routeMenuRef}>
-                <button
-                  aria-label={t("studio.chooseRoute")}
-                  className={`flex items-center gap-1 rounded-lg border border-[var(--dsw-alias-border-l1)] bg-[var(--dsw-alias-bg-layer-1)] py-1 text-[11px] text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] transition-colors ${ultraCompact ? "px-1.5" : "px-2"}`}
-                  onClick={() => setRouteMenuOpen((o) => !o)}
-                  title={activeRoute}
-                  type="button"
-                >
-                  <span className={ultraCompact ? "sr-only" : "max-w-[70px] truncate"}>{activeRoute}</span>
-                  <ChevronDown className="h-3 w-3" />
-                </button>
-                {routeMenuOpen && (
-                  <div className="absolute right-0 top-full z-50 mt-1 max-h-60 w-48 overflow-y-auto rounded-xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)] p-1 shadow-2xl backdrop-blur-xl animate-scale-in">
-                    {routes.map((r) => (
+            {activeTab === "preview" && (
+              <>
+                {/* Device viewport toggle: SHOWN ONLY ON DESKTOP VIEWPORTS */}
+                {showDeviceControls && !compact && (
+                  <div className="flex items-center rounded-lg border border-[var(--dsw-alias-border-l1)] bg-[var(--dsw-alias-bg-layer-1)] p-0.5 shadow-2xs">
+                    {devices.map((d) => (
                       <button
-                        className={`flex w-full items-center px-2.5 py-1 text-[11px] rounded-lg transition-colors ${
-                          r.path === activeRoute
-                            ? "text-[var(--idealy-teal-petrol)] font-semibold bg-[var(--idealy-teal-bg)]/20"
-                            : "text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)]"
+                        aria-label={d.label}
+                        className={`grid h-6 w-6 place-items-center rounded-md transition-colors ${
+                          device === d.id
+                            ? "bg-[var(--dsw-alias-bg-base)] text-[var(--dsw-alias-label-primary)] shadow-xs"
+                            : "text-[var(--dsw-alias-label-tertiary)] hover:text-[var(--dsw-alias-label-primary)]"
                         }`}
-                        key={r.path}
-                        onClick={() => {
-                          onRouteChange?.(r.path);
-                          setRouteMenuOpen(false);
-                        }}
+                        key={d.id}
+                        onClick={() => onDeviceChange?.(d.id)}
+                        title={d.label}
                         type="button"
                       >
-                        {r.label || r.path}
+                        {d.icon}
                       </button>
                     ))}
                   </div>
                 )}
-              </div>
+
+                {/* Route selector dropdown */}
+                {routes.length > 1 && (
+                  <div className="relative" ref={routeMenuRef}>
+                    <button
+                      aria-label={t("studio.chooseRoute")}
+                      className={`flex items-center gap-1 rounded-lg border border-[var(--dsw-alias-border-l1)] bg-[var(--dsw-alias-bg-layer-1)] py-1 text-[11px] text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] transition-colors ${ultraCompact ? "px-1.5" : "px-2"}`}
+                      onClick={() => setRouteMenuOpen((o) => !o)}
+                      title={activeRoute}
+                      type="button"
+                    >
+                      <span
+                        className={
+                          ultraCompact ? "sr-only" : "max-w-[70px] truncate"
+                        }
+                      >
+                        {activeRoute}
+                      </span>
+                      <ChevronDown className="h-3 w-3" />
+                    </button>
+                    {routeMenuOpen && (
+                      <div className="absolute right-0 top-full z-50 mt-1 max-h-60 w-48 overflow-y-auto rounded-xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)] p-1 shadow-2xl backdrop-blur-xl animate-scale-in">
+                        {routes.map((r) => (
+                          <button
+                            className={`flex w-full items-center px-2.5 py-1 text-[11px] rounded-lg transition-colors ${
+                              r.path === activeRoute
+                                ? "text-[var(--idealy-teal-petrol)] font-semibold bg-[var(--idealy-teal-bg)]/20"
+                                : "text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)]"
+                            }`}
+                            key={r.path}
+                            onClick={() => {
+                              onRouteChange?.(r.path);
+                              setRouteMenuOpen(false);
+                            }}
+                            type="button"
+                          >
+                            {r.label || r.path}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Refresh */}
+                <button
+                  aria-label={t("studio.refresh")}
+                  className="grid h-7 w-7 place-items-center rounded-lg text-[var(--dsw-alias-label-tertiary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)] transition-colors"
+                  onClick={onRefresh}
+                  title={t("studio.refresh")}
+                  type="button"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                </button>
+
+                {/* Open in external tab */}
+                {!ultraCompact && (
+                  <button
+                    aria-label={t("studio.openExternal")}
+                    className="grid h-7 w-7 place-items-center rounded-lg text-[var(--dsw-alias-label-tertiary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)] transition-colors"
+                    onClick={onOpenExternal}
+                    title={t("studio.openExternal")}
+                    type="button"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </>
             )}
 
-            {/* Refresh */}
-            <button
-              aria-label={t("studio.refresh")}
-              className="grid h-7 w-7 place-items-center rounded-lg text-[var(--dsw-alias-label-tertiary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)] transition-colors"
-              onClick={onRefresh}
-              title={t("studio.refresh")}
-              type="button"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-            </button>
+            {/* Share Button */}
+            {!compact && (
+              <button
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--dsw-alias-border-l1)] bg-[var(--dsw-alias-bg-layer-1)] px-2.5 py-1 text-xs font-medium text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)] transition-colors"
+                onClick={handleShareClick}
+                title={t("common.share")}
+                type="button"
+              >
+                {copiedShare ? (
+                  <Check className="h-3 w-3 text-emerald-500" />
+                ) : (
+                  <Share2 className="h-3 w-3" />
+                )}
+                {!compact && (
+                  <span>
+                    {copiedShare ? t("common.copied") : t("common.share")}
+                  </span>
+                )}
+              </button>
+            )}
 
-            {/* Open in external tab */}
-            {!ultraCompact && <button
-              aria-label={t("studio.openExternal")}
-              className="grid h-7 w-7 place-items-center rounded-lg text-[var(--dsw-alias-label-tertiary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)] transition-colors"
-              onClick={onOpenExternal}
-              title={t("studio.openExternal")}
+            {/* Publish Button */}
+            <button
+              aria-label={t("common.publish")}
+              className={`inline-flex h-7 items-center justify-center gap-1 rounded-lg bg-gradient-to-r from-[var(--idealy-teal-petrol)] to-[var(--idealy-indigo)] ${compact ? "w-7" : "px-3"} py-1 text-xs font-semibold text-white hover:opacity-95 active:scale-95 transition-all shadow-xs`}
+              onClick={onPublish}
+              title={t("common.publish")}
               type="button"
             >
-              <ExternalLink className="h-3.5 w-3.5" />
-            </button>}
+              {compact ? (
+                <Upload aria-hidden="true" className="h-3.5 w-3.5" />
+              ) : (
+                <span>{t("common.publish")}</span>
+              )}
+            </button>
           </>
         )}
-
-        {/* Share Button */}
-        {!compact && <button
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--dsw-alias-border-l1)] bg-[var(--dsw-alias-bg-layer-1)] px-2.5 py-1 text-xs font-medium text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)] transition-colors"
-          onClick={handleShareClick}
-          title={t("common.share")}
-          type="button"
-        >
-          {copiedShare ? (
-            <Check className="h-3 w-3 text-emerald-500" />
-          ) : (
-            <Share2 className="h-3 w-3" />
-          )}
-          {!compact && (
-            <span>{copiedShare ? t("common.copied") : t("common.share")}</span>
-          )}
-        </button>}
-
-        {/* Publish Button */}
-        <button
-          aria-label={t("common.publish")}
-          className={`inline-flex h-7 items-center justify-center gap-1 rounded-lg bg-gradient-to-r from-[var(--idealy-teal-petrol)] to-[var(--idealy-indigo)] ${compact ? "w-7" : "px-3"} py-1 text-xs font-semibold text-white hover:opacity-95 active:scale-95 transition-all shadow-xs`}
-          onClick={onPublish}
-          title={t("common.publish")}
-          type="button"
-        >
-          {compact ? <Upload aria-hidden="true" className="h-3.5 w-3.5" /> : <span>{t("common.publish")}</span>}
-        </button>
-        </>}
       </div>
     </header>
   );

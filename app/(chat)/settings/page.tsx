@@ -636,17 +636,17 @@ export default function SettingsIndex() {
           <div className="min-w-0 flex-1">
             <h3 className="text-sm font-semibold">
               {lang === "fr"
-                ? "Voix & Gemini Live"
+                ? "Voix & Idealy Live"
                 : lang === "es"
-                  ? "Voz y Gemini Live"
-                  : "Voice & Gemini Live"}
+                  ? "Voz e Idealy Live"
+                  : "Voice & Idealy Live"}
             </h3>
             <p className="mt-1 text-xs leading-5 text-muted-foreground">
               {lang === "fr"
-                ? "Choisissez la voix temps réel de Gemini Live ou synchronisez-la automatiquement avec votre Voie."
+                ? "Choisissez la voix temps réel d’Idealy Live ou synchronisez-la automatiquement avec votre Voie."
                 : lang === "es"
-                  ? "Elige la voz en tiempo real de Gemini Live o sincronízala con tu Vía."
-                  : "Choose your Gemini Live real-time studio voice or sync it automatically with your active Way."}
+                  ? "Elige la voz en tiempo real de Idealy Live o sincronízala con tu Vía."
+                  : "Choose your Idealy Live real-time studio voice or sync it automatically with your active Way."}
             </p>
             <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
               {liveVoiceOptions.map((item) => {

@@ -13,7 +13,8 @@ export const CookieNotice: React.FC = () => {
 
   useEffect(() => {
     try {
-      const dismissed = window.localStorage.getItem(NOTICE_STORAGE_KEY) === "yes";
+      const dismissed =
+        window.localStorage.getItem(NOTICE_STORAGE_KEY) === "yes";
       setVisible(!dismissed);
     } catch {
       setVisible(true);
@@ -34,7 +35,7 @@ export const CookieNotice: React.FC = () => {
   return (
     <aside
       aria-label={t("cookies.title")}
-      className="fixed inset-x-4 bottom-5 z-[100] mx-auto flex max-w-2xl items-start gap-3.5 rounded-2xl border border-white/[0.12] bg-[#0e1018]/95 p-4 text-zinc-100 shadow-[0_20px_50px_rgba(0,0,0,0.6)] backdrop-blur-xl animate-scale-in md:left-[calc(15rem+1rem)] lg:left-[calc(16rem+1rem)]"
+      className="fixed inset-x-3 bottom-3 z-[100] mx-auto flex max-w-xl items-start gap-3 rounded-2xl border border-white/[0.12] bg-[#0e1018]/95 p-3.5 text-zinc-100 shadow-[0_20px_50px_rgba(0,0,0,0.6)] backdrop-blur-xl animate-scale-in md:left-auto md:right-4 md:mx-0 md:max-w-md"
       role="region"
     >
       <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-teal-500/15 text-teal-400 border border-teal-500/20">

@@ -19,6 +19,7 @@ export interface AssistantStreamCallbacks {
   onMissionPlan?: (missionId: string, plan: MissionPlan) => void;
   onMissionRoute?: (route: MissionRoute) => void;
   onReasoningChunk?: (chunk: string) => void;
+  onTitle?: (title: string) => void;
   onSubAgentProgress?: (progress: SubAgentProgress) => void;
   onToolActivity?: (activity: AssistantToolActivity) => void;
 }
@@ -451,7 +452,20 @@ export const AssistantRemoteService = {
         return;
       }
 
-      if (event.type === "text-delta" && typeof event.delta === "string") {
+      if (event.type === "reasoning-delta" && typeof event.delta === "string") {
+        if (event.delta) {
+          callbacks.onReasoningChunk?.(event.delta);
+        }
+      } else if (
+        event.type === "data-chat-title" &&
+        typeof event.data === "string" &&
+        event.data.trim()
+      ) {
+        callbacks.onTitle?.(event.data.trim());
+      } else if (
+        event.type === "text-delta" &&
+        typeof event.delta === "string"
+      ) {
         callbacks.onChunk(event.delta);
       } else if (event.type === "data-kind" && typeof event.data === "string") {
         kind = event.data;
@@ -498,12 +512,20 @@ export const AssistantRemoteService = {
             "dispatchSubAgents",
             "generateVideo",
             "renderWidget",
+            "connectorAction",
           ].includes(activity.kind) &&
           ["input-available", "output-available", "output-error"].includes(
             activity.state
           )
         ) {
           callbacks.onToolActivity?.({
+            ...(typeof activity.connectorId === "string"
+              ? { connectorId: activity.connectorId }
+              : {}),
+            errorText:
+              typeof activity.errorText === "string"
+                ? activity.errorText
+                : null,
             input:
               activity.input && typeof activity.input === "object"
                 ? activity.input
@@ -515,6 +537,9 @@ export const AssistantRemoteService = {
                 : undefined,
             state: activity.state,
             toolCallId: activity.toolCallId,
+            ...(typeof activity.toolId === "string"
+              ? { toolId: activity.toolId }
+              : {}),
           });
         }
       } else if (

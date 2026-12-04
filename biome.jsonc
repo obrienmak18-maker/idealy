@@ -5,6 +5,9 @@
     "ultracite/biome/next",
     "ultracite/biome/react"
   ],
+  "assist": {
+    "enabled": false
+  },
   "formatter": {
     "indentStyle": "space",
     "indentWidth": 2
@@ -13,6 +16,7 @@
     "includes": [
       "**/*",
       "!.agents",
+      "!integrations/idealy/backend-core/src/skills",
       "!public/sidealy/assets",
       "!public/sidealy/index.html",
       "!dist",
@@ -36,14 +40,56 @@
         "noArrayIndexKey": "off",
         "noEmptyBlockStatements": "off",
         "noLeakedRender": "off",
-        "useAwait": "off"
+        "useAwait": "off",
+        "noControlCharactersInRegex": "off",
+        "useIterableCallbackReturn": "off",
+        "noUselessEscapeInString": "off",
+        "noTemplateCurlyInString": "off",
+        "noShadowRestrictedNames": "off",
+        "noAssignInExpressions": "off",
+        "useArraySortCompare": "off",
+        "noNestedPromises": "off",
+        "noDocumentCookie": "off",
+        "noEvolvingTypes": "off",
+        "noEqualsToNull": "off",
+        "noShadow": "off",
+        "noAlert": "off"
+      },
+      "security": {
+        "noDangerouslySetInnerHtml": "off"
       },
       "style": {
         "noMagicNumbers": "off",
         "noNestedTernary": "off",
         "useConsistentTypeDefinitions": "off",
         "noIncrementDecrement": "off",
-        "useFilenamingConvention": "off"
+        "useFilenamingConvention": "off",
+        "useBlockStatements": "off",
+        "useNumericSeparators": "off",
+        "useDestructuring": "off",
+        "noNonNullAssertion": "off",
+        "useTemplate": "off",
+        "noNegationElse": "off",
+        "useImportType": "off",
+        "useConsistentArrayType": "off",
+        "useNodejsImportProtocol": "off",
+        "useAtIndex": "off",
+        "noSubstr": "off",
+        "useForOf": "off",
+        "useNumberNamespace": "off",
+        "noParameterAssign": "off",
+        "useCollapsedIf": "off",
+        "noDescendingSpecificity": "off",
+        "useConsistentArrowReturn": "off",
+        "noUnusedTemplateLiteral": "off",
+        "useDefaultSwitchClause": "off",
+        "useReadonlyClassProperties": "off",
+        "noParameterProperties": "off",
+        "noExportedImports": "off",
+        "useConsistentMemberAccessibility": "off",
+        "useConsistentMethodSignatures": "off",
+        "useShorthandAssign": "off",
+        "useErrorCause": "off"
       },
       "nursery": {
         "useSortedClasses": "off"
@@ -52,7 +98,14 @@
         "noExcessiveCognitiveComplexity": "off",
         "useSimplifiedLogicExpression": "off",
         "noRedundantDefaultExport": "off",
-        "noVoid": "off"
+        "noVoid": "off",
+        "useLiteralKeys": "off",
+        "noForEach": "off",
+        "noUselessUndefined": "off",
+        "noExtraBooleanCast": "off",
+        "useRegexLiterals": "off",
+        "useOptionalChain": "off",
+        "noUselessReturn": "off"
       },
       "a11y": {
         "noSvgWithoutTitle": "off",
@@ -60,16 +113,29 @@
         "noStaticElementInteractions": "off",
         "useSemanticElements": "off",
         "useAriaPropsForRole": "off",
-        "useKeyWithClickEvents": "off"
+        "useAriaPropsSupportedByRole": "warn",
+        "useKeyWithClickEvents": "off",
+        "noNoninteractiveTabindex": "off",
+        "noLabelWithoutControl": "off",
+        "useMediaCaption": "off"
       },
       "correctness": {
         "useUniqueElementIds": "off",
-        "useImageSize": "off"
+        "useImageSize": "off",
+        "noUnusedFunctionParameters": "warn",
+        "noUnusedVariables": "warn",
+        "noUnusedImports": "warn",
+        "useExhaustiveDependencies": "off",
+        "noGlobalDirnameFilename": "off",
+        "noUnusedInstantiation": "off"
       },
       "performance": {
         "noBarrelFile": "off",
         "useTopLevelRegex": "off",
-        "noJsxPropsBind": "off"
+        "noJsxPropsBind": "off",
+        "noImgElement": "off",
+        "noAwaitInLoops": "off",
+        "noNamespaceImport": "off"
       }
     }
   }

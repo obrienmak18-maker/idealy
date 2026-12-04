@@ -44,8 +44,10 @@ vi.mock("../services/i18n", () => ({
         "sidebar.connectors": "Connectors",
         "sidebar.library": "Library",
         "sidebar.newChat": "New chat",
+        "sidebar.notifications": "Notifications",
         "sidebar.search": "Search",
       })[key] ?? key,
+    ti: (key: string) => key,
   }),
 }));
 vi.mock("../components/layout/AccountChip", () => ({
@@ -69,6 +71,7 @@ describe("MobileDrawer navigation parity", () => {
     const { container } = render(<MobileDrawer />);
 
     expect(screen.getByRole("button", { name: "Library" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Notifications" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Connectors" })).toBeVisible();
     expect(screen.queryByRole("button", { name: /agents/i })).toBeNull();
     expect(

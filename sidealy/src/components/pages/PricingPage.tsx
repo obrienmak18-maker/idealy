@@ -1,26 +1,260 @@
 import { ArrowLeft, Check, LoaderCircle, Sparkles } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
+import { PRICING_DISPLAY } from "../../../../config/pricing-display";
+import {
+  powerActionCosts,
+  powerPlanPolicy,
+} from "../../../../lib/idealy/power-policy";
 import { useApp } from "../../context/AppContext";
 
-const euro = (n: number) =>
-  n === 0
-    ? "0 €"
-    : `${n.toLocaleString("fr-FR", {
-        minimumFractionDigits: n % 1 ? 2 : 0,
-      })} €`;
+const COPY = {
+  en: {
+    annual: "Annual",
+    annualBilling: "That's {total} billed yearly",
+    back: "Back to workspace",
+    badge: "Beta & transparent plans",
+    betaNotice:
+      "Public Beta active: paid Stripe subscriptions are currently paused. Every account starts with 200 monthly Power Points (250 cap) enforced server-side. Costs per operation: Simple mission ({simple}), Squad ({squad}), Image ({image}) — failed runs are automatically refunded.",
+    billingLabel: "Billing cycle",
+    continueFree: "Continue for free",
+    customQuote: "On quote",
+    customSubtitle: "Tailored billing and governance",
+    footerLine1: "Prices in EUR. Subscriptions apply once checkout opens.",
+    footerLine2:
+      "Monthly Power Points renew automatically up to each plan's wallet cap.",
+    freeNote: "Free access, no card required",
+    monthly: "Monthly",
+    monthlyBilling: "Monthly billing",
+    perMonth: "/ month",
+    perMonthFree: "free",
+    plans: {
+      business: {
+        cta: "Choose {name}",
+        desc: "For teams driving multiple applications in parallel.",
+        features: [
+          "{points} {resource} / month (cap {cap})",
+          "Up to 20 active missions and 1,000 files",
+          "Parallel multi-project orchestration",
+          "OAuth connectors and cloud integrations",
+          "Closed-loop Reviewer verification",
+        ],
+      },
+      enterprise: {
+        cta: "Contact support",
+        desc: "Custom quotas, governance, and dedicated engineering support.",
+        features: [
+          "Tailored monthly Power capacity",
+          "Organization-wide security & controls",
+          "Priority model access",
+          "Multi-cloud deployment support",
+          "Dedicated onboarding & SLA",
+        ],
+      },
+      free: {
+        cta: "Continue for free",
+        desc: "Explore Idealy and launch your first projects.",
+        features: [
+          "{points} {resource} / month (cap {cap})",
+          "Access to all 4 Ways & multi-agent studio",
+          "Up to 3 projects and 1 active mission",
+          "Live WebContainer preview and ZIP export",
+          "Up to 50 files per mission",
+        ],
+      },
+      pro: {
+        cta: "Choose {name}",
+        desc: "Build real multi-file apps regularly with full control.",
+        features: [
+          "{points} {resource} / month (cap {cap})",
+          "Unlimited projects and repositories",
+          "Up to 5 active missions and 300 files per mission",
+          "GitHub OAuth integration & branch sync",
+          "Priority execution & support",
+        ],
+      },
+    },
+    recommended: "Recommended",
+    saveTwoMonths: "2 months free",
+    subtitle:
+      "Every tier runs the full Idealy engine. Your plan sets your monthly {resource} capacity and workspace limits.",
+    title: "Choose your capacity tier.",
+    unavailableCheckout: "Paid upgrades are paused during the public beta.",
+  },
+  es: {
+    annual: "Anual",
+    annualBilling: "Equivale a {total} facturados anualmente",
+    back: "Volver al espacio",
+    badge: "Beta y planes transparentes",
+    betaNotice:
+      "Beta pública activa: las suscripciones de pago están en pausa. Cada cuenta comienza con 200 Power Points mensuales (límite 250) verificados por el servidor. Coste por operación: Misión simple ({simple}), Escuadrón ({squad}), Imagen ({image}) — las operaciones fallidas se reembolsan automáticamente.",
+    billingLabel: "Frecuencia de facturación",
+    continueFree: "Continuar gratis",
+    customQuote: "A medida",
+    customSubtitle: "Facturación y gobernanza personalizadas",
+    footerLine1:
+      "Precios en EUR. Las suscripciones se activarán al abrir el pago.",
+    footerLine2:
+      "Los Power Points mensuales se renuevan automáticamente hasta el tope de la cartera.",
+    freeNote: "Sin coste ni tarjeta bancaria",
+    monthly: "Mensual",
+    monthlyBilling: "Facturación mensual",
+    perMonth: "/ mes",
+    perMonthFree: "gratis",
+    plans: {
+      business: {
+        cta: "Pasar a {name}",
+        desc: "Para equipos que dirigen varias aplicaciones en paralelo.",
+        features: [
+          "{points} {resource} / mes (tope {cap})",
+          "Hasta 20 misiones activas y 1 000 archivos",
+          "Orquestación multiproyecto paralela",
+          "Conectores OAuth e integraciones cloud",
+          "Verificación Reviewer en bucle cerrado",
+        ],
+      },
+      enterprise: {
+        cta: "Contactar con soporte",
+        desc: "Cuotas personalizadas, gobernanza y acompañamiento dedicado.",
+        features: [
+          "Capacidad mensual de Power a medida",
+          "Controles de seguridad para organización",
+          "Acceso prioritario a modelos de IA",
+          "Soporte de despliegue multicloud",
+          "Acompañamiento dedicado y SLA",
+        ],
+      },
+      free: {
+        cta: "Continuar gratis",
+        desc: "Para explorar Idealy y lanzar tus primeros proyectos.",
+        features: [
+          "{points} {resource} / mes (tope {cap})",
+          "Acceso a las 4 Vías y al estudio multiagente",
+          "Hasta 3 proyectos y 1 misión activa",
+          "Vista previa en tiempo real y exportación ZIP",
+          "Hasta 50 archivos por misión",
+        ],
+      },
+      pro: {
+        cta: "Pasar a {name}",
+        desc: "Para construir aplicaciones reales con regularidad y control.",
+        features: [
+          "{points} {resource} / mes (tope {cap})",
+          "Proyectos y repositorios ilimitados",
+          "Hasta 5 misiones activas y 300 archivos por misión",
+          "Integración GitHub OAuth y sincronización",
+          "Modelos avanzados y soporte prioritario",
+        ],
+      },
+    },
+    recommended: "Recomendado",
+    saveTwoMonths: "2 meses gratis",
+    subtitle:
+      "Cada plan incluye todo el motor Idealy. Tu nivel define la capacidad mensual de {resource} y los límites del espacio.",
+    title: "Elige tu nivel de capacidad.",
+    unavailableCheckout:
+      "Las suscripciones de pago están en pausa durante la beta pública.",
+  },
+  fr: {
+    annual: "Annuel",
+    annualBilling: "Soit {total} facturés par an",
+    back: "Retour au workspace",
+    badge: "Bêta & Formules transparentes",
+    betaNotice:
+      "Bêta publique active : les abonnements payants sont temporairement en pause. Chaque compte dispose de 200 Power Points mensuels (plafond 250) appliqués côté serveur. Coût réel : Mission simple ({simple}), Escouade ({squad}), Image ({image}) — tout échec est remboursé.",
+    billingLabel: "Fréquence de facturation",
+    continueFree: "Continuer gratuitement",
+    customQuote: "Sur devis",
+    customSubtitle: "Tarification & gouvernance sur mesure",
+    footerLine1:
+      "Tarifs affichés en EUR. Paiement sécurisé Stripe dès l'ouverture.",
+    footerLine2:
+      "Les quotas mensuels se rechargent automatiquement dans la limite du plafond.",
+    freeNote: "Sans frais et sans engagement",
+    monthly: "Mensuel",
+    monthlyBilling: "Facturation mensuelle",
+    perMonth: "/ mois",
+    perMonthFree: "gratuit",
+    plans: {
+      business: {
+        cta: "Passer à {name}",
+        desc: "Pour les équipes qui pilotent plusieurs applications en parallèle.",
+        features: [
+          "{points} {resource} / mois (plafond {cap})",
+          "Jusqu'à 20 missions actives et 1 000 fichiers",
+          "Orchestration multi-projets en parallèle",
+          "Connecteurs OAuth et intégrations cloud",
+          "Auto-correction Reviewer en boucle fermée",
+        ],
+      },
+      enterprise: {
+        cta: "Contacter le support",
+        desc: "Quotas personnalisés, gouvernance et accompagnement dédié.",
+        features: [
+          "Capacité Power mensuelle sur mesure",
+          "Sécurité et gouvernance d'organisation",
+          "Accès prioritaire aux modèles d'IA",
+          "Accompagnement déploiements multi-cloud",
+          "Support dédié & SLA personnalisé",
+        ],
+      },
+      free: {
+        cta: "Continuer gratuitement",
+        desc: "Pour explorer Idealy et lancer vos premiers projets.",
+        features: [
+          "{points} {resource} / mois (plafond {cap})",
+          "Accès aux 4 Voies et au studio multi-agents",
+          "Jusqu'à 3 projets et 1 mission active",
+          "Workspace, aperçu WebContainer et export ZIP",
+          "Jusqu'à 50 fichiers par mission",
+        ],
+      },
+      pro: {
+        cta: "Passer à {name}",
+        desc: "Pour construire des applications réelles avec régularité et contrôle.",
+        features: [
+          "{points} {resource} / mois (plafond {cap})",
+          "Projets et dépôts illimités",
+          "Jusqu'à 5 missions actives et 300 fichiers par mission",
+          "Intégration GitHub OAuth & sync de branches",
+          "Modèles avancés et support prioritaire",
+        ],
+      },
+    },
+    recommended: "Recommandé",
+    saveTwoMonths: "2 mois offerts",
+    subtitle:
+      "Chaque formule inclut l'intégralité du moteur Idealy. Votre palier définit votre capacité mensuelle de {resource} exécutable.",
+    title: "Choisissez votre niveau de puissance.",
+    unavailableCheckout:
+      "Le passage aux formules payantes est temporairement en pause pendant la bêta publique.",
+  },
+} as const;
 
 export const PricingPage: React.FC = () => {
-  const { setActivePage, userWay } = useApp();
+  const { setActivePage, userWay, language } = useApp();
   const [pending, setPending] = useState("");
   const [yearly, setYearly] = useState(true);
   const [error, setError] = useState("");
+  const locale: "fr" | "en" | "es" =
+    language === "en" || language === "es" ? language : "fr";
+  const copy = COPY[locale];
+  const numberLocale =
+    locale === "en" ? "en-US" : locale === "es" ? "es-ES" : "fr-FR";
+  const euro = (n: number) =>
+    n === 0
+      ? "0 €"
+      : `${n.toLocaleString(numberLocale, {
+          minimumFractionDigits: n % 1 ? 2 : 0,
+        })} €`;
+  const fmt = (template: string, vars: Record<string, string | number>) =>
+    template.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
 
   const wayDetailsByWay = {
     hunter: {
       chunin: "Hunter Licencié",
       jonin: "Double Star",
-      kage: "Triple Star",
+      kage: "Enterprise",
       resource: "Nen",
       rgb: "20,184,166",
       starter: "Candidat",
@@ -28,7 +262,7 @@ export const PricingPage: React.FC = () => {
     mage: {
       chunin: "Mage",
       jonin: "Archimage",
-      kage: "Grand Primordial",
+      kage: "Enterprise",
       resource: "Mana",
       rgb: "139,92,246",
       starter: "Apprenti",
@@ -36,7 +270,7 @@ export const PricingPage: React.FC = () => {
     ninja: {
       chunin: "Chunin",
       jonin: "Jonin",
-      kage: "Kage / Sannin",
+      kage: "Enterprise",
       resource: "Chakra",
       rgb: "249,115,22",
       starter: "Genin",
@@ -45,7 +279,8 @@ export const PricingPage: React.FC = () => {
       chunin: "Pro",
       jonin: "Team",
       kage: "Enterprise",
-      resource: "Énergie",
+      resource:
+        locale === "en" ? "Energy" : locale === "es" ? "Energía" : "Énergie",
       rgb: "37,99,235",
       starter: "Starter",
     },
@@ -58,83 +293,83 @@ export const PricingPage: React.FC = () => {
         kage: "Enterprise",
         resource: "Power Points",
         rgb: "139,92,246",
-        starter: "Free",
+        starter: "Discovery",
       };
 
   const plans = [
     {
-      description: "Pour explorer Idealy et lancer vos premiers projets.",
-      features: [
-        `200 ${wayDetails.resource} (Power Points) / mois`,
-        "Accès aux 4 Voies et à l'orchestration multi-agents",
-        "Jusqu'à 3 projets et 1 mission active",
-        "Workspace, aperçu temps réel et export ZIP",
-        "Jusqu'à 50 fichiers par mission",
-      ],
-      id: "free",
-      monthly: 0,
+      description: copy.plans.free.desc,
+      features: copy.plans.free.features.map((f) =>
+        fmt(f, {
+          cap: powerPlanPolicy.free.walletCap.toLocaleString(numberLocale),
+          points:
+            powerPlanPolicy.free.monthlyAllocation.toLocaleString(numberLocale),
+          resource: wayDetails.resource,
+        })
+      ),
+      id: "free" as const,
+      monthly: PRICING_DISPLAY.free.monthlyEur,
       name: wayDetails.starter,
       rgb: "45,212,191",
       yearly: 0,
-      yearlyTotal: 0,
+      yearlyTotal: PRICING_DISPLAY.free.annualEur,
     },
     {
-      description:
-        "Pour construire des applications réelles avec régularité et contrôle.",
-      features: [
-        `1 000 ${wayDetails.resource} (Power Points) / mois`,
-        "Projets et dépôts illimités",
-        "Jusqu'à 5 missions actives et 300 fichiers par mission",
-        "Intégration GitHub OAuth & sync de branches",
-        "Modèles avancés et support prioritaire",
-      ],
+      description: copy.plans.pro.desc,
+      features: copy.plans.pro.features.map((f) =>
+        fmt(f, {
+          cap: powerPlanPolicy.pro.walletCap.toLocaleString(numberLocale),
+          points:
+            powerPlanPolicy.pro.monthlyAllocation.toLocaleString(numberLocale),
+          resource: wayDetails.resource,
+        })
+      ),
       highlighted: true,
-      id: "pro",
-      monthly: 19,
+      id: "pro" as const,
+      monthly: PRICING_DISPLAY.pro.monthlyEur,
       name: wayDetails.chunin,
       rgb: wayDetails.rgb,
-      yearly: 15.9,
-      yearlyTotal: 190.8,
+      yearly: Number((PRICING_DISPLAY.pro.annualEur / 12).toFixed(2)),
+      yearlyTotal: PRICING_DISPLAY.pro.annualEur,
     },
     {
-      description:
-        "Pour les équipes qui pilotent plusieurs applications en parallèle.",
-      features: [
-        `4 000 ${wayDetails.resource} (Power Points) / mois`,
-        "Jusqu'à 20 missions actives et 1 000 fichiers",
-        "Orchestration multi-projets en parallèle",
-        "Connecteurs MCP et intégrations cloud avancées",
-        "Auto-correction Reviewer en boucle fermée (3 passes)",
-      ],
-      id: "business",
-      monthly: 49,
+      description: copy.plans.business.desc,
+      features: copy.plans.business.features.map((f) =>
+        fmt(f, {
+          cap: powerPlanPolicy.business.walletCap.toLocaleString(numberLocale),
+          points:
+            powerPlanPolicy.business.monthlyAllocation.toLocaleString(
+              numberLocale
+            ),
+          resource: wayDetails.resource,
+        })
+      ),
+      id: "business" as const,
+      monthly: PRICING_DISPLAY.business.monthlyEur,
       name: wayDetails.jonin,
       rgb: "217,70,239",
-      yearly: 40.9,
-      yearlyTotal: 490.8,
+      yearly: Number((PRICING_DISPLAY.business.annualEur / 12).toFixed(2)),
+      yearlyTotal: PRICING_DISPLAY.business.annualEur,
     },
     {
-      description:
-        "L'excellence absolue sans contraintes de ressource, avec support dédié 24/7.",
-      features: [
-        `${wayDetails.resource} Illimité (Power illimité)`,
-        "Missions et projets simultanés illimités",
-        "Accès prioritaire garanti à tous les modèles d'IA",
-        "Déploiements multi-cloud automatisés",
-        "Accompagnement dédié des fondateurs",
-      ],
-      id: "enterprise",
-      monthly: 199,
+      description: copy.plans.enterprise.desc,
+      features: [...copy.plans.enterprise.features],
+      id: "enterprise" as const,
+      monthly: null,
       name: wayDetails.kage,
       rgb: "245,158,11",
-      yearly: 159,
-      yearlyTotal: 1908,
+      yearly: null,
+      yearlyTotal: null,
     },
   ] as const;
 
   const choosePlan = async (planId: string) => {
     if (planId === "free") {
       setActivePage("chat");
+      return;
+    }
+    if (planId === "enterprise") {
+      setActivePage("support");
       return;
     }
     setPending(planId);
@@ -154,16 +389,12 @@ export const PricingPage: React.FC = () => {
         url?: string;
       };
       if (!response.ok || !payload.url) {
-        throw new Error(
-          payload.error || "La page de paiement n’a pas pu être préparée."
-        );
+        throw new Error(payload.error || copy.unavailableCheckout);
       }
       window.location.assign(payload.url);
     } catch (cause) {
       setError(
-        cause instanceof Error
-          ? cause.message
-          : "La page de paiement n’a pas pu être préparée."
+        cause instanceof Error ? cause.message : copy.unavailableCheckout
       );
     } finally {
       setPending("");
@@ -172,20 +403,18 @@ export const PricingPage: React.FC = () => {
 
   return (
     <div className="relative min-h-screen w-full bg-[#08070d] text-zinc-100 flex flex-col overflow-y-auto selection:bg-teal-500/20 antialiased font-sans">
-      {/* Bouton retour discret (Style ChatGPT / Idealy Backend) */}
       <div className="sticky top-4 left-4 z-50 flex items-center justify-between px-5 py-2 pointer-events-none">
         <button
-          aria-label="Retour au workspace"
+          aria-label={copy.back}
           className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-white/[0.12] bg-[#12131a]/80 backdrop-blur-md px-3.5 py-1.5 text-xs font-medium text-zinc-300 hover:text-white hover:bg-white/[0.1] transition-all shadow-md active:scale-95"
           onClick={() => setActivePage("chat")}
           type="button"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Retour au workspace</span>
+          <span>{copy.back}</span>
         </button>
       </div>
 
-      {/* Halo cosmique en arrière-plan */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -top-32 left-1/2 -z-10 h-[500px] w-[900px] -translate-x-1/2 opacity-60"
@@ -195,26 +424,29 @@ export const PricingPage: React.FC = () => {
         }}
       />
 
-      {/* Contenu principal défilable */}
       <main className="relative flex-1 max-w-6xl w-full mx-auto px-4 md:px-8 pt-4 pb-16">
         <header className="mx-auto max-w-2xl text-center space-y-3">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-white/[0.05] border border-white/[0.08] text-zinc-300">
             <Sparkles className="w-3 h-3 text-teal-400" />
-            <span>Offres & Forfaits énergétiques</span>
+            <span>{copy.badge}</span>
           </span>
           <h1 className="text-3xl sm:text-4xl md:text-[2.75rem] font-bold tracking-tight text-white leading-tight">
-            Choisissez votre niveau de puissance.
+            {copy.title}
           </h1>
           <p className="text-sm md:text-base text-zinc-400 max-w-xl mx-auto">
-            Chaque formule inclut l'intégralité du moteur Idealy. Votre palier
-            définit votre capacité mensuelle de {wayDetails.resource} et la
-            vitesse d'exécution.
+            {fmt(copy.subtitle, { resource: wayDetails.resource })}
+          </p>
+          <p className="mx-auto max-w-2xl rounded-2xl border border-teal-500/20 bg-teal-500/[0.07] px-4 py-2.5 text-xs leading-relaxed text-teal-100/90">
+            {fmt(copy.betaNotice, {
+              image: powerActionCosts.image_generation,
+              simple: powerActionCosts.mission_simple,
+              squad: powerActionCosts.mission_squad,
+            })}
           </p>
 
-          {/* Toggle Facturation Annuel / Mensuel */}
-          <div className="pt-4 flex justify-center">
+          <div className="pt-3 flex justify-center">
             <div
-              aria-label="Fréquence de facturation"
+              aria-label={copy.billingLabel}
               className="inline-flex rounded-full border border-white/[0.08] bg-white/[0.04] p-1 text-xs font-medium backdrop-blur-md"
               role="group"
             >
@@ -228,7 +460,7 @@ export const PricingPage: React.FC = () => {
                 onClick={() => setYearly(false)}
                 type="button"
               >
-                Mensuel
+                {copy.monthly}
               </button>
               <button
                 aria-pressed={yearly}
@@ -240,16 +472,15 @@ export const PricingPage: React.FC = () => {
                 onClick={() => setYearly(true)}
                 type="button"
               >
-                <span>Annuel</span>
+                <span>{copy.annual}</span>
                 <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-teal-500/20 text-teal-300 font-bold">
-                  2 mois offerts
+                  {copy.saveTwoMonths}
                 </span>
               </button>
             </div>
           </div>
         </header>
 
-        {/* Cartes d'Offres */}
         <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4 items-stretch">
           {plans.map((plan) => {
             const highlighted = "highlighted" in plan && plan.highlighted;
@@ -271,7 +502,7 @@ export const PricingPage: React.FC = () => {
                     : undefined,
                 }}
               >
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <h2 className="text-xl font-bold text-white">{plan.name}</h2>
                   {highlighted && (
                     <span
@@ -281,26 +512,32 @@ export const PricingPage: React.FC = () => {
                         color: `rgb(${plan.rgb})`,
                       }}
                     >
-                      Recommandé
+                      {copy.recommended}
                     </span>
                   )}
                 </div>
 
                 <div className="mt-6 flex items-baseline gap-1.5">
-                  <span className="text-4xl font-extrabold tracking-tight text-white">
-                    {euro(price)}
+                  <span className="text-3xl font-extrabold tracking-tight text-white">
+                    {price === null ? copy.customQuote : euro(price)}
                   </span>
-                  <span className="text-xs text-zinc-400">
-                    {plan.id === "free" ? "gratuit" : "/ mois"}
-                  </span>
+                  {price !== null && (
+                    <span className="text-xs text-zinc-400">
+                      {plan.id === "free" ? copy.perMonthFree : copy.perMonth}
+                    </span>
+                  )}
                 </div>
 
                 <p className="mt-1 min-h-[30px] text-[11px] leading-4 text-zinc-500">
-                  {plan.id !== "free" && yearly
-                    ? `Soit ${euro(plan.yearlyTotal)} facturés par an`
-                    : plan.id === "free"
-                      ? "Sans frais et sans engagement"
-                      : "Facturation mensuelle"}
+                  {plan.id === "enterprise"
+                    ? copy.customSubtitle
+                    : plan.id !== "free" && yearly && plan.yearlyTotal !== null
+                      ? fmt(copy.annualBilling, {
+                          total: euro(plan.yearlyTotal),
+                        })
+                      : plan.id === "free"
+                        ? copy.freeNote
+                        : copy.monthlyBilling}
                 </p>
 
                 <p className="mt-4 min-h-[44px] text-xs md:text-[13px] leading-snug text-zinc-300">
@@ -340,8 +577,10 @@ export const PricingPage: React.FC = () => {
                     />
                   )}
                   {plan.id === "free"
-                    ? "Continuer gratuitement"
-                    : `Passer à ${plan.name}`}
+                    ? copy.continueFree
+                    : plan.id === "enterprise"
+                      ? copy.plans.enterprise.cta
+                      : fmt(copy.plans[plan.id].cta, { name: plan.name })}
                 </button>
               </article>
             );
@@ -357,12 +596,9 @@ export const PricingPage: React.FC = () => {
           </p>
         )}
 
-        {/* Footer info */}
         <div className="mt-14 text-center text-xs text-zinc-500 space-y-1">
-          <p>
-            Paiement sécurisé via Stripe. Annulable en un clic à tout moment.
-          </p>
-          <p>Les quotas se renouvellent chaque mois automatiquement.</p>
+          <p>{copy.footerLine1}</p>
+          <p>{copy.footerLine2}</p>
         </div>
       </main>
     </div>

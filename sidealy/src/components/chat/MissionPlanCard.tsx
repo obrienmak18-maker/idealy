@@ -7,12 +7,13 @@ import {
 } from "lucide-react";
 import React, { Suspense, lazy, useState } from "react";
 import { useApp } from "../../context/AppContext";
+import { useTranslation } from "../../services/i18n";
 import type { MissionRun } from "../../types";
 
 const MissionWorkspace = lazy(() =>
   import("./MissionWorkspace").then((module) => ({
     default: module.MissionWorkspace,
-  })),
+  }))
 );
 
 export const MissionPlanCard: React.FC<{
@@ -20,18 +21,19 @@ export const MissionPlanCard: React.FC<{
   messageId: string;
 }> = ({ mission, messageId }) => {
   const { startMission } = useApp();
+  const { t, ti } = useTranslation();
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const isBuilding = mission.status === "building";
 
   return (
     <section
-      aria-label="Plan de mission Idealy"
+      aria-label={t("missionPlan.ariaLabel")}
       className="my-4 overflow-hidden rounded-2xl border border-border-subtle bg-bg-surface shadow-subtle"
     >
       <div className="flex items-start justify-between gap-4 border-b border-border-subtle px-4 py-3.5 md:px-5">
         <div className="min-w-0">
           <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-text-muted">
-            Plan de mission
+            {t("missionPlan.title")}
           </p>
           <h3 className="mt-1 truncate text-[15px] font-semibold text-text-main">
             {mission.plan.projectKind}
@@ -39,9 +41,14 @@ export const MissionPlanCard: React.FC<{
           {mission.route && mission.route.lane === "build" && (
             <p className="mt-1 text-[12px] text-text-muted">
               {mission.route.depth === "squad"
-                ? `Escouade complète · ${mission.route.agents.length} agents`
-                : `Construction ciblée · ${mission.route.agents.length} agents`}
-              {mission.route.reasons.length > 0 && ` — ${mission.route.reasons.slice(0, 3).join(", ")}`}
+                ? ti("missionPlan.squadMode", {
+                    count: mission.route.agents.length,
+                  })
+                : ti("missionPlan.focusedMode", {
+                    count: mission.route.agents.length,
+                  })}
+              {mission.route.reasons.length > 0 &&
+                ` — ${mission.route.reasons.slice(0, 3).join(", ")}`}
             </p>
           )}
         </div>
@@ -73,14 +80,16 @@ export const MissionPlanCard: React.FC<{
 
       <div className="space-y-4 px-4 py-4 md:px-5">
         <div>
-          <p className="text-[11px] font-medium text-text-muted">Objectif</p>
+          <p className="text-[11px] font-medium text-text-muted">
+            {t("missionPlan.objective")}
+          </p>
           <p className="mt-1 text-[13px] leading-5 text-text-main">
             {mission.plan.intention}
           </p>
         </div>
         <div>
           <p className="text-[11px] font-medium text-text-muted">
-            Périmètre de la première version
+            {t("missionPlan.scope")}
           </p>
           <p className="mt-1 text-[13px] leading-5 text-text-main">
             {mission.plan.v1Scope}
@@ -125,7 +134,7 @@ export const MissionPlanCard: React.FC<{
         {mission.status === "planned" && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-3">
             <p className="text-[11px] text-text-muted">
-              La construction démarre uniquement après validation.
+              {t("missionPlan.buildAfterApproval")}
             </p>
             <button
               className="inline-flex h-9 items-center gap-2 rounded-full bg-text-main px-3.5 text-[12px] font-medium text-bg-base transition-opacity hover:opacity-85 focus-ring"
@@ -133,7 +142,7 @@ export const MissionPlanCard: React.FC<{
               type="button"
             >
               <Rocket aria-hidden="true" className="h-3.5 w-3.5" />
-              Valider et lancer
+              {t("missionPlan.approveAndLaunch")}
               <ChevronRight
                 aria-hidden="true"
                 className="h-3.5 w-3.5 opacity-70"
@@ -144,15 +153,15 @@ export const MissionPlanCard: React.FC<{
 
         {isBuilding && (
           <p className="text-[12px] text-text-muted">
-            Le backend exécute la mission et vérifie les fichiers générés. Cette
-            étape peut prendre quelques minutes.
+            {t("missionPlan.buildingNotice")}
           </p>
         )}
         {mission.status === "ready" && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-3">
             <p className="text-[12px] text-text-muted">
-              {mission.files?.length ?? 0} fichier(s) chargés depuis l’espace de
-              mission.
+              {ti("missionPlan.filesLoaded", {
+                count: mission.files?.length ?? 0,
+              })}
             </p>
             <button
               className="inline-flex h-9 items-center gap-2 rounded-full bg-text-main px-3.5 text-[12px] font-medium text-bg-base transition-opacity hover:opacity-85 focus-ring"
@@ -160,14 +169,13 @@ export const MissionPlanCard: React.FC<{
               type="button"
             >
               <Rocket aria-hidden="true" className="h-3.5 w-3.5" />
-              Ouvrir l’espace de mission
+              {t("missionPlan.openWorkspace")}
             </button>
           </div>
         )}
         {mission.status === "needs-fix" && (
           <p className="text-[12px] text-text-muted">
-            Le backend n’a pas confirmé un build valide. Le statut reste visible
-            ici, sans succès simulé.
+            {t("missionPlan.buildNotConfirmed")}
           </p>
         )}
       </div>
@@ -184,7 +192,7 @@ export const MissionPlanCard: React.FC<{
                   aria-hidden="true"
                   className="h-4 w-4 animate-spin text-brand-primary"
                 />
-                Ouverture de l’espace du projet…
+                {t("missionPlan.openingWorkspace")}
               </span>
             </div>
           }

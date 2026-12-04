@@ -11,11 +11,13 @@ vi.mock("../services/firebase", () => ({
 
 let mockLanguage: "fr" | "en" | "es" = "fr";
 const mockSetActivePage = vi.fn();
+const mockSetUserWay = vi.fn();
 
 vi.mock("../context/AppContext", () => ({
   useApp: () => ({
     language: mockLanguage,
     setActivePage: mockSetActivePage,
+    setUserWay: mockSetUserWay,
   }),
 }));
 
@@ -66,7 +68,9 @@ describe("OnboardingPage i18n & Submission Suite", () => {
     const goalInput = screen.getByPlaceholderText(
       "E.g., a customer and sales management platform for small businesses."
     );
-    fireEvent.change(goalInput, { target: { value: "Build an invoice tracker" } });
+    fireEvent.change(goalInput, {
+      target: { value: "Build an invoice tracker" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
     // Step 1: Way (default is mage)
@@ -79,14 +83,22 @@ describe("OnboardingPage i18n & Submission Suite", () => {
     await waitFor(() => {
       expect(screen.getByText("Your creator profile")).toBeInTheDocument();
     });
-    const nameInput = screen.getByPlaceholderText("Your first name or nickname");
+    const nameInput = screen.getByPlaceholderText(
+      "Your first name or nickname"
+    );
     fireEvent.change(nameInput, { target: { value: "Alice" } });
+    fireEvent.change(screen.getByLabelText("Your Idealy Live voice"), {
+      target: { value: "Zephyr" },
+    });
 
     fireEvent.click(screen.getByRole("button", { name: "Enter Idealy ✦" }));
 
-    await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledTimes(1);
-    }, { timeout: 10000 });
+    await waitFor(
+      () => {
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+      },
+      { timeout: 10000 }
+    );
 
     const [url, requestInit] = fetchSpy.mock.calls[0];
     expect(url).toBe("/api/idealy/profile/onboarding");
@@ -94,6 +106,13 @@ describe("OnboardingPage i18n & Submission Suite", () => {
     expect(body.preferredLanguage).toBe("en");
     expect(body.firstName).toBe("Alice");
     expect(body.primaryGoal).toBe("Build an invoice tracker");
+    expect(localStorage.getItem("idealy_live_voice_v1")).toBe("Zephyr");
+    expect(mockSetUserWay).toHaveBeenCalledWith("mage");
+    expect(
+      screen.getByText("Your creative space is ready.")
+    ).toBeInTheDocument();
+    expect(mockSetActivePage).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Open my workspace" }));
     expect(mockSetActivePage).toHaveBeenCalledWith("chat");
   }, 15000);
 });

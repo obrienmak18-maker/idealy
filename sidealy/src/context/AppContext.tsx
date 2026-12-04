@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { useFirestoreProjectSync } from "../hooks/useFirestoreSync";
+import { refreshPower } from "../components/credits/CreditsPill";
 import { buildRunForMessage } from "../services/agentRegistry";
 import { AssistantRemoteService } from "../services/assistantRemote";
 import { BackendHistoryService } from "../services/backendHistory";
@@ -48,6 +49,9 @@ interface AppContextValue {
   activeMessages: Message[];
   activePage: AppPage;
   activeSpace: Space | undefined;
+  appendVoiceTranscripts: (
+    entries: Array<{ text: string; isUser: boolean }>
+  ) => void;
 
   artifacts: Artifact[];
   closeArtifact: () => void;
@@ -148,6 +152,7 @@ export type AppPage =
   | "chat"
   | "connectors"
   | "library"
+  | "notifications"
   | "agents"
   | "settings"
   | "welcome"
@@ -174,6 +179,7 @@ const pagePaths: Record<AppPage, string> = {
   eula: "/eula",
   library: "/studio/library",
   login: "/login",
+  notifications: "/studio/notifications",
   onboarding: "/onboarding",
   plugins: "/studio/connectors",
   pricing: "/pricing",
@@ -194,6 +200,7 @@ function pageFromPath(pathname: string): AppPage {
     "/agents": "agents",
     "/auth/action": "authAction",
     "/library": "library",
+    "/notifications": "notifications",
     "/settings": "settings",
   };
   const alias = routeAliases[path];
@@ -980,15 +987,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     URL.revokeObjectURL(url);
   };
 
-  // Artifact management
+  // Open a deliverable in the conversation that owns it, regardless of the
+  // currently selected conversation (notifications, Library and mobile drawer).
   const openArtifact = (id: string) => {
-    const belongsToActiveConversation = artifacts.some(
-      (artifact) =>
-        artifact.id === id && artifact.conversationId === activeConversation?.id
-    );
-    if (belongsToActiveConversation) {
-      setActiveArtifactId(id);
+    const artifact = artifacts.find((candidate) => candidate.id === id);
+    if (!artifact) {
+      return;
     }
+
+    setActiveConversationIdState(artifact.conversationId);
+    StorageService.saveActiveConversationId(artifact.conversationId);
+    setActiveArtifactId(artifact.id);
+    setActivePage("chat");
+    setIsMobileDrawerOpen(false);
   };
 
   const updateArtifactContent = useCallback(
@@ -1134,6 +1145,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       attachments:
         messageAttachments && messageAttachments.length > 0
           ? messageAttachments
+          : undefined,
+      connectors:
+        sendOpts?.connectors && sendOpts.connectors.length > 0
+          ? [...sendOpts.connectors]
           : undefined,
       content: content.trim(),
       conversationId: currentConvId,
@@ -1543,6 +1558,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
               return updated;
             });
           },
+          onTitle: (nextTitle: string) => {
+            const trimmed = nextTitle.trim();
+            if (!trimmed) {
+              return;
+            }
+            setConversations((prev) => {
+              const target = prev.find((c) => c.id === currentConvId);
+              if (!target) {
+                return prev;
+              }
+              const currentTitle = target.title.trim().toLowerCase();
+              const isPlaceholderOrInitial =
+                !currentTitle ||
+                currentTitle === "nouvelle discussion" ||
+                currentTitle === "new chat" ||
+                currentTitle === "nueva conversación" ||
+                currentTitle === "nueva conversacion" ||
+                trimmed !== target.title;
+              if (!isPlaceholderOrInitial) {
+                return prev;
+              }
+              const updated = prev.map((c) =>
+                c.id === currentConvId ? { ...c, title: trimmed } : c
+              );
+              StorageService.saveConversations(updated);
+              return updated;
+            });
+          },
         },
         connectors: sendOpts?.connectors,
         content: content.trim(),
@@ -1588,6 +1631,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       });
     } finally {
       abortControllerRef.current = null;
+      refreshPower();
       setTimeout(() => {
         setGenerationStatus((s) =>
           s === "completed" || s === "aborted" || s === "error" ? "idle" : s
@@ -1602,6 +1646,64 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       setGenerationStatus("aborted");
     }
   };
+
+  const appendVoiceTranscripts = useCallback(
+    (entries: Array<{ text: string; isUser: boolean }>) => {
+      const cleaned = entries
+        .map((entry) => ({ isUser: entry.isUser, text: entry.text.trim() }))
+        .filter((entry) => entry.text.length > 0);
+      if (cleaned.length === 0) {
+        return;
+      }
+
+      const targetConvId =
+        activeConversationId || createConversation(activeSpaceId);
+      const baseTime = Date.now();
+      const voiceMessages: Message[] = cleaned.map((entry, idx) => ({
+        content: entry.text,
+        conversationId: targetConvId,
+        createdAt: baseTime + idx,
+        id: `voice-${baseTime}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+        mode,
+        role: entry.isUser ? "user" : "assistant",
+        status: "delivered",
+      }));
+
+      setMessages((prev) => {
+        const updated = [...prev, ...voiceMessages];
+        StorageService.saveMessages(updated);
+        return updated;
+      });
+
+      const firstUserText = cleaned.find((entry) => entry.isUser)?.text;
+      if (firstUserText) {
+        const derivedTitle =
+          firstUserText.length > 56
+            ? `${firstUserText.slice(0, 53).trimEnd()}…`
+            : firstUserText;
+        setConversations((prev) => {
+          const updated = prev.map((conv) => {
+            if (conv.id !== targetConvId) {
+              return conv;
+            }
+            const lower = conv.title.trim().toLowerCase();
+            const isPlaceholder =
+              !lower ||
+              lower === "nouvelle discussion" ||
+              lower === "new chat" ||
+              lower === "nueva conversación" ||
+              lower === "nueva conversacion";
+            return isPlaceholder
+              ? { ...conv, title: derivedTitle, updatedAt: baseTime }
+              : { ...conv, updatedAt: baseTime };
+          });
+          StorageService.saveConversations(updated);
+          return updated;
+        });
+      }
+    },
+    [activeConversationId, activeSpaceId, mode]
+  );
 
   const startMission = async (
     missionId: string,
@@ -1793,6 +1895,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       });
     } finally {
       missionStartsRef.current.delete(missionId);
+      refreshPower();
     }
   };
 
@@ -1851,6 +1954,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         activeMessages,
         activePage,
         activeSpace,
+        appendVoiceTranscripts,
         artifacts,
         closeArtifact,
         closeConfirmModal,

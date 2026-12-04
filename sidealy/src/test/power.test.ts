@@ -25,12 +25,18 @@ describe("Power Service Quota & Offline Fallback Contract", () => {
 
     expect(powerLevel({ ...base, balance: 50, walletCap: 100 })).toBe("ok");
     expect(powerLevel({ ...base, balance: 20, walletCap: 100 })).toBe("low");
-    expect(powerLevel({ ...base, balance: 5, walletCap: 100 })).toBe("critical");
-    expect(powerLevel({ ...base, balance: 0, walletCap: 100 })).toBe("critical");
+    expect(powerLevel({ ...base, balance: 5, walletCap: 100 })).toBe(
+      "critical"
+    );
+    expect(powerLevel({ ...base, balance: 0, walletCap: 100 })).toBe(
+      "critical"
+    );
   });
 
   it("returns state: unavailable when network fails and no local cache exists", async () => {
-    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Network offline"));
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(
+      new Error("Network offline")
+    );
 
     const result = await fetchPower();
     expect(result.state).toBe("unavailable");
@@ -48,7 +54,9 @@ describe("Power Service Quota & Offline Fallback Contract", () => {
     };
     localStorage.setItem("idealy_power_cache", JSON.stringify(cachedData));
 
-    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Failed to fetch"));
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(
+      new Error("Failed to fetch")
+    );
 
     const result = await fetchPower();
     expect(result.state).toBe("ok");
@@ -99,5 +107,45 @@ describe("Power Service Quota & Offline Fallback Contract", () => {
     const cached = localStorage.getItem("idealy_power_cache");
     expect(cached).toBeTruthy();
     expect(JSON.parse(cached!).balance).toBe(85);
+  });
+
+  it("caps usable balance to 0 when the free generation quota is exhausted", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/api/idealy/quota")) {
+        return {
+          json: async () => ({
+            allowed: false,
+            limit: 200,
+            remaining: 0,
+            used: 200,
+          }),
+          ok: true,
+          status: 200,
+        } as unknown as Response;
+      }
+      return {
+        json: async () => ({
+          balance: 150,
+          canExecute: true,
+          lastMonthlyAllocationAt: "2026-12-01T00:00:00Z",
+          plan: "free",
+          resourceLabel: "Mana",
+          walletCap: 250,
+          way: "mage",
+        }),
+        ok: true,
+        status: 200,
+      } as unknown as Response;
+    });
+
+    const result = await fetchPower();
+    expect(result.state).toBe("ok");
+    if (result.state === "ok") {
+      expect(result.power.balance).toBe(150);
+      expect(result.power.effectiveBalance).toBe(0);
+      expect(result.power.canExecute).toBe(false);
+      expect(result.power.blockedReason).toBe("free_quota_exceeded");
+    }
   });
 });

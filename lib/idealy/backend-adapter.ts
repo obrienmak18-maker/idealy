@@ -1,5 +1,4 @@
 import { getSafeToken } from "@/lib/auth/session-token";
-import { isDevelopmentEnvironment } from "@/lib/constants";
 import {
   getMissionPersona,
   type MissionWay,
@@ -13,11 +12,15 @@ import {
   designSpecificationToPrompt,
   runDesignCritic,
 } from "./design-engine";
-import { type OnboardingInput, type OnboardingStatus } from "./onboarding-contract";
+import {
+  type OnboardingInput,
+  type OnboardingStatus,
+} from "./onboarding-contract";
 import { type IdealyWay, isIdealyWay } from "./product-contract";
 import { getUserById } from "@/lib/db/queries";
 import { signInFirebaseUserThroughSupabase } from "./supabase-auth";
 import { normalizeMissionFilePath } from "./mission-files";
+import type { IdealyRoute } from "./routing";
 
 export type IdealyIntentCategory = "CONVERSATION" | "IDEATION" | "EXECUTION";
 
@@ -177,7 +180,11 @@ function parseMissionPlan(
   const technology = (input: unknown): string | string[] | undefined => {
     if (typeof input === "string" && input.trim()) return input.trim();
     if (Array.isArray(input)) {
-      const values = input.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+      const values = input
+        .filter(
+          (item): item is string =>
+            typeof item === "string" && item.trim().length > 0
+        )
         .map((item) => item.trim())
         .slice(0, 12);
       return values.length ? values : undefined;
@@ -320,7 +327,10 @@ async function callSupabaseRest<T>(
   init: RequestInit,
   override?: SupabaseServerContextOverride
 ): Promise<T> {
-  const { accessToken, anonKey, url } = await getSupabaseServerContext(request, override);
+  const { accessToken, anonKey, url } = await getSupabaseServerContext(
+    request,
+    override
+  );
   const response = await fetch(`${url}/rest/v1/${path}`, {
     ...init,
     headers: {
@@ -507,7 +517,9 @@ export async function saveIdealyMissionFile({
 }> {
   const normalizedPath = normalizeMissionFilePath(path);
   if (new TextEncoder().encode(content).byteLength > 1_000_000) {
-    throw Object.assign(new Error("Le fichier dépasse la limite de 1 Mo."), { status: 413 });
+    throw Object.assign(new Error("Le fichier dépasse la limite de 1 Mo."), {
+      status: 413,
+    });
   }
 
   const { accessToken, anonKey, url } = await getSupabaseServerContext(request);
@@ -526,38 +538,38 @@ export async function saveIdealyMissionFile({
     },
     method: "POST",
   });
-  const payload = (await response.json().catch(() => null)) as
-    | {
-        error?: string;
-        code?: string;
-        eventPersisted?: boolean;
-        file?: {
-          checksum: string | null;
-          content: string;
-          id: string;
-          language: string | null;
-          missionId: string;
-          path: string;
-          status: "saved";
-          updatedAt: string;
-          version: number;
-        };
-        lastSequence?: number | null;
-      }
-    | null;
+  const payload = (await response.json().catch(() => null)) as {
+    error?: string;
+    code?: string;
+    eventPersisted?: boolean;
+    file?: {
+      checksum: string | null;
+      content: string;
+      id: string;
+      language: string | null;
+      missionId: string;
+      path: string;
+      status: "saved";
+      updatedAt: string;
+      version: number;
+    };
+    lastSequence?: number | null;
+  } | null;
 
   if (!response.ok) {
     const error = new Error(
       payload && typeof payload.error === "string"
         ? payload.error
-        : `Le service de fichiers a répondu ${response.status}.`,
+        : `Le service de fichiers a répondu ${response.status}.`
     ) as Error & { status?: number; code?: string };
     error.status = response.status;
     error.code = payload?.code;
     throw error;
   }
   if (!payload?.file || typeof payload.file.content !== "string") {
-    throw new Error("Le service de fichiers n’a pas confirmé l’enregistrement.");
+    throw new Error(
+      "Le service de fichiers n’a pas confirmé l’enregistrement."
+    );
   }
 
   return {
@@ -580,7 +592,7 @@ export async function getIdealyMissionDatabaseRecord({
     `missions?select=id,title,status,way,dna,validation,created_at&id=eq.${encodeURIComponent(missionId)}&limit=1`,
     { cache: "no-store", method: "GET" }
   );
-  return Array.isArray(records) ? records[0] ?? null : null;
+  return Array.isArray(records) ? (records[0] ?? null) : null;
 }
 
 export async function listIdealyMissionAgentRuns({
@@ -611,7 +623,9 @@ export async function listIdealyMissionCheckpoints({
     { cache: "no-store", method: "GET" }
   );
   const snapshots = missions[0]?.snapshots;
-  return Array.isArray(snapshots) ? snapshots as IdealyMissionCheckpoint[] : [];
+  return Array.isArray(snapshots)
+    ? (snapshots as IdealyMissionCheckpoint[])
+    : [];
 }
 
 export async function createIdealyMissionCheckpoint({
@@ -646,7 +660,10 @@ export async function restoreIdealyMissionCheckpoint({
     request,
     "rpc/restore_mission_checkpoint",
     {
-      body: JSON.stringify({ p_checkpoint_id: checkpointId, p_mission_id: missionId }),
+      body: JSON.stringify({
+        p_checkpoint_id: checkpointId,
+        p_mission_id: missionId,
+      }),
       method: "POST",
     }
   );
@@ -654,9 +671,12 @@ export async function restoreIdealyMissionCheckpoint({
 
 export function classifyIntentLocally(prompt: string): IdealyIntentCategory {
   const lower = prompt.toLowerCase().trim();
-  const buildPattern = /\b(app|apps|application|applications|web app|webapp|mobile app|website|site web|site|sites|page|pages|landing|dashboard|tableau de bord|saas|crm|erp|plateforme|platform|portail|portal|boutique|shop|store|e-?commerce|portfolio|composant|composants|component|interface|ui|ux|code|projet|project|react|next(?:\.?js)?|vue|nuxt|svelte|astro|tailwind|shadcn|typescript|python|fastapi|django|flask|node|express|frontend|front-end|fullstack|full-stack|software|logiciel|outil|tool|api)\b/i;
-  const execPattern = /\b(crée|creer|créer|génère|generer|générer|construis|construire|implémente|implémenter|ajoute|ajouter|modifie|modifier|code|lance|lancer|fais|faire|développe|developpe|développer|réalise|realise|réaliser|bâtis|batis|bâtir|conçois|concevoir|mets en place|build|make|create|generate|develop|implement|write|scaffold|fix|update|design)\b/i;
-  const ideationPattern = /\b(idée|idee|idées|propose|proposer|brainstorm|concept|suggestion|roadmap)\b/i;
+  const buildPattern =
+    /\b(app|apps|application|applications|web app|webapp|mobile app|website|site web|site|sites|page|pages|landing|dashboard|tableau de bord|saas|crm|erp|plateforme|platform|portail|portal|boutique|shop|store|e-?commerce|portfolio|composant|composants|component|interface|ui|ux|code|projet|project|react|next(?:\.?js)?|vue|nuxt|svelte|astro|tailwind|shadcn|typescript|python|fastapi|django|flask|node|express|frontend|front-end|fullstack|full-stack|software|logiciel|outil|tool|api)\b/i;
+  const execPattern =
+    /\b(crée|creer|créer|génère|generer|générer|construis|construire|implémente|implémenter|ajoute|ajouter|modifie|modifier|code|lance|lancer|fais|faire|développe|developpe|développer|réalise|realise|réaliser|bâtis|batis|bâtir|conçois|concevoir|mets en place|build|make|create|generate|develop|implement|write|scaffold|fix|update|design)\b/i;
+  const ideationPattern =
+    /\b(idée|idee|idées|propose|proposer|brainstorm|concept|suggestion|roadmap)\b/i;
 
   if (execPattern.test(lower) && buildPattern.test(lower)) {
     return "EXECUTION";
@@ -692,12 +712,14 @@ export async function createIdealyMission({
   intentCategory,
   prompt,
   request,
+  route,
   way = "professional",
 }: {
   chatId: string;
   intentCategory: IdealyIntentCategory;
   prompt: string;
   request: Request;
+  route?: IdealyRoute;
   way?: MissionWay;
 }): Promise<IdealyMission> {
   const { userId } = await getSupabaseServerContext(request);
@@ -715,7 +737,12 @@ export async function createIdealyMission({
           prompt,
           version: 1,
         },
-        dna: { intentCategory, stage: "planning", voiceProfile: persona },
+        dna: {
+          intentCategory,
+          ...(route ? { route } : {}),
+          stage: "planning",
+          voiceProfile: persona,
+        },
         status: "draft",
         title: prompt.slice(0, 120) || "Nouvelle mission",
         user_id: userId,

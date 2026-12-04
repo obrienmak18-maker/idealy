@@ -6,10 +6,16 @@ import {
   Settings,
   Sun,
 } from "lucide-react";
+import type { User } from "firebase/auth";
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../../context/AppContext";
-import { authenticatedFetch, signOutFirebase } from "../../services/firebase";
+import {
+  authenticatedFetch,
+  ensureFirebaseConfigured,
+  getFirebaseAuth,
+  signOutFirebase,
+} from "../../services/firebase";
 
 type AccountProfile = {
   accountEmail: string | null;
@@ -18,15 +24,10 @@ type AccountProfile = {
 };
 
 type AccountResult = {
+  backendReady: boolean;
   profile: AccountProfile | null;
-  requiresSignIn: boolean;
+  sessionStatus: "checking" | "connected" | "signed-out" | "unavailable";
 };
-
-let accountRequest: Promise<AccountResult> | null = null;
-
-export function resetAccountProfileCache(): void {
-  accountRequest = null;
-}
 
 export function formatPlanName(
   plan: string | undefined | null,
@@ -56,9 +57,17 @@ export function formatPlanName(
       : "Compte Gratuit";
 }
 
-function loadAccountProfile(): Promise<AccountResult> {
-  if (!accountRequest) {
-    accountRequest = Promise.all([
+function firebaseFallbackProfile(user: User): AccountProfile {
+  return {
+    accountEmail: user.email,
+    displayName: user.displayName?.trim() || user.email?.split("@")[0] || null,
+  };
+}
+
+async function loadAccountProfile(user: User): Promise<AccountResult> {
+  const fallback = firebaseFallbackProfile(user);
+  try {
+    const [prefResponse, powerResponse] = await Promise.all([
       authenticatedFetch("/api/idealy/profile/preferences", {
         cache: "no-store",
         credentials: "same-origin",
@@ -67,39 +76,45 @@ function loadAccountProfile(): Promise<AccountResult> {
         cache: "no-store",
         credentials: "same-origin",
       }).catch(() => null),
-    ])
-      .then(async ([prefResponse, powerResponse]) => {
-        if (prefResponse.status === 401) {
-          return { profile: null, requiresSignIn: true };
-        }
-        if (!prefResponse.ok) {
-          return { profile: null, requiresSignIn: false };
-        }
-        const prefPayload = (await prefResponse
-          .json()
-          .catch(() => null)) as AccountProfile | null;
-        let plan: string | null = null;
-        if (powerResponse && powerResponse.ok) {
-          const powerPayload = (await powerResponse
-            .json()
-            .catch(() => null)) as { plan?: string } | null;
-          if (typeof powerPayload?.plan === "string") {
-            plan = powerPayload.plan;
-          }
-        }
-        return {
-          profile:
-            prefPayload &&
-            (typeof prefPayload.displayName === "string" ||
-              typeof prefPayload.accountEmail === "string")
-              ? { ...prefPayload, plan }
-              : null,
-          requiresSignIn: false,
-        };
-      })
-      .catch(() => ({ profile: null, requiresSignIn: false }));
+    ]);
+    if (!prefResponse.ok) {
+      return {
+        backendReady: false,
+        profile: fallback,
+        sessionStatus: "connected",
+      };
+    }
+    const payload = (await prefResponse.json().catch(() => null)) as
+      | (AccountProfile & {
+          accountName?: string | null;
+        })
+      | null;
+    let plan: string | null = null;
+    if (powerResponse?.ok) {
+      const power = (await powerResponse.json().catch(() => null)) as {
+        plan?: string;
+      } | null;
+      if (typeof power?.plan === "string") {
+        plan = power.plan;
+      }
+    }
+    return {
+      backendReady: true,
+      profile: {
+        accountEmail: payload?.accountEmail ?? fallback.accountEmail,
+        displayName:
+          payload?.displayName ?? payload?.accountName ?? fallback.displayName,
+        plan,
+      },
+      sessionStatus: "connected",
+    };
+  } catch {
+    return {
+      backendReady: false,
+      profile: fallback,
+      sessionStatus: "connected",
+    };
   }
-  return accountRequest;
 }
 
 export const AccountChip: React.FC<{
@@ -115,8 +130,9 @@ export const AccountChip: React.FC<{
     language,
   } = useApp();
   const [result, setResult] = useState<AccountResult>({
+    backendReady: false,
     profile: null,
-    requiresSignIn: false,
+    sessionStatus: "checking",
   });
   const [loading, setLoading] = useState(true);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -125,15 +141,68 @@ export const AccountChip: React.FC<{
 
   useEffect(() => {
     let cancelled = false;
-    void loadAccountProfile().then((account) => {
+    let unsubscribe: (() => void) | null = null;
+    let requestVersion = 0;
+
+    const initialise = async () => {
+      const configured = await ensureFirebaseConfigured();
       if (cancelled) {
         return;
       }
-      setResult(account);
-      setLoading(false);
+      if (!configured) {
+        setResult({
+          backendReady: false,
+          profile: null,
+          sessionStatus: "unavailable",
+        });
+        setLoading(false);
+        return;
+      }
+      const firebaseAuth = getFirebaseAuth();
+      await firebaseAuth.authStateReady();
+      if (cancelled) {
+        return;
+      }
+      const applyUser = (user: User | null) => {
+        const version = ++requestVersion;
+        if (!user) {
+          setResult({
+            backendReady: false,
+            profile: null,
+            sessionStatus: "signed-out",
+          });
+          setLoading(false);
+          return;
+        }
+        setResult({
+          backendReady: false,
+          profile: firebaseFallbackProfile(user),
+          sessionStatus: "connected",
+        });
+        setLoading(false);
+        void loadAccountProfile(user).then((nextResult) => {
+          if (!cancelled && version === requestVersion) {
+            setResult(nextResult);
+          }
+        });
+      };
+      unsubscribe = firebaseAuth.onAuthStateChanged(applyUser);
+    };
+
+    void initialise().catch(() => {
+      if (!cancelled) {
+        setResult({
+          backendReady: false,
+          profile: null,
+          sessionStatus: "unavailable",
+        });
+        setLoading(false);
+      }
     });
+
     return () => {
       cancelled = true;
+      unsubscribe?.();
     };
   }, []);
 
@@ -176,10 +245,28 @@ export const AccountChip: React.FC<{
   const email =
     result.profile?.accountEmail?.trim() ||
     (language === "fr"
-      ? "Compte authentifié"
+      ? "Compte Idealy"
       : language === "es"
-        ? "Cuenta autenticada"
-        : "Authenticated account");
+        ? "Cuenta Idealy"
+        : "Idealy account");
+  const sessionLabel =
+    result.sessionStatus === "connected"
+      ? language === "fr"
+        ? "Connecté"
+        : language === "es"
+          ? "Conectado"
+          : "Connected"
+      : result.sessionStatus === "signed-out"
+        ? language === "fr"
+          ? "Non connecté"
+          : language === "es"
+            ? "Desconectado"
+            : "Signed out"
+        : language === "fr"
+          ? "Vérification de session"
+          : language === "es"
+            ? "Verificando sesión"
+            : "Checking session";
   const initial = name.charAt(0).toUpperCase();
 
   return (
@@ -199,7 +286,7 @@ export const AccountChip: React.FC<{
         }`}
         disabled={loading}
         onClick={() => {
-          if (result.requiresSignIn) {
+          if (result.sessionStatus === "signed-out") {
             window.location.assign("/login");
           } else {
             setIsMenuOpen((prev) => !prev);
@@ -209,22 +296,53 @@ export const AccountChip: React.FC<{
         title={`${name} (${email})`}
         type="button"
       >
-        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[var(--idealy-teal-petrol)] to-[var(--idealy-indigo)] text-[11px] font-bold text-white shadow-xs">
+        <span className="relative grid h-7 w-7 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[var(--idealy-teal-petrol)] to-[var(--idealy-indigo)] text-[11px] font-bold text-white shadow-xs">
           {initial}
+          <span
+            aria-label={sessionLabel}
+            className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--dsw-alias-bg-layer-2)] ${
+              result.sessionStatus === "connected"
+                ? "bg-emerald-500"
+                : result.sessionStatus === "signed-out"
+                  ? "bg-zinc-500"
+                  : "bg-amber-500"
+            }`}
+            title={sessionLabel}
+          />
         </span>
         {!collapsed && (
           <div className="flex min-w-0 flex-1 flex-col text-left">
             <span className="truncate text-xs font-semibold text-[var(--dsw-alias-label-primary)]">
               {name}
             </span>
-            <span className="truncate text-[10px] text-[var(--dsw-alias-label-tertiary)]">
-              {loading
-                ? language === "en"
-                  ? "Loading…"
-                  : language === "es"
-                    ? "Cargando…"
-                    : "Chargement…"
-                : formatPlanName(result.profile?.plan, language)}
+            <span className="flex min-w-0 items-center gap-1 truncate text-[10px] text-[var(--dsw-alias-label-tertiary)]">
+              {loading ? (
+                language === "en" ? (
+                  "Loading…"
+                ) : language === "es" ? (
+                  "Cargando…"
+                ) : (
+                  "Chargement…"
+                )
+              ) : result.sessionStatus === "connected" ? (
+                <>
+                  <span className="font-medium text-emerald-500">
+                    {sessionLabel}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="truncate">
+                    {result.backendReady
+                      ? formatPlanName(result.profile?.plan, language)
+                      : language === "fr"
+                        ? "Synchronisation serveur"
+                        : language === "es"
+                          ? "Sincronización del servidor"
+                          : "Server sync pending"}
+                  </span>
+                </>
+              ) : (
+                sessionLabel
+              )}
             </span>
           </div>
         )}
@@ -240,8 +358,15 @@ export const AccountChip: React.FC<{
           {/* Header Popover */}
           <div className="px-3 py-2 border-b border-[var(--dsw-alias-border-l1)]">
             <div className="flex items-center gap-2.5">
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[var(--idealy-teal-petrol)] to-[var(--idealy-indigo)] text-xs font-bold text-white">
+              <span className="relative grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[var(--idealy-teal-petrol)] to-[var(--idealy-indigo)] text-xs font-bold text-white">
                 {initial}
+                <span
+                  className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--dsw-alias-bg-layer-2)] ${
+                    result.sessionStatus === "connected"
+                      ? "bg-emerald-500"
+                      : "bg-zinc-500"
+                  }`}
+                />
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-semibold text-[var(--dsw-alias-label-primary)]">
@@ -252,9 +377,21 @@ export const AccountChip: React.FC<{
                 </p>
               </div>
             </div>
-            <div className="mt-2 flex items-center justify-between">
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/[0.05] text-[var(--dsw-alias-label-secondary)] border border-[var(--dsw-alias-border-l1)]">
-                {formatPlanName(result.profile?.plan, language)}
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--dsw-alias-border-l1)] bg-white/[0.05] px-2 py-0.5 text-[10px] font-semibold text-[var(--dsw-alias-label-secondary)]">
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    result.sessionStatus === "connected"
+                      ? "bg-emerald-500"
+                      : "bg-zinc-500"
+                  }`}
+                />
+                {sessionLabel}
+              </span>
+              <span className="text-[10px] text-[var(--dsw-alias-label-tertiary)]">
+                {result.backendReady
+                  ? formatPlanName(result.profile?.plan, language)
+                  : ""}
               </span>
             </div>
           </div>
@@ -363,7 +500,6 @@ export const AccountChip: React.FC<{
                         : "You’ll be signed out on this device and can choose another account.",
                   onConfirm: () => {
                     void (async () => {
-                      resetAccountProfileCache();
                       try {
                         await signOutFirebase();
                       } catch (error) {

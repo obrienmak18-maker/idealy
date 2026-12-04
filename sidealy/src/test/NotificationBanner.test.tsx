@@ -1,14 +1,21 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { writeIdealyNotificationPreferences } from "../../../lib/client-notifications";
 
-const appState = vi.hoisted(() => ({ generationStatus: "idle" }));
+const appState = vi.hoisted(() => ({
+  artifacts: [] as Array<{ id: string; title: string }>,
+  generationStatus: "idle",
+}));
 
 vi.mock("../context/AppContext", () => ({
   useApp: () => appState,
 }));
 
 vi.mock("../services/i18n", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    ti: (key: string, vars: Record<string, string>) =>
+      `${key}:${vars.title ?? ""}`,
+  }),
 }));
 
 import { NotificationBanner } from "../components/studio/notification-banner";
@@ -20,11 +27,10 @@ describe("NotificationBanner", () => {
   beforeEach(() => {
     localStorage.clear();
     appState.generationStatus = "idle";
+    appState.artifacts = [];
     created.length = 0;
-    requestPermission.mockReset().mockImplementation(async () => {
-      MockNotification.permission = "granted";
-      return "granted";
-    });
+    requestPermission.mockReset().mockResolvedValue("granted");
+    MockNotification.permission = "granted";
     Object.defineProperty(window, "Notification", {
       configurable: true,
       value: MockNotification,
@@ -33,35 +39,43 @@ describe("NotificationBanner", () => {
   });
 
   class MockNotification {
-    static permission: NotificationPermission = "default";
+    static permission: NotificationPermission = "granted";
     static requestPermission = requestPermission;
+    onclick: (() => void) | null = null;
+    close = vi.fn();
 
     constructor(_title: string, options?: NotificationOptions) {
       created.push({ body: options?.body });
     }
   }
 
-  it("asks once when generation starts and notifies once when it finishes", async () => {
-    const view = render(<NotificationBanner isBuilding={false} />);
+  it("never prompts uninvited and only sends a desktop notification when opted in", () => {
+    const view = render(<NotificationBanner />);
     expect(screen.queryByRole("region")).not.toBeInTheDocument();
+    expect(requestPermission).not.toHaveBeenCalled();
 
+    // Without desktop opt-in, completing a deliverable stays silent.
     appState.generationStatus = "receiving";
-    view.rerender(<NotificationBanner isBuilding />);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "notification.bannerEnable" })
-    );
-    await waitFor(() => expect(requestPermission).toHaveBeenCalledTimes(1));
+    appState.artifacts = [{ id: "a1", title: "index.html" }];
+    view.rerender(<NotificationBanner />);
+    appState.generationStatus = "completed";
+    view.rerender(<NotificationBanner />);
     expect(created).toHaveLength(0);
 
-    appState.generationStatus = "completed";
-    view.rerender(<NotificationBanner isBuilding={false} />);
-    expect(created).toEqual([{ body: "notification.buildComplete" }]);
-    expect(screen.queryByRole("region")).not.toBeInTheDocument();
-
+    // When desktop notifications are explicitly enabled in Settings, notify once.
+    writeIdealyNotificationPreferences({
+      credit: true,
+      desktop: true,
+      squad: true,
+    });
     appState.generationStatus = "sending";
-    view.rerender(<NotificationBanner isBuilding />);
-    expect(
-      screen.queryByRole("button", { name: "notification.bannerEnable" })
-    ).not.toBeInTheDocument();
+    view.rerender(<NotificationBanner />);
+    appState.artifacts = [
+      { id: "a1", title: "index.html" },
+      { id: "a2", title: "App.tsx" },
+    ];
+    appState.generationStatus = "completed";
+    view.rerender(<NotificationBanner />);
+    expect(created).toEqual([{ body: "notification.buildComplete:App.tsx" }]);
   });
 });

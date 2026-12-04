@@ -11,15 +11,18 @@ export const metadata: Metadata = {
 const authShellCopy = {
   en: {
     back: "Back to Idealy",
+    brandAria: "Idealy Home",
     notice: "AI can make mistakes. Verify important information before acting.",
   },
   es: {
     back: "Volver a Idealy",
+    brandAria: "Inicio de Idealy",
     notice:
       "La IA puede cometer errores. Verifica la información importante antes de actuar.",
   },
   fr: {
     back: "Retour à Idealy",
+    brandAria: "Accueil Idealy",
     notice:
       "L’IA peut se tromper. Vérifiez les informations importantes avant d’agir.",
   },
@@ -47,6 +50,7 @@ async function AuthShell({ children }: { children: React.ReactNode }) {
     <AuthPageShell
       backHref="/welcome"
       backLabel={copy.back}
+      brandAriaLabel={copy.brandAria}
       notice={copy.notice}
     >
       {children}
@@ -58,7 +62,7 @@ function AuthShellFallback() {
   return (
     <main
       aria-busy="true"
-      aria-label="Chargement de la page de connexion"
+      aria-label="Idealy authentication"
       className="idealy-auth-page"
       role="status"
     >

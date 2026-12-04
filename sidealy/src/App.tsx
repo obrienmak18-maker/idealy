@@ -24,6 +24,7 @@ import { ConfirmModal } from "./components/modals/ConfirmModal";
 import { SettingsModal } from "./components/modals/SettingsModal";
 import { SpaceModal } from "./components/modals/SpaceModal";
 import { ClarifyingQuestionsCard } from "./components/studio/clarifying-questions-card";
+import { NotificationBanner } from "./components/studio/notification-banner";
 import { AppProvider, useApp } from "./context/AppContext";
 import { hasConversationWorkspace } from "./services/conversationWorkspace";
 import {
@@ -48,6 +49,11 @@ const AgentsPage = lazy(() =>
 const LibraryPage = lazy(() =>
   import("./components/pages/LibraryPage").then((module) => ({
     default: module.LibraryPage,
+  }))
+);
+const NotificationCenterPage = lazy(() =>
+  import("./components/pages/NotificationCenterPage").then((module) => ({
+    default: module.NotificationCenterPage,
   }))
 );
 const SettingsPage = lazy(() =>
@@ -106,6 +112,7 @@ const PROTECTED_PAGES = new Set([
   "chat",
   "connectors",
   "library",
+  "notifications",
   "agents",
   "settings",
   "plugins",
@@ -168,9 +175,11 @@ const AppContent: React.FC = () => {
     activeConversation,
     activePage,
     activeMessages,
+    appendVoiceTranscripts,
     artifacts,
     activeArtifact,
     setActivePage,
+    sendMessage,
     userWay,
     language,
   } = useApp();
@@ -479,6 +488,7 @@ const AppContent: React.FC = () => {
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-bg-base text-text-main font-sans selection:bg-brand-primary/20">
+      <NotificationBanner />
       <a className="idealy-skip-link" href="#main-content">
         {t("common.skipToMain")}
       </a>
@@ -498,6 +508,8 @@ const AppContent: React.FC = () => {
             <AgentsPage />
           ) : activePage === "library" ? (
             <LibraryPage />
+          ) : activePage === "notifications" ? (
+            <NotificationCenterPage />
           ) : activePage === "settings" ? (
             <SettingsPage />
           ) : activePage === "about" ||
@@ -533,6 +545,10 @@ const AppContent: React.FC = () => {
       <LiveVoiceDialog
         isOpen={isLiveVoiceOpen}
         onClose={handleCloseLiveVoice}
+        onPersistTranscripts={appendVoiceTranscripts}
+        onSendTranscript={(transcript) => {
+          void sendMessage(transcript);
+        }}
         wayName={userWay}
       />
     </div>

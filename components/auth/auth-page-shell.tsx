@@ -6,11 +6,13 @@ import { IdealyLogo } from "@/components/branding/idealy-logo";
 export function AuthPageShell({
   backHref,
   backLabel,
+  brandAriaLabel = "Idealy Home",
   children,
   notice,
 }: {
   backHref: string;
   backLabel: string;
+  brandAriaLabel?: string;
   children: React.ReactNode;
   notice?: string;
 }) {
@@ -23,7 +25,7 @@ export function AuthPageShell({
         </Link>
         <section className="idealy-auth-card">
           <Link
-            aria-label="Accueil Idealy"
+            aria-label={brandAriaLabel}
             className="idealy-auth-brand"
             href="/welcome"
           >

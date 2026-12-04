@@ -1,142 +1,96 @@
-import { Bell, X } from "lucide-react";
 import type React from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { readIdealyNotificationPreferences } from "../../../../lib/client-notifications";
 import { useApp } from "../../context/AppContext";
 import { useTranslation } from "../../services/i18n";
 
-export const NotificationBanner: React.FC<{ isBuilding: boolean }> = ({
-  isBuilding,
-}) => {
-  const { t } = useTranslation();
-  const { generationStatus } = useApp();
-  const [isVisible, setIsVisible] = useState(false);
-  const [isSupported, setIsSupported] = useState(false);
-  const previousBuilding = useRef(false);
+export const NotificationBanner: React.FC = () => {
+  const { generationStatus, artifacts } = useApp();
+  const { ti } = useTranslation();
+  const previousStatusRef = useRef(generationStatus);
+  const previousArtifactIdsRef = useRef(
+    new Set(artifacts.map((artifact) => artifact.id))
+  );
+  const pendingArtifactTitleRef = useRef<string | null>(null);
+  const notificationSentRef = useRef(false);
 
   useEffect(() => {
-    const wasBuilding = previousBuilding.current;
-    previousBuilding.current = isBuilding;
-    if (typeof window === "undefined" || !("Notification" in window)) {
-      return;
-    }
-    setIsSupported(true);
+    const previousStatus = previousStatusRef.current;
+    const wasGenerating =
+      previousStatus === "sending" || previousStatus === "receiving";
+    const isGenerating =
+      generationStatus === "sending" || generationStatus === "receiving";
+    const newArtifacts = artifacts.filter(
+      (artifact) => !previousArtifactIdsRef.current.has(artifact.id)
+    );
 
-    if (isBuilding && !wasBuilding) {
-      let resolved = false;
-      try {
-        resolved =
-          localStorage.getItem("idealy_notification_prompt_resolved") ===
-            "true" ||
-          localStorage.getItem("idealy_notification_banner_dismissed") ===
-            "true";
-      } catch {
-        resolved = true;
-      }
-      if (!resolved && Notification.permission === "default") {
-        setIsVisible(true);
-      }
+    if (generationStatus === "sending" && previousStatus !== "sending") {
+      pendingArtifactTitleRef.current = null;
+      notificationSentRef.current = false;
     }
 
-    if (!isBuilding) {
-      setIsVisible(false);
-    }
+    // A file may arrive on the same render as completion or just after it.
+    // Keep its title until the completion notification has been considered.
     if (
-      wasBuilding &&
-      !isBuilding &&
-      generationStatus === "completed" &&
-      Notification.permission === "granted"
+      (isGenerating || generationStatus === "completed") &&
+      newArtifacts.length > 0
     ) {
-      try {
-        new Notification("Idealy", {
-          body: t("notification.buildComplete"),
-          icon: "/favicon.ico",
-        });
-      } catch {
-        // Some browsers only expose notifications to installed apps or service workers.
+      pendingArtifactTitleRef.current =
+        newArtifacts[newArtifacts.length - 1].title;
+    }
+
+    if (wasGenerating && generationStatus === "error") {
+      pendingArtifactTitleRef.current = null;
+    }
+
+    if (generationStatus === "completed" && !notificationSentRef.current) {
+      const completedTitle =
+        pendingArtifactTitleRef.current ??
+        newArtifacts[newArtifacts.length - 1]?.title;
+
+      if (completedTitle) {
+        notificationSentRef.current = true;
+        const notificationsEnabled =
+          typeof window !== "undefined" &&
+          readIdealyNotificationPreferences().desktop;
+
+        if (
+          notificationsEnabled &&
+          "Notification" in window &&
+          Notification.permission === "granted"
+        ) {
+          try {
+            const notification = new Notification("Idealy", {
+              body: ti("notification.buildComplete", { title: completedTitle }),
+              icon: "/favicon.ico",
+              tag: `idealy-build-${completedTitle.slice(0, 80)}`,
+            });
+            notification.onclick = () => {
+              window.focus();
+              window.location.assign("/studio");
+              notification.close();
+            };
+          } catch {
+            // Browser notifications can be unavailable in embedded or private contexts.
+          }
+        }
+        pendingArtifactTitleRef.current = null;
       }
     }
-  }, [generationStatus, isBuilding, t]);
 
-  const markPromptResolved = () => {
-    try {
-      localStorage.setItem("idealy_notification_prompt_resolved", "true");
-      localStorage.setItem("idealy_notification_banner_dismissed", "true");
-    } catch {
-      // Keep the current UI usable when browser storage is disabled.
+    if (
+      generationStatus === "idle" ||
+      generationStatus === "aborted" ||
+      generationStatus === "error"
+    ) {
+      pendingArtifactTitleRef.current = null;
     }
-  };
 
-  const handleRequest = async () => {
-    if (!isSupported) {
-      return;
-    }
-    try {
-      const permission = await Notification.requestPermission();
-      if (permission === "denied" || permission === "default") {
-        markPromptResolved();
-      }
-    } catch {
-      // Permission prompt failed or was dismissed
-      markPromptResolved();
-    }
-    setIsVisible(false);
-    markPromptResolved();
-  };
+    previousStatusRef.current = generationStatus;
+    previousArtifactIdsRef.current = new Set(
+      artifacts.map((artifact) => artifact.id)
+    );
+  }, [artifacts, generationStatus, ti]);
 
-  const handleDismiss = () => {
-    setIsVisible(false);
-    markPromptResolved();
-  };
-
-  if (!isVisible || !isSupported) {
-    return null;
-  }
-
-  return (
-    <section
-      aria-label={t("notification.bannerTitle")}
-      className="fixed bottom-4 left-1/2 z-[70] w-full max-w-3xl -translate-x-1/2 px-3 sm:px-4 animate-fade-in"
-    >
-      <div className="relative flex items-start gap-3 rounded-2xl border border-[var(--dsw-alias-border-l1)] bg-[var(--dsw-alias-bg-layer-2)]/90 p-3.5 sm:p-4 shadow-sm backdrop-blur-md">
-        <div className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[var(--idealy-indigo)]/10 text-[var(--idealy-indigo)]">
-          <Bell aria-hidden="true" className="h-4 w-4" />
-        </div>
-
-        <div className="flex-1 min-w-0 pr-6">
-          <h4 className="text-xs font-semibold text-[var(--dsw-alias-label-primary)]">
-            {t("notification.bannerTitle")}
-          </h4>
-          <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--dsw-alias-label-secondary)]">
-            {t("notification.bannerDesc")}
-          </p>
-
-          <div className="mt-2.5 flex items-center gap-2">
-            <button
-              className="inline-flex items-center justify-center rounded-lg bg-[var(--idealy-indigo)] px-3 py-1.5 text-xs font-medium text-white transition-all hover:opacity-90 active:scale-95 focus-ring"
-              onClick={handleRequest}
-              type="button"
-            >
-              {t("notification.bannerEnable")}
-            </button>
-            <button
-              className="inline-flex items-center justify-center rounded-lg border border-[var(--dsw-alias-border-l1)] bg-[var(--dsw-alias-bg-layer-1)] px-3 py-1.5 text-xs font-medium text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)] transition-colors focus-ring"
-              onClick={handleDismiss}
-              type="button"
-            >
-              {t("notification.bannerLater")}
-            </button>
-          </div>
-        </div>
-
-        <button
-          aria-label={t("notification.bannerClose")}
-          className="absolute right-2.5 top-2.5 grid h-6 w-6 place-items-center rounded-lg text-[var(--dsw-alias-label-tertiary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)] transition-colors"
-          onClick={handleDismiss}
-          type="button"
-        >
-          <X aria-hidden="true" className="h-3.5 w-3.5" />
-        </button>
-      </div>
-    </section>
-  );
+  return null;
 };

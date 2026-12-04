@@ -1,4 +1,5 @@
 export type IdealyEdgeStreamEvent =
+  | { kind: "reasoning"; text: string }
   | { kind: "text"; text: string }
   | { kind: "tool-activity"; activity: Record<string, unknown> }
   | { kind: "file-event"; event: unknown };
@@ -53,6 +54,10 @@ function decodePayload(payload: unknown): IdealyEdgeStreamEvent[] {
     return [{ event: payload.event, kind: "file-event" }];
   }
 
+  if (payload.type === "reasoning-delta" && typeof payload.delta === "string") {
+    return payload.delta ? [{ kind: "reasoning", text: payload.delta }] : [];
+  }
+
   if (payload.type === "text-delta" && typeof payload.delta === "string") {
     return payload.delta ? [{ kind: "text", text: payload.delta }] : [];
   }
@@ -64,8 +69,21 @@ function decodePayload(payload: unknown): IdealyEdgeStreamEvent[] {
     }
     const delta = isRecord(choice.delta) ? choice.delta : null;
     const message = isRecord(choice.message) ? choice.message : null;
+    const reasoning = getText(
+      delta?.reasoning_content ??
+        delta?.reasoning ??
+        message?.reasoning_content ??
+        message?.reasoning
+    );
     const content = getText(delta?.content ?? message?.content);
-    return content ? [{ kind: "text" as const, text: content }] : [];
+    const events: IdealyEdgeStreamEvent[] = [];
+    if (reasoning) {
+      events.push({ kind: "reasoning", text: reasoning });
+    }
+    if (content) {
+      events.push({ kind: "text", text: content });
+    }
+    return events;
   });
 }
 
@@ -92,6 +110,61 @@ function decodeSseFrame(frame: string): IdealyEdgeStreamEvent[] {
   return decodePayload(payload);
 }
 
+function createThinkTagSplitter() {
+  let inThink = false;
+  let pendingTag = "";
+
+  const flush = (chunk: string): IdealyEdgeStreamEvent[] => {
+    let buffer = pendingTag + chunk;
+    pendingTag = "";
+    const out: IdealyEdgeStreamEvent[] = [];
+
+    while (buffer.length > 0) {
+      const targetTag = inThink ? "</think>" : "<think>";
+      const matchIndex = buffer.indexOf(targetTag);
+      if (matchIndex >= 0) {
+        const before = buffer.slice(0, matchIndex);
+        if (before) {
+          out.push({ kind: inThink ? "reasoning" : "text", text: before });
+        }
+        inThink = !inThink;
+        buffer = buffer.slice(matchIndex + targetTag.length);
+        continue;
+      }
+
+      const lastOpen = buffer.lastIndexOf("<");
+      if (
+        lastOpen >= 0 &&
+        buffer.length - lastOpen < targetTag.length &&
+        targetTag.startsWith(buffer.slice(lastOpen))
+      ) {
+        const safePrefix = buffer.slice(0, lastOpen);
+        if (safePrefix) {
+          out.push({ kind: inThink ? "reasoning" : "text", text: safePrefix });
+        }
+        pendingTag = buffer.slice(lastOpen);
+        break;
+      }
+
+      out.push({ kind: inThink ? "reasoning" : "text", text: buffer });
+      break;
+    }
+
+    return out;
+  };
+
+  const end = (): IdealyEdgeStreamEvent[] => {
+    if (!pendingTag) {
+      return [];
+    }
+    const remaining = pendingTag;
+    pendingTag = "";
+    return [{ kind: inThink ? "reasoning" : "text", text: remaining }];
+  };
+
+  return { end, push: flush };
+}
+
 /** Reads the current OpenAI-compatible SSE contract and compatible JSON replies. */
 export async function* readIdealyEdgeStream(
   response: Response
@@ -102,13 +175,20 @@ export async function* readIdealyEdgeStream(
 
   const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
   let hasOutput = false;
+  const thinkSplitter = createThinkTagSplitter();
 
   if (contentType.includes("json")) {
     const payload = await response.json().catch(() => null);
     const events = decodePayload(payload);
-    for (const event of events) {
-      hasOutput = true;
-      yield event;
+    for (const rawEvent of events) {
+      const splitEvents =
+        rawEvent.kind === "text"
+          ? thinkSplitter.push(rawEvent.text)
+          : [rawEvent];
+      for (const event of splitEvents) {
+        hasOutput = true;
+        yield event;
+      }
     }
   } else if (contentType.includes("event-stream")) {
     const reader = response.body.getReader();
@@ -117,8 +197,6 @@ export async function* readIdealyEdgeStream(
 
     try {
       while (true) {
-        // SSE frames must be read in order so split UTF-8 and frame boundaries remain intact.
-        // biome-ignore lint/performance/noAwaitInLoops: This read loop consumes a single ordered stream.
         const { done, value } = await reader.read();
         pending += done
           ? decoder.decode()
@@ -127,17 +205,29 @@ export async function* readIdealyEdgeStream(
         pending = frames.pop() ?? "";
 
         for (const frame of frames) {
-          for (const event of decodeSseFrame(frame)) {
-            hasOutput = true;
-            yield event;
+          for (const rawEvent of decodeSseFrame(frame)) {
+            const splitEvents =
+              rawEvent.kind === "text"
+                ? thinkSplitter.push(rawEvent.text)
+                : [rawEvent];
+            for (const event of splitEvents) {
+              hasOutput = true;
+              yield event;
+            }
           }
         }
 
         if (done) {
           if (pending.trim()) {
-            for (const event of decodeSseFrame(pending)) {
-              hasOutput = true;
-              yield event;
+            for (const rawEvent of decodeSseFrame(pending)) {
+              const splitEvents =
+                rawEvent.kind === "text"
+                  ? thinkSplitter.push(rawEvent.text)
+                  : [rawEvent];
+              for (const event of splitEvents) {
+                hasOutput = true;
+                yield event;
+              }
             }
           }
           break;
@@ -149,10 +239,21 @@ export async function* readIdealyEdgeStream(
   } else {
     const payload = await response.json().catch(() => null);
     const events = decodePayload(payload);
-    for (const event of events) {
-      hasOutput = true;
-      yield event;
+    for (const rawEvent of events) {
+      const splitEvents =
+        rawEvent.kind === "text"
+          ? thinkSplitter.push(rawEvent.text)
+          : [rawEvent];
+      for (const event of splitEvents) {
+        hasOutput = true;
+        yield event;
+      }
     }
+  }
+
+  for (const tailEvent of thinkSplitter.end()) {
+    hasOutput = true;
+    yield tailEvent;
   }
 
   if (!hasOutput) {

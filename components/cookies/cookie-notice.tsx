@@ -59,7 +59,9 @@ export function CookieNotice() {
   return (
     <aside
       aria-label={copy.label}
-      className={`fixed inset-x-4 ${isChatWorkspace ? "bottom-44" : "bottom-4"} z-[100] mx-auto flex max-w-3xl items-start gap-3 rounded-2xl border border-border/80 bg-card/95 p-4 text-card-foreground shadow-[var(--shadow-float)] backdrop-blur-xl`}
+      className={`fixed inset-x-3 ${isChatWorkspace ? "bottom-44" : "bottom-4"} z-[100] mx-auto flex max-w-2xl items-start gap-3 rounded-2xl border border-border/80 bg-card/95 p-3.5 text-card-foreground shadow-[var(--shadow-float)] backdrop-blur-xl ${
+        isChatWorkspace ? "" : "sm:left-auto sm:right-4 sm:mx-0 sm:max-w-md"
+      }`}
       role="region"
     >
       <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">

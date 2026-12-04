@@ -713,8 +713,8 @@ const PurePreviewMessage = ({
   }, [onEdit, message]);
 
   const handleRetry = useCallback(() => {
-    regenerate?.();
-  }, [regenerate]);
+    regenerate?.({ messageId: message.id });
+  }, [message.id, regenerate]);
 
   const actions = !isReadonly && (
     <MessageActions

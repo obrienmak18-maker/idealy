@@ -434,10 +434,11 @@ export const Composer: React.FC<ComposerProps> = ({
     // Keep the executable catalog visible even when account status cannot be
     // verified. The server remains authoritative when a selected connector is
     // used; a transient auth/status failure must not erase the user's options.
-    const catalog = connectorCatalog.filter((connector) =>
-      CHAT_EXECUTABLE_CONNECTOR_IDS.has(connector.id) &&
-      connector.availability !== "planned" &&
-      connector.availability !== "deprecated"
+    const catalog = connectorCatalog.filter(
+      (connector) =>
+        CHAT_EXECUTABLE_CONNECTOR_IDS.has(connector.id) &&
+        connector.availability !== "planned" &&
+        connector.availability !== "deprecated"
     );
     if (!slashQuery) {
       return catalog;
@@ -1563,11 +1564,17 @@ export const Composer: React.FC<ComposerProps> = ({
         )}
 
         <div
-          className={`flex ${placement === "home" ? "min-h-[44px]" : "min-h-[52px]"} items-center justify-between gap-3 px-3 pb-2 pt-1`}
+          className={`flex ${placement === "home" ? "min-h-[44px]" : "min-h-[52px]"} items-center justify-between gap-2 sm:gap-3 px-2.5 sm:px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1`}
         >
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
             <input
-              aria-label="Choisir des fichiers"
+              aria-label={
+                language === "fr"
+                  ? "Choisir des fichiers"
+                  : language === "es"
+                    ? "Elegir archivos"
+                    : "Choose files"
+              }
               className="hidden"
               multiple
               onChange={handleFileChange}
@@ -1576,7 +1583,13 @@ export const Composer: React.FC<ComposerProps> = ({
             />
             <input
               accept="image/*"
-              aria-label="Choisir des photos"
+              aria-label={
+                language === "fr"
+                  ? "Choisir des photos"
+                  : language === "es"
+                    ? "Elegir fotos"
+                    : "Choose photos"
+              }
               className="hidden"
               multiple
               onChange={handleFileChange}
@@ -1587,7 +1600,13 @@ export const Composer: React.FC<ComposerProps> = ({
               <button
                 aria-expanded={addMenuOpen}
                 aria-haspopup="dialog"
-                aria-label="Ajouter au message"
+                aria-label={
+                  language === "fr"
+                    ? "Ajouter au message"
+                    : language === "es"
+                      ? "Añadir al mensaje"
+                      : "Add to message"
+                }
                 className="grid h-9 w-9 sm:h-10 sm:w-10 shrink-0 place-items-center rounded-full text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)] transition-all duration-200 active:scale-95 focus-ring"
                 onClick={() => {
                   setAddMenuOpen((open) => {
@@ -1598,7 +1617,13 @@ export const Composer: React.FC<ComposerProps> = ({
                   });
                 }}
                 ref={addButtonRef}
-                title="Ajouter au message"
+                title={
+                  language === "fr"
+                    ? "Ajouter au message"
+                    : language === "es"
+                      ? "Añadir al mensaje"
+                      : "Add to message"
+                }
                 type="button"
               >
                 <Plus
@@ -1612,7 +1637,13 @@ export const Composer: React.FC<ComposerProps> = ({
 
               {addMenuOpen && (
                 <section
-                  aria-label="Ajouter au message"
+                  aria-label={
+                    language === "fr"
+                      ? "Ajouter au message"
+                      : language === "es"
+                        ? "Añadir al mensaje"
+                        : "Add to message"
+                  }
                   className="composer-add-menu absolute bottom-[calc(100%+8px)] left-0 z-50 w-[min(280px,calc(100vw-24px))] rounded-2xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)] p-2 shadow-[0_12px_32px_rgba(0,0,0,0.32)] animate-scale-in"
                   role="dialog"
                 >
@@ -1625,7 +1656,13 @@ export const Composer: React.FC<ComposerProps> = ({
                           type="button"
                         >
                           <ArrowLeft className="h-3.5 w-3.5" />
-                          <span>Retour</span>
+                          <span>
+                            {language === "fr"
+                              ? "Retour"
+                              : language === "es"
+                                ? "Atrás"
+                                : "Back"}
+                          </span>
                         </button>
                         <span className="text-[11px] font-semibold text-text-main">
                           {t("composer.connectors")}
@@ -1698,14 +1735,26 @@ export const Composer: React.FC<ComposerProps> = ({
                           }}
                           type="button"
                         >
-                          <span>Gérer tous les connecteurs</span>
+                          <span>
+                            {language === "fr"
+                              ? "Gérer tous les connecteurs"
+                              : language === "es"
+                                ? "Gestionar todos los conectores"
+                                : "Manage all connectors"}
+                          </span>
                           <ChevronRight className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     </div>
                   ) : (
                     <>
-                      <p className="composer-add-heading">Ajouter</p>
+                      <p className="composer-add-heading">
+                        {language === "fr"
+                          ? "Ajouter"
+                          : language === "es"
+                            ? "Añadir"
+                            : "Add"}
+                      </p>
                       <button
                         className="composer-add-row"
                         onClick={() => {
@@ -1715,7 +1764,13 @@ export const Composer: React.FC<ComposerProps> = ({
                         type="button"
                       >
                         <Paperclip aria-hidden="true" />
-                        <span>Fichier</span>
+                        <span>
+                          {language === "fr"
+                            ? "Fichier"
+                            : language === "es"
+                              ? "Archivo"
+                              : "File"}
+                        </span>
                       </button>
                       <button
                         className="composer-add-row"
@@ -1726,7 +1781,13 @@ export const Composer: React.FC<ComposerProps> = ({
                         type="button"
                       >
                         <ImageIcon aria-hidden="true" />
-                        <span>Photo</span>
+                        <span>
+                          {language === "fr"
+                            ? "Photo"
+                            : language === "es"
+                              ? "Foto"
+                              : "Photo"}
+                        </span>
                       </button>
                       <button
                         className="composer-add-row"
@@ -1793,7 +1854,7 @@ export const Composer: React.FC<ComposerProps> = ({
               </button>
               {modelMenuOpen && (
                 <div
-                  className="absolute bottom-[calc(100%+8px)] right-0 z-50 w-[240px] rounded-2xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)] p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.32)]"
+                  className="absolute bottom-[calc(100%+8px)] right-0 z-50 w-[min(240px,calc(100vw-24px))] rounded-2xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)] p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.32)]"
                   role="menu"
                 >
                   {(
@@ -1839,14 +1900,26 @@ export const Composer: React.FC<ComposerProps> = ({
             {!isGenerating && (
               <>
                 <button
-                  aria-label="Real-time voice mode (Gemini Live)"
+                  aria-label={
+                    language === "fr"
+                      ? "Mode vocal temps réel (Idealy Live)"
+                      : language === "es"
+                        ? "Modo de voz en tiempo real (Idealy Live)"
+                        : "Real-time voice mode (Idealy Live)"
+                  }
                   className="grid h-9 w-9 sm:h-10 sm:w-10 place-items-center rounded-full text-[var(--dsw-alias-label-secondary)] hover:bg-emerald-500/10 hover:text-emerald-400 transition-all duration-200 active:scale-95 focus-ring"
                   onClick={() =>
                     window.dispatchEvent(
                       new CustomEvent("idealy:open-live-voice")
                     )
                   }
-                  title="Real-time voice mode (Gemini Live)"
+                  title={
+                    language === "fr"
+                      ? "Mode vocal temps réel (Idealy Live)"
+                      : language === "es"
+                        ? "Modo de voz en tiempo real (Idealy Live)"
+                        : "Real-time voice mode (Idealy Live)"
+                  }
                   type="button"
                 >
                   <Radio aria-hidden="true" className="h-4 w-4" />
@@ -1913,10 +1986,22 @@ export const Composer: React.FC<ComposerProps> = ({
             )}
             {isGenerating ? (
               <button
-                aria-label="Stop response"
+                aria-label={
+                  language === "fr"
+                    ? "Arrêter la réponse"
+                    : language === "es"
+                      ? "Detener respuesta"
+                      : "Stop response"
+                }
                 className="grid h-9 w-9 sm:h-10 sm:w-10 place-items-center rounded-full bg-[var(--dsw-alias-state-error-primary)] text-white shadow-sm transition-all duration-200 active:scale-95 focus-ring"
                 onClick={stopGeneration}
-                title="Stop response"
+                title={
+                  language === "fr"
+                    ? "Arrêter la réponse"
+                    : language === "es"
+                      ? "Detener respuesta"
+                      : "Stop response"
+                }
                 type="button"
               >
                 <Square aria-hidden="true" className="h-4 w-4 fill-current" />

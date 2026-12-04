@@ -4,6 +4,7 @@ import { WorkspaceFrameParser, type RawWorkspaceFrame } from '../_shared/toleran
 import { parseMissionPlan } from '../_shared/missionPlan.ts';
 import { streamUI, type AgentUIPhase } from './streamUI.ts';
 import { createToolEnabledChatResponse } from "./toolCalling.ts";
+import { normalizeSelectedConnectorIds } from "./connectorTools.ts";
 import { fetchGeminiInteractions } from "./geminiInteractions.ts";
 import {
   consumeManagedCredit,
@@ -798,12 +799,25 @@ Deno.serve(async (req) => {
     const selectedToolConnectors = Array.isArray(input.connectors)
       ? Array.from(
           new Set(
-            input.connectors.filter((connector) =>
-              ["exa", "fal", "pexels"].includes(connector)
-            )
+            input.connectors
+              .map((connector) => connector.trim().toLowerCase())
+              .filter((connector) => ["exa", "fal", "pexels"].includes(connector))
           )
         )
       : [];
+    const selectedPluginConnectorIds = normalizeSelectedConnectorIds(
+      input.connectors ?? []
+    );
+    const selectedConnectorIds = Array.from(
+      new Set([...selectedToolConnectors, ...selectedPluginConnectorIds])
+    );
+    if (
+      Array.isArray(input.connectors) &&
+      input.connectors.length > 0 &&
+      selectedConnectorIds.length === 0
+    ) {
+      return jsonError('No supported connector was selected.', 400, headers);
+    }
     if (input.workspaceStream === true && (!input.missionId || !isValidUUID(input.missionId))) return jsonError('workspaceStream requires a missionId.', 400, headers);
 
     if (input.intentOnly === true) {
@@ -878,7 +892,7 @@ Deno.serve(async (req) => {
     const managed = resolution.mode !== 'byok';
     const intentCategory = input.intentCategory ?? 'EXECUTION';
     if (
-      selectedToolConnectors.length > 0 &&
+      selectedConnectorIds.length > 0 &&
       resolution.provider === "anthropic" &&
       stream &&
       !input.workspaceStream &&
@@ -962,7 +976,7 @@ Deno.serve(async (req) => {
       !input.missionId &&
       intentCategory !== "EXECUTION" &&
       (shouldUseChatTools(prompt) ||
-        selectedToolConnectors.length > 0) &&
+        selectedConnectorIds.length > 0) &&
       resolution.provider !== "anthropic";
 
     if (canUseChatTools) {
@@ -974,7 +988,8 @@ Deno.serve(async (req) => {
         messages,
         maxTokens,
         language: responseLanguage,
-        connectors: selectedToolConnectors,
+        connectors: selectedConnectorIds,
+        accessToken: authHeader.slice("Bearer ".length),
         responseHeaders: headers,
         requestSignal: req.signal,
       });

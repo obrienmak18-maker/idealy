@@ -18,8 +18,13 @@ type LiveVoiceDialogProps = {
 export function LiveVoiceDialog({
   isOpen,
   onClose,
+  onSaveTranscript,
   wayName = "Ninja",
-}: LiveVoiceDialogProps) {
+}: LiveVoiceDialogProps & {
+  onSaveTranscript?: (
+    entries: Array<{ text: string; isUser: boolean }>
+  ) => void;
+}) {
   const { language } = useTranslation();
   const locale = language.startsWith("fr")
     ? "fr"
@@ -29,7 +34,7 @@ export function LiveVoiceDialog({
   const copy = {
     en: {
       close: "End voice session",
-      connecting: "Connecting to Gemini Live…",
+      connecting: "Connecting to Idealy Live…",
       ended: "Voice session ended",
       listening: (name: string) => `${name} is listening`,
       mute: "Mute microphone",
@@ -40,7 +45,7 @@ export function LiveVoiceDialog({
     },
     es: {
       close: "Finalizar sesión de voz",
-      connecting: "Conectando con Gemini Live…",
+      connecting: "Conectando con Idealy Live…",
       ended: "Sesión de voz finalizada",
       listening: (name: string) => `${name} te escucha`,
       mute: "Silenciar micrófono",
@@ -51,7 +56,7 @@ export function LiveVoiceDialog({
     },
     fr: {
       close: "Terminer la session vocale",
-      connecting: "Connexion à Gemini Live…",
+      connecting: "Connexion à Idealy Live…",
       ended: "Session vocale terminée",
       listening: (name: string) => `${name} vous écoute`,
       mute: "Couper le micro",
@@ -69,11 +74,29 @@ export function LiveVoiceDialog({
   >([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const clientRef = useRef<LiveAudioClient | null>(null);
+  const transcriptsRef = useRef<Array<{ text: string; isUser: boolean }>>([]);
+  const persistedCountRef = useRef(0);
+
+  const persistTranscripts = () => {
+    const entries = transcriptsRef.current;
+    if (!onSaveTranscript || entries.length <= persistedCountRef.current) {
+      return;
+    }
+    const unsaved = entries
+      .slice(persistedCountRef.current)
+      .filter((item) => item.text.trim());
+    if (unsaved.length > 0) {
+      persistedCountRef.current = entries.length;
+      onSaveTranscript(unsaved);
+    }
+  };
 
   useEffect(() => {
     if (isOpen) {
       setErrorMessage(null);
       setTranscripts([]);
+      transcriptsRef.current = [];
+      persistedCountRef.current = 0;
       setIsMuted(false);
       setAudioLevel(0);
       const client = new LiveAudioClient({
@@ -84,13 +107,17 @@ export function LiveVoiceDialog({
           setTranscripts((prev) => {
             const last = prev.at(-1);
             if (!last || last.isUser !== isUser) {
-              return [...prev.slice(-10), { isUser, text }];
+              const next = [...prev.slice(-10), { isUser, text }];
+              transcriptsRef.current = next;
+              return next;
             }
 
             const nextText = text.startsWith(last.text)
               ? text
               : `${last.text}${/^\s/.test(text) ? "" : " "}${text}`;
-            return [...prev.slice(0, -1), { isUser, text: nextText }];
+            const next = [...prev.slice(0, -1), { isUser, text: nextText }];
+            transcriptsRef.current = next;
+            return next;
           });
         },
       });
@@ -106,6 +133,7 @@ export function LiveVoiceDialog({
 
       return () => {
         active = false;
+        persistTranscripts();
         client.disconnect();
         clientRef.current = null;
       };
@@ -123,6 +151,7 @@ export function LiveVoiceDialog({
   };
 
   const handleHangup = () => {
+    persistTranscripts();
     clientRef.current?.disconnect();
     onClose();
   };

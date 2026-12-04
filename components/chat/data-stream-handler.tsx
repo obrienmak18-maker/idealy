@@ -218,11 +218,10 @@ export function DataStreamHandler() {
         const eventType = String(delta.data.eventType);
         const payload =
           delta.data.payload && typeof delta.data.payload === "object"
-            ? delta.data.payload as Record<string, unknown>
+            ? (delta.data.payload as Record<string, unknown>)
             : {};
         const isTerminalEvent =
-          eventType === "mission_completed" ||
-          eventType === "mission_error";
+          eventType === "mission_completed" || eventType === "mission_error";
         const isPowerEvent =
           eventType === "power_reserved" ||
           eventType === "power_consumed" ||
@@ -238,7 +237,8 @@ export function DataStreamHandler() {
         if (isTerminalEvent && readIdealyNotificationPreferences().squad) {
           if (missionSucceeded) {
             toast.success("Mission terminée et validée", {
-              description: "Les vérifications sont passées. Le workspace est prêt à être consulté.",
+              description:
+                "Les vérifications sont passées. Le workspace est prêt à être consulté.",
             });
             sendIdealyDesktopNotification(
               "Mission terminée et validée",
@@ -250,8 +250,13 @@ export function DataStreamHandler() {
               payload.validationStatus === "needs-user-input"
                 ? "Le cycle est terminé, mais une décision ou une correction reste nécessaire."
                 : "Le cycle est terminé sans validation complète. Consultez le rapport du Reviewer.";
-            toast.warning("Mission terminée — validation requise", { description });
-            sendIdealyDesktopNotification("Mission terminée — validation requise", description);
+            toast.warning("Mission terminée — validation requise", {
+              description,
+            });
+            sendIdealyDesktopNotification(
+              "Mission terminée — validation requise",
+              description
+            );
           } else {
             toast.error("La mission a rencontré un problème", {
               description: "Ouvrez le chat pour consulter l’état et réessayer.",
@@ -292,7 +297,7 @@ export function DataStreamHandler() {
           const eventType = String(delta.data.eventType);
           const eventPayload =
             delta.data.payload && typeof delta.data.payload === "object"
-              ? delta.data.payload as Record<string, unknown>
+              ? (delta.data.payload as Record<string, unknown>)
               : {};
           let nextSquadStatus: string | undefined;
           let nextAgentName: string | null | undefined;
@@ -305,7 +310,10 @@ export function DataStreamHandler() {
               eventPayload.finalStatus === "needs-user-input"
             ) {
               nextSquadStatus = "needs-user-input";
-            } else if (eventPayload.finalStatus && eventPayload.finalStatus !== "ready") {
+            } else if (
+              eventPayload.finalStatus &&
+              eventPayload.finalStatus !== "ready"
+            ) {
               nextSquadStatus = "needs-fix";
             }
             nextAgentName = null;
@@ -372,7 +380,8 @@ export function DataStreamHandler() {
       if (
         delta.type === "data-idealy-intent" ||
         delta.type === "data-idealy-mission" ||
-        delta.type === "data-idealy-plan"
+        delta.type === "data-idealy-plan" ||
+        delta.type === "data-idealy-route"
       ) {
         if (delta.type === "data-idealy-mission") {
           const nextMissionId =
@@ -408,10 +417,18 @@ export function DataStreamHandler() {
           continue;
         }
 
+        if (delta.type === "data-idealy-route") {
+          setMetadata((current: Record<string, unknown> | null) => ({
+            ...(current ?? {}),
+            missionRoute: delta.data,
+          }));
+          continue;
+        }
+
         if (delta.type === "data-idealy-plan") {
           const plan =
             delta.data && typeof delta.data === "object"
-              ? delta.data as Record<string, unknown>
+              ? (delta.data as Record<string, unknown>)
               : {};
           const projectKind =
             typeof plan.projectKind === "string" && plan.projectKind.trim()
@@ -469,7 +486,9 @@ export function DataStreamHandler() {
             subAgentSquad: subagentData,
           }));
           window.dispatchEvent(
-            new CustomEvent("idealy:subagents-updated", { detail: subagentData })
+            new CustomEvent("idealy:subagents-updated", {
+              detail: subagentData,
+            })
           );
         }
         continue;

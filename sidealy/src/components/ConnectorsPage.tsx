@@ -111,9 +111,7 @@ export const ConnectorsPage: React.FC = () => {
       const hasRemoteCatalog =
         catalogResponse?.ok && remoteConnectors.length > 0;
       const connectorsById = new Map<string, ConnectorDefinition>(
-        initialConnectors.map(
-          (connector) => [connector.id, connector] as const
-        )
+        initialConnectors.map((connector) => [connector.id, connector] as const)
       );
       if (hasRemoteCatalog) {
         for (const item of remoteConnectors) {
@@ -510,10 +508,10 @@ export const ConnectorsPage: React.FC = () => {
                         {connector.name}
                       </span>
                       <span
-                        className={`mt-1 inline-flex items-center gap-1.5 text-[11px] ${connected ? "text-emerald-400" : connector.status === "expired" ? "text-amber-400" : "text-text-muted"}`}
+                        className={`mt-1 inline-flex items-center gap-1.5 text-[11px] ${connected ? "text-emerald-400" : connector.status === "available" ? "text-brand-primary" : connector.status === "expired" ? "text-amber-400" : "text-text-muted"}`}
                       >
                         <span
-                          className={`h-1.5 w-1.5 rounded-full ${connected ? "bg-emerald-400" : connector.status === "expired" ? "bg-amber-400" : "bg-text-muted/60"}`}
+                          className={`h-1.5 w-1.5 rounded-full ${connected ? "bg-emerald-400" : connector.status === "available" ? "bg-brand-primary" : connector.status === "expired" ? "bg-amber-400" : "bg-text-muted/60"}`}
                         />
                         {statusLabel(connector)}
                       </span>

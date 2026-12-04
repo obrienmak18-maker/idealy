@@ -1,5 +1,4 @@
 import { getSafeToken } from "@/lib/auth/session-token";
-import { isDevelopmentEnvironment } from "@/lib/constants";
 import { describePlugins } from "@/lib/idealy/plugins/service";
 import { getVerifiedUserPlan } from "@/lib/idealy/plugins/service";
 

@@ -18,6 +18,7 @@ import {
   wasGoogleRedirectPending,
 } from "@/lib/firebase/client";
 import { useTranslation } from "@/lib/i18n/provider";
+import { resolvePostAuthDestination } from "@/lib/idealy/post-login-redirect";
 
 function GoogleIcon() {
   return (
@@ -97,8 +98,9 @@ export function FirebaseProviderActions({
         }
 
         toast.success(t("auth.loginSuccess"));
-        await new Promise((resolve) => setTimeout(resolve, 150));
-        window.location.replace(nextPath || "/");
+        const target = await resolvePostAuthDestination(nextPath || "/studio");
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        window.location.replace(target);
       } catch (err: unknown) {
         console.error("[Firebase completeAuth error]:", err);
         throw err;

@@ -17,8 +17,15 @@ import {
 } from "lucide-react";
 import type React from "react";
 import { useEffect, useState } from "react";
+import {
+  DEFAULT_NOTIFICATION_PREFERENCES,
+  type IdealyNotificationPreferences,
+  readIdealyNotificationPreferences,
+  writeIdealyNotificationPreferences,
+} from "../../../../lib/client-notifications";
 import { useApp } from "../../context/AppContext";
 import { authenticatedFetch, signOutFirebase } from "../../services/firebase";
+import { usePower } from "../credits/CreditsPill";
 import { useTranslation } from "../../services/i18n";
 import {
   GEMINI_LIVE_VOICES,
@@ -177,6 +184,8 @@ export const SettingsPage: React.FC = () => {
     remainingWayChanges,
   } = useApp();
   const { t, ti } = useTranslation();
+  const powerResult = usePower();
+  const livePower = powerResult?.state === "ok" ? powerResult.power : null;
   const localeTag =
     language === "en" ? "en-US" : language === "es" ? "es-ES" : "fr-FR";
   const settingsSections = [
@@ -233,6 +242,20 @@ export const SettingsPage: React.FC = () => {
     () => getStoredAutoInsertTranscript()
   );
   const [liveVoiceTestOpen, setLiveVoiceTestOpen] = useState(false);
+  const [notificationSupported, setNotificationSupported] = useState(false);
+  const [notificationPermission, setNotificationPermission] =
+    useState<NotificationPermission>("default");
+  const [notificationPreferences, setNotificationPreferences] =
+    useState<IdealyNotificationPreferences>(DEFAULT_NOTIFICATION_PREFERENCES);
+
+  useEffect(() => {
+    setNotificationPreferences(readIdealyNotificationPreferences());
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      return;
+    }
+    setNotificationSupported(true);
+    setNotificationPermission(Notification.permission);
+  }, []);
 
   useEffect(() => {
     const syncSection = () => setSection(currentSection());
@@ -347,6 +370,57 @@ export const SettingsPage: React.FC = () => {
     link.download = `idealy-export-${new Date().toISOString().slice(0, 10)}.json`;
     link.click();
     URL.revokeObjectURL(url);
+  };
+
+  const updateNotificationPreference = (
+    key: "squad" | "credit",
+    value: boolean
+  ) => {
+    const next = { ...notificationPreferences, [key]: value };
+    setNotificationPreferences(next);
+    try {
+      writeIdealyNotificationPreferences(next);
+    } catch {
+      setNotificationPreferences(notificationPreferences);
+      setNotice(t("settings.notificationsPermissionNotGranted"));
+    }
+  };
+
+  const toggleBuildNotifications = async () => {
+    if (!notificationSupported) {
+      return;
+    }
+    if (notificationPreferences.desktop) {
+      const next = { ...notificationPreferences, desktop: false };
+      setNotificationPreferences(next);
+      writeIdealyNotificationPreferences(next);
+      setNotice(t("settings.notificationsDisabled"));
+      return;
+    }
+    try {
+      const permission =
+        typeof Notification.requestPermission === "function"
+          ? await Notification.requestPermission()
+          : Notification.permission;
+      setNotificationPermission(permission);
+      const next = {
+        ...notificationPreferences,
+        desktop: permission === "granted",
+      };
+      setNotificationPreferences(next);
+      writeIdealyNotificationPreferences(next);
+      if (permission === "granted") {
+        setNotice(t("settings.notificationsEnabled"));
+      } else {
+        setNotice(
+          permission === "denied"
+            ? t("settings.notificationsBlocked")
+            : t("settings.notificationsPermissionNotGranted")
+        );
+      }
+    } catch {
+      setNotice(t("settings.notificationsPermissionNotGranted"));
+    }
   };
 
   useEffect(() => {
@@ -756,18 +830,68 @@ export const SettingsPage: React.FC = () => {
 
                 <label className="block text-xs font-medium text-text-muted">
                   {t("settings.timezone")}
-                  <input
+                  <select
                     className="mt-2 h-10 w-full rounded-lg border border-border-subtle bg-bg-base px-3 text-sm text-text-main focus-ring"
-                    defaultValue={preferences?.timezone || "UTC"}
-                    maxLength={64}
-                    onBlur={(event) => {
+                    onChange={(event) => {
+                      const nextTz = event.target.value;
                       if (
-                        event.target.value !== (preferences?.timezone || "UTC")
+                        nextTz &&
+                        nextTz !== (preferences?.timezone || "UTC")
                       ) {
-                        void savePreferences({ timezone: event.target.value });
+                        void savePreferences({ timezone: nextTz });
                       }
                     }}
-                  />
+                    value={preferences?.timezone || "UTC"}
+                  >
+                    {(() => {
+                      const fallbackZones = [
+                        "UTC",
+                        "Europe/Paris",
+                        "Europe/London",
+                        "Europe/Madrid",
+                        "America/New_York",
+                        "America/Chicago",
+                        "America/Los_Angeles",
+                        "America/Toronto",
+                        "America/Sao_Paulo",
+                        "Africa/Abidjan",
+                        "Africa/Casablanca",
+                        "Africa/Dakar",
+                        "Asia/Dubai",
+                        "Asia/Tokyo",
+                        "Australia/Sydney",
+                      ];
+                      let zones: string[] = fallbackZones;
+                      try {
+                        const supported = (
+                          Intl as unknown as {
+                            supportedValuesOf?: (key: string) => string[];
+                          }
+                        ).supportedValuesOf?.("timeZone");
+                        if (Array.isArray(supported) && supported.length > 0) {
+                          zones = supported;
+                        }
+                      } catch {
+                        // Use fallback list when Intl.supportedValuesOf is unavailable.
+                      }
+                      const detected =
+                        Intl.DateTimeFormat().resolvedOptions().timeZone;
+                      const current = preferences?.timezone || "UTC";
+                      const options = Array.from(
+                        new Set([
+                          ...(current ? [current] : []),
+                          ...(detected ? [detected] : []),
+                          "UTC",
+                          ...zones,
+                        ])
+                      );
+                      return options.map((zone) => (
+                        <option key={zone} value={zone}>
+                          {zone}
+                        </option>
+                      ));
+                    })()}
+                  </select>
                 </label>
 
                 <div className="pt-4 border-t border-border-subtle flex items-center justify-between">
@@ -954,12 +1078,46 @@ export const SettingsPage: React.FC = () => {
                         </div>
                         <div className="rounded-xl bg-bg-subtle p-3">
                           <dt className="text-xs text-text-muted">
-                            {t("settings.resourceCredits")} ({tiers.resource})
+                            {t("settings.resourceCredits")} (
+                            {livePower?.resourceLabel ?? tiers.resource})
                           </dt>
                           <dd className="mt-1 text-sm font-semibold text-text-main">
-                            {billing.creditsBalance ??
-                              t("settings.unlimitedBeta")}
+                            {livePower
+                              ? `${(livePower.effectiveBalance ?? livePower.balance).toLocaleString(localeTag)} / ${livePower.walletCap.toLocaleString(localeTag)}${
+                                  livePower.blockedReason ===
+                                  "free_quota_exceeded"
+                                    ? language === "fr"
+                                      ? " (quota bêta épuisé)"
+                                      : language === "es"
+                                        ? " (cuota beta agotada)"
+                                        : " (beta quota reached)"
+                                    : ""
+                                }`
+                              : typeof billing.creditsBalance === "number"
+                                ? billing.creditsBalance.toLocaleString(
+                                    localeTag
+                                  )
+                                : quota?.limit
+                                  ? `${quota.remaining ?? "—"} / ${quota.limit}`
+                                  : "—"}
                           </dd>
+                          {quota?.limit ? (
+                            <p className="mt-1 text-[11px] text-text-muted">
+                              {ti("settings.quotaRemaining", {
+                                remaining: quota.remaining ?? "—",
+                              })}
+                              {ti("settings.quotaOutOf", {
+                                limit: quota.limit,
+                              })}
+                            </p>
+                          ) : null}
+                          <p className="mt-1 text-[11px] text-text-muted">
+                            {language === "fr"
+                              ? "Simple : 10 · Escouade : 50 · Image : 3 (remboursé si échec)"
+                              : language === "es"
+                                ? "Simple: 10 · Escuadrón: 50 · Imagen: 3 (reembolso si falla)"
+                                : "Simple: 10 · Squad: 50 · Image: 3 (refunded on failure)"}
+                          </p>
                         </div>
                       </dl>
                       <div className="mt-4 p-3 rounded-xl bg-bg-subtle/50 border border-border-subtle">
@@ -974,7 +1132,7 @@ export const SettingsPage: React.FC = () => {
                               {tiers.free}
                             </p>
                             <p className="text-[11px] text-text-muted">
-                              0 € {t("settings.month")}
+                              0 € {t("settings.month")} · 200
                             </p>
                           </div>
                           <div className="p-2 rounded-lg bg-bg-surface border border-border-subtle">
@@ -982,7 +1140,7 @@ export const SettingsPage: React.FC = () => {
                               {tiers.pro}
                             </p>
                             <p className="text-[11px] text-text-muted">
-                              19 € {t("settings.month")}
+                              19 € {t("settings.month")} · 2 500
                             </p>
                           </div>
                           <div className="p-2 rounded-lg bg-bg-surface border border-border-subtle">
@@ -990,7 +1148,7 @@ export const SettingsPage: React.FC = () => {
                               {tiers.business}
                             </p>
                             <p className="text-[11px] text-text-muted">
-                              49 € {t("settings.month")}
+                              49 € {t("settings.month")} · 4 000
                             </p>
                           </div>
                           <div className="p-2 rounded-lg bg-bg-surface border border-border-subtle">
@@ -998,7 +1156,11 @@ export const SettingsPage: React.FC = () => {
                               {tiers.max}
                             </p>
                             <p className="text-[11px] text-text-muted">
-                              199 € {t("settings.month")}
+                              {language === "fr"
+                                ? "Sur devis"
+                                : language === "es"
+                                  ? "A medida"
+                                  : "On quote"}
                             </p>
                           </div>
                         </div>
@@ -1136,6 +1298,82 @@ export const SettingsPage: React.FC = () => {
             <p className="mt-2 text-sm leading-6 text-text-muted">
               {t("settings.notificationsDesc")}
             </p>
+            <div className="mt-5 space-y-3">
+              {(
+                [
+                  {
+                    description: t("settings.missionNotificationsDescription"),
+                    id: "squad",
+                    title: t("settings.missionNotifications"),
+                  },
+                  {
+                    description: t("settings.lowPowerNotificationsDescription"),
+                    id: "credit",
+                    title: t("settings.lowPowerNotifications"),
+                  },
+                ] as const
+              ).map(({ id, title, description }) => (
+                <div
+                  className="flex items-center justify-between gap-4 rounded-xl border border-border-subtle bg-bg-base p-4"
+                  key={id}
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-text-main">
+                      {title}
+                    </p>
+                    <p className="mt-1 text-xs leading-5 text-text-muted">
+                      {description}
+                    </p>
+                  </div>
+                  <button
+                    aria-checked={notificationPreferences[id]}
+                    aria-label={title}
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-ring ${notificationPreferences[id] ? "bg-brand-primary" : "bg-bg-subtle border border-border-subtle"}`}
+                    onClick={() =>
+                      updateNotificationPreference(
+                        id,
+                        !notificationPreferences[id]
+                      )
+                    }
+                    role="switch"
+                    type="button"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${notificationPreferences[id] ? "translate-x-5" : "translate-x-0.5"}`}
+                    />
+                  </button>
+                </div>
+              ))}
+            </div>
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border-subtle bg-bg-base p-4">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-text-main">
+                  {t("settings.buildNotifications")}
+                </p>
+                <p className="mt-1 text-xs leading-5 text-text-muted">
+                  {notificationSupported
+                    ? notificationPermission === "denied"
+                      ? t("settings.notificationsBlocked")
+                      : notificationPreferences.desktop
+                        ? t("settings.notificationsEnabled")
+                        : t("settings.buildNotificationsDescription")
+                    : t("settings.notificationsUnsupported")}
+                </p>
+              </div>
+              <button
+                className="h-10 shrink-0 rounded-xl border border-border-subtle px-4 text-sm font-medium text-text-main hover:bg-bg-subtle focus-ring disabled:opacity-50"
+                disabled={
+                  !notificationSupported || notificationPermission === "denied"
+                }
+                onClick={() => void toggleBuildNotifications()}
+                type="button"
+              >
+                {notificationPreferences.desktop
+                  ? t("settings.disableBuildNotifications")
+                  : t("settings.enableBuildNotifications")}
+              </button>
+            </div>
           </section>
         )}
         {section === "privacy" && (
@@ -1195,10 +1433,10 @@ export const SettingsPage: React.FC = () => {
                   </h2>
                   <p className="mt-1 text-xs text-text-muted">
                     {language === "fr"
-                      ? `Voix Gemini Live associée à votre Voie (${resolveEffectiveVoice(userWay, voicePref) ?? "—"}) ou personnalisée.`
+                      ? `Voix Idealy Live associée à votre Voie (${resolveEffectiveVoice(userWay, voicePref) ?? "—"}) ou personnalisée.`
                       : language === "es"
-                        ? `Voz de Gemini Live vinculada a tu Vía (${resolveEffectiveVoice(userWay, voicePref) ?? "—"}) o personalizada.`
-                        : `Gemini Live studio voice synced with your active Way (${resolveEffectiveVoice(userWay, voicePref) ?? "—"}) or custom chosen below.`}
+                        ? `Voz de Idealy Live vinculada a tu Vía (${resolveEffectiveVoice(userWay, voicePref) ?? "—"}) o personalizada.`
+                        : `Idealy Live studio voice synced with your active Way (${resolveEffectiveVoice(userWay, voicePref) ?? "—"}) or custom chosen below.`}
                   </p>
                 </div>
               </div>

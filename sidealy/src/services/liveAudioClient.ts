@@ -162,8 +162,8 @@ export class LiveAudioClient {
         throw new Error(
           config.error ||
             (isFr
-              ? "Gemini Live n’est pas configuré sur le serveur."
-              : "Gemini Live is not configured on the server.")
+              ? "Idealy Live n’est pas configuré sur le serveur."
+              : "Idealy Live is not configured on the server.")
         );
       }
 

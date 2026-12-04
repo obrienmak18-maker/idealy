@@ -1,6 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
 import { getSafeSession, getSafeToken } from "@/lib/auth/session-token";
-import { isDevelopmentEnvironment } from "@/lib/constants";
 import { getIdealySupabaseFunctionUrl } from "@/lib/idealy/config";
 import { getSupabaseUserWithAccessToken } from "@/lib/idealy/supabase-auth";
 import {
@@ -19,7 +18,7 @@ type JsonRecord = Record<string, unknown>;
 
 function asRecord(value: unknown): JsonRecord {
   return value && typeof value === "object" && !Array.isArray(value)
-    ? value as JsonRecord
+    ? (value as JsonRecord)
     : {};
 }
 
@@ -31,10 +30,14 @@ function boundedMessage(value: string | undefined, fallback: string): string {
 function buildDiagnostic(report: WorkspaceBuildResult) {
   return {
     evidence: report.stderr || report.stdout || report.error || report.status,
-    expectedBehavior: "npm install and npm run build must both exit successfully, and dist/index.html must exist.",
+    expectedBehavior:
+      "npm install and npm run build must both exit successfully, and dist/index.html must exist.",
     file: "package.json",
     location: "scripts.build",
-    problem: boundedMessage(report.error, "The project build did not complete successfully."),
+    problem: boundedMessage(
+      report.error,
+      "The project build did not complete successfully."
+    ),
     severity: "critical",
     suggestedCorrection:
       "Fix the missing build script, dependencies, or compiler errors, then rerun the mission build.",
@@ -63,7 +66,9 @@ async function persistBuildVerification({
     process.env.SUPABASE_URL ??
     process.env.NEXT_PUBLIC_SUPABASE_URL ??
     ""
-  ).trim().replace(/\/+$/, "");
+  )
+    .trim()
+    .replace(/\/+$/, "");
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
 
   if (!supabaseUrl || !serviceRoleKey) {
@@ -120,7 +125,9 @@ async function persistBuildVerification({
       validation: {
         ...validationRecord,
         errors: [
-          ...(Array.isArray(validationRecord.errors) ? validationRecord.errors : []),
+          ...(Array.isArray(validationRecord.errors)
+            ? validationRecord.errors
+            : []),
           {
             evidence: updateError.message,
             expectedBehavior: "The verified build result must be persisted.",
@@ -128,7 +135,8 @@ async function persistBuildVerification({
             location: "Supabase",
             problem: "The final build state could not be saved.",
             severity: "critical",
-            suggestedCorrection: "Retry the mission after the database write issue is resolved.",
+            suggestedCorrection:
+              "Retry the mission after the database write issue is resolved.",
           },
         ],
         status: "needs-fix",
@@ -139,7 +147,7 @@ async function persistBuildVerification({
   const appendEvent = async (
     eventType: "build_log" | "validation_result" | "mission_completed",
     suffix: string,
-    payload: JsonRecord,
+    payload: JsonRecord
   ) => {
     const { error } = await admin.rpc("append_mission_file_event", {
       p_event_type: eventType,
@@ -212,12 +220,14 @@ async function verifyMissionBuild({
     process.env.SUPABASE_URL ??
     process.env.NEXT_PUBLIC_SUPABASE_URL ??
     ""
-  ).trim().replace(/\/+$/, "");
+  )
+    .trim()
+    .replace(/\/+$/, "");
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
 
   if (!supabaseUrl || !serviceRoleKey) {
     const report = failedReport(
-      "Server-side Supabase admin configuration is unavailable; the build was not verified.",
+      "Server-side Supabase admin configuration is unavailable; the build was not verified."
     );
     return {
       report,
@@ -247,7 +257,7 @@ async function verifyMissionBuild({
 
   if (missionError || !mission) {
     const report = failedReport(
-      "The mission owner could not be verified; no build was run.",
+      "The mission owner could not be verified; no build was run."
     );
     return {
       report,
@@ -290,7 +300,9 @@ async function verifyMissionBuild({
     .eq("user_id", supabaseUserId);
 
   if (markBuildingError) {
-    const report = failedReport("The mission could not enter its real build-verification state.");
+    const report = failedReport(
+      "The mission could not enter its real build-verification state."
+    );
     const failedValidation = {
       ...pendingValidation,
       buildVerification: report,
@@ -313,24 +325,32 @@ async function verifyMissionBuild({
     };
   }
 
-  const { error: buildStartedEventError } = await admin.rpc("append_mission_file_event", {
-    p_event_type: "build_log",
-    p_file_version: null,
-    p_idempotency_key: (idempotencyKey + ":build-started").slice(0, 180),
-    p_mission_id: missionId,
-    p_path: null,
-    p_payload: {
-      level: "info",
-      message: "Compilation réelle en sandbox : npm install puis npm run build.",
-      status: "building",
-    },
-  });
+  const { error: buildStartedEventError } = await admin.rpc(
+    "append_mission_file_event",
+    {
+      p_event_type: "build_log",
+      p_file_version: null,
+      p_idempotency_key: (idempotencyKey + ":build-started").slice(0, 180),
+      p_mission_id: missionId,
+      p_path: null,
+      p_payload: {
+        level: "info",
+        message:
+          "Compilation réelle en sandbox : npm install puis npm run build.",
+        status: "building",
+      },
+    }
+  );
   if (buildStartedEventError) {
-    console.warn("Mission build-start event persistence failed.", { missionId });
+    console.warn("Mission build-start event persistence failed.", {
+      missionId,
+    });
   }
 
   if (filesError || !files) {
-    report = failedReport("Saved workspace files could not be loaded for compilation.");
+    report = failedReport(
+      "Saved workspace files could not be loaded for compilation."
+    );
   } else {
     try {
       const latestFilesByPath = new Map<
@@ -352,11 +372,13 @@ async function verifyMissionBuild({
         Array.from(latestFilesByPath.values()).map(({ path, content }) => ({
           path,
           content,
-        })),
+        }))
       );
     } catch (error: unknown) {
       report = failedReport(
-        error instanceof Error ? error.message : "Workspace build execution failed.",
+        error instanceof Error
+          ? error.message
+          : "Workspace build execution failed."
       );
     }
   }
@@ -387,7 +409,9 @@ async function verifyMissionBuild({
     persisted: persisted.persisted,
     finalStatus:
       persisted.finalStatus ??
-      (persisted.persisted && report.status === "passed" ? "ready" : "needs-fix"),
+      (persisted.persisted && report.status === "passed"
+        ? "ready"
+        : "needs-fix"),
     validation: combinedValidation,
   };
 }
@@ -405,7 +429,9 @@ async function settleMissionPower({
     process.env.SUPABASE_URL ??
     process.env.NEXT_PUBLIC_SUPABASE_URL ??
     ""
-  ).trim().replace(/\/+$/, "");
+  )
+    .trim()
+    .replace(/\/+$/, "");
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!supabaseUrl || !serviceRoleKey) {
     throw new Error("Server-side Supabase admin configuration is unavailable.");
@@ -422,9 +448,10 @@ async function settleMissionPower({
   if (error) throw new Error(`POWER_SETTLEMENT_FAILED:${error.message}`);
 
   const result = Array.isArray(data) ? data[0] : data;
-  const settlement = result && typeof result === "object"
-    ? result as Record<string, unknown>
-    : {};
+  const settlement =
+    result && typeof result === "object"
+      ? (result as Record<string, unknown>)
+      : {};
   const { error: eventError } = await admin.rpc("append_mission_file_event", {
     p_event_type: "power_consumed",
     p_file_version: null,
@@ -433,19 +460,27 @@ async function settleMissionPower({
     p_path: null,
     p_payload: {
       actionType: "mission_squad",
-      amountCharged: typeof settlement.charged_points === "number" ? settlement.charged_points : actualPoints,
-      powerReleased: typeof settlement.released_points === "number" ? settlement.released_points : 0,
-      powerRemaining: typeof settlement.balance === "number" ? settlement.balance : null,
+      amountCharged:
+        typeof settlement.charged_points === "number"
+          ? settlement.charged_points
+          : actualPoints,
+      powerReleased:
+        typeof settlement.released_points === "number"
+          ? settlement.released_points
+          : 0,
+      powerRemaining:
+        typeof settlement.balance === "number" ? settlement.balance : null,
       runKey: idempotencyKey,
       source: "post-squad-build-verification",
     },
   });
-  if (eventError) console.warn("Mission Power event persistence failed.", { missionId });
+  if (eventError)
+    console.warn("Mission Power event persistence failed.", { missionId });
 }
 
 export async function POST(
   request: Request,
-  { params }: { params: Promise<{ missionId: string }> },
+  { params }: { params: Promise<{ missionId: string }> }
 ) {
   const { missionId } = await params;
   const [session, token] = await Promise.all([
@@ -458,14 +493,14 @@ export async function POST(
       ? token.supabaseAccessToken
       : null;
   let supabaseUserId =
-    typeof token?.supabaseUserId === "string"
-      ? token.supabaseUserId
-      : null;
+    typeof token?.supabaseUserId === "string" ? token.supabaseUserId : null;
   if (!supabaseUserId && supabaseAccessToken) {
-    const supabaseUser = await getSupabaseUserWithAccessToken(supabaseAccessToken);
+    const supabaseUser =
+      await getSupabaseUserWithAccessToken(supabaseAccessToken);
     supabaseUserId = supabaseUser?.id ?? null;
   }
-  const userId = session?.user?.id ?? (typeof token?.sub === "string" ? token.sub : null);
+  const userId =
+    session?.user?.id ?? (typeof token?.sub === "string" ? token.sub : null);
 
   if (!supabaseAccessToken || !userId) {
     return Response.json(
@@ -477,7 +512,11 @@ export async function POST(
   const input = (await request.json().catch(() => null)) as {
     idempotencyKey?: unknown;
   } | null;
-  if (!input || typeof input.idempotencyKey !== "string" || !input.idempotencyKey.trim()) {
+  if (
+    !input ||
+    typeof input.idempotencyKey !== "string" ||
+    !input.idempotencyKey.trim()
+  ) {
     return Response.json(
       { error: "Une clé d’idempotence est requise pour lancer une mission." },
       { status: 400 }
@@ -526,7 +565,8 @@ export async function POST(
     const responseText = await response.text();
     const responseHeaders = {
       "Cache-Control": "no-store",
-      "Content-Type": response.headers.get("content-type") ?? "application/json",
+      "Content-Type":
+        response.headers.get("content-type") ?? "application/json",
     };
 
     if (!response.ok) {
@@ -546,21 +586,41 @@ export async function POST(
     try {
       payloadValue = JSON.parse(responseText);
     } catch {
-      await refundFreeGeneration({ idempotencyKey: input.idempotencyKey, userId }).catch(() => undefined);
-      await settleMissionPower({ idempotencyKey: input.idempotencyKey, missionId, actualPoints: 0 }).catch(() => undefined);
+      await refundFreeGeneration({
+        idempotencyKey: input.idempotencyKey,
+        userId,
+      }).catch(() => undefined);
+      await settleMissionPower({
+        idempotencyKey: input.idempotencyKey,
+        missionId,
+        actualPoints: 0,
+      }).catch(() => undefined);
       return Response.json(
-        { error: "Le backend d’orchestration a renvoyé une réponse non vérifiable." },
-        { status: 502, headers: { "Cache-Control": "no-store" } },
+        {
+          error:
+            "Le backend d’orchestration a renvoyé une réponse non vérifiable.",
+        },
+        { status: 502, headers: { "Cache-Control": "no-store" } }
       );
     }
 
     const payload = asRecord(payloadValue);
     if (payload.missionId && payload.missionId !== missionId) {
-      await refundFreeGeneration({ idempotencyKey: input.idempotencyKey, userId }).catch(() => undefined);
-      await settleMissionPower({ idempotencyKey: input.idempotencyKey, missionId, actualPoints: 0 }).catch(() => undefined);
+      await refundFreeGeneration({
+        idempotencyKey: input.idempotencyKey,
+        userId,
+      }).catch(() => undefined);
+      await settleMissionPower({
+        idempotencyKey: input.idempotencyKey,
+        missionId,
+        actualPoints: 0,
+      }).catch(() => undefined);
       return Response.json(
-        { error: "Le backend a renvoyé une mission différente de celle demandée." },
-        { status: 502, headers: { "Cache-Control": "no-store" } },
+        {
+          error:
+            "Le backend a renvoyé une mission différente de celle demandée.",
+        },
+        { status: 502, headers: { "Cache-Control": "no-store" } }
       );
     }
 
@@ -569,12 +629,22 @@ export async function POST(
         idempotencyKey: input.idempotencyKey,
         userId,
       }).catch(() => undefined);
-      return Response.json(payload, { status: response.status, headers: responseHeaders });
+      return Response.json(payload, {
+        status: response.status,
+        headers: responseHeaders,
+      });
     }
 
     if (!supabaseUserId) {
-      await settleMissionPower({ idempotencyKey: input.idempotencyKey, missionId, actualPoints: 0 }).catch(() => undefined);
-      await refundFreeGeneration({ idempotencyKey: input.idempotencyKey, userId }).catch(() => undefined);
+      await settleMissionPower({
+        idempotencyKey: input.idempotencyKey,
+        missionId,
+        actualPoints: 0,
+      }).catch(() => undefined);
+      await refundFreeGeneration({
+        idempotencyKey: input.idempotencyKey,
+        userId,
+      }).catch(() => undefined);
       const report: WorkspaceBuildResult = {
         durationMs: 0,
         error: "La session ne contient pas d’identifiant Supabase vérifiable.",
@@ -587,7 +657,7 @@ export async function POST(
         buildVerification: report,
         errors: [
           ...(Array.isArray(asRecord(payload.validation).errors)
-            ? asRecord(payload.validation).errors as unknown[]
+            ? (asRecord(payload.validation).errors as unknown[])
             : []),
           buildDiagnostic(report),
         ],
@@ -595,7 +665,7 @@ export async function POST(
       };
       return Response.json(
         { ...payload, status: "needs-fix", validation },
-        { status: response.status, headers: responseHeaders },
+        { status: response.status, headers: responseHeaders }
       );
     }
 
@@ -612,12 +682,26 @@ export async function POST(
         : "needs-fix";
 
     if (finalStatus === "ready") {
-      await settleMissionPower({ idempotencyKey: input.idempotencyKey, missionId, actualPoints: 50 });
-      await commitFreeGeneration({ idempotencyKey: input.idempotencyKey, userId });
+      await settleMissionPower({
+        idempotencyKey: input.idempotencyKey,
+        missionId,
+        actualPoints: 50,
+      });
+      await commitFreeGeneration({
+        idempotencyKey: input.idempotencyKey,
+        userId,
+      });
       quotaCommitted = true;
     } else {
-      await settleMissionPower({ idempotencyKey: input.idempotencyKey, missionId, actualPoints: 0 });
-      await refundFreeGeneration({ idempotencyKey: input.idempotencyKey, userId });
+      await settleMissionPower({
+        idempotencyKey: input.idempotencyKey,
+        missionId,
+        actualPoints: 0,
+      });
+      await refundFreeGeneration({
+        idempotencyKey: input.idempotencyKey,
+        userId,
+      });
     }
 
     return Response.json(
@@ -631,7 +715,7 @@ export async function POST(
           status: finalStatus === "ready" ? "passed" : "needs-fix",
         },
       },
-      { status: response.status, headers: responseHeaders },
+      { status: response.status, headers: responseHeaders }
     );
   } catch (error) {
     if (orchestratorSucceeded) {

@@ -1,5 +1,10 @@
 import { getSafeToken } from "@/lib/auth/session-token";
-import { getPowerActionCost, isPowerAction } from "@/lib/idealy/power-policy";
+import {
+  getPlanPowerPolicy,
+  getPowerActionCost,
+  isPowerAction,
+  powerActionCosts,
+} from "@/lib/idealy/power-policy";
 import { parsePowerStatus } from "@/lib/idealy/power-status";
 
 function noStore() {
@@ -82,5 +87,12 @@ export async function GET(request: Request) {
       { headers: noStore(), status: 502 }
     );
   }
-  return Response.json(status, { headers: noStore() });
+  return Response.json(
+    {
+      ...status,
+      actionCosts: powerActionCosts,
+      planPolicy: getPlanPowerPolicy(status.plan),
+    },
+    { headers: noStore() }
+  );
 }

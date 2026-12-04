@@ -2,19 +2,35 @@ import { getBearerToken } from "./firebase";
 import { voiesCatalog } from "./voies-catalog";
 
 export type PowerStatus = {
+  actionCosts?: {
+    image_generation: number;
+    mission_simple: number;
+    mission_squad: number;
+  };
   balance: number;
-  walletCap: number;
-  plan: string;
-  way: string;
-  resourceLabel: string;
+  blockedReason?: "depleted" | "free_quota_exceeded" | "insufficient" | null;
   canExecute: boolean;
+  effectiveBalance?: number;
+  freeGenerationsLimit?: number | null;
+  freeGenerationsRemaining?: number | null;
+  monthlyAllocation?: number | null;
   periodKey: string;
+  plan: string;
+  resourceLabel: string;
+  walletCap: number;
+  way: string;
 };
 
 export type PowerResult =
   | { state: "ok"; power: PowerStatus }
   | { state: "signed-out" }
   | { state: "unavailable" };
+
+const DEFAULT_ACTION_COSTS = {
+  image_generation: 3,
+  mission_simple: 10,
+  mission_squad: 50,
+} as const;
 
 const WAY_LABELS: Record<string, string> = {
   hunter: "Nen",
@@ -24,32 +40,46 @@ const WAY_LABELS: Record<string, string> = {
 };
 
 /**
- * Quota de repli lorsque le service est indisponible.
- * Si un cache existe, il est affiché à titre indicatif mais NE DOIT JAMAIS autoriser l'exécution (canExecute: false).
- * En l'absence de cache vérifié, l'état "unavailable" est retourné sans inventer de solde fictif.
+ * Fallback cache when the Power backend is temporarily unreachable.
+ * Never authorizes execution (`canExecute: false`).
  */
 function getFallbackPower(): PowerResult {
   try {
     const cached = localStorage.getItem("idealy_power_cache");
     if (cached) {
-      const parsed = JSON.parse(cached) as PowerStatus;
+      const parsed = JSON.parse(cached) as Partial<PowerStatus>;
       if (
         parsed &&
         typeof parsed.balance === "number" &&
         typeof parsed.walletCap === "number" &&
         parsed.walletCap > 0
       ) {
+        const balance = parsed.balance;
         return {
           power: {
-            ...parsed,
-            canExecute: false, // Jamais d'autorisation d'exécution sur la seule base du cache
+            actionCosts: parsed.actionCosts ?? { ...DEFAULT_ACTION_COSTS },
+            balance,
+            blockedReason: parsed.blockedReason ?? null,
+            canExecute: false,
+            effectiveBalance:
+              typeof parsed.effectiveBalance === "number"
+                ? parsed.effectiveBalance
+                : balance,
+            freeGenerationsLimit: parsed.freeGenerationsLimit ?? null,
+            freeGenerationsRemaining: parsed.freeGenerationsRemaining ?? null,
+            monthlyAllocation: parsed.monthlyAllocation ?? null,
+            periodKey: parsed.periodKey ?? "",
+            plan: parsed.plan ?? "free",
+            resourceLabel: parsed.resourceLabel ?? "Mana",
+            walletCap: parsed.walletCap,
+            way: parsed.way ?? "mage",
           },
           state: "ok",
         };
       }
     }
   } catch {
-    // ignore
+    // ignore storage parse failure
   }
 
   return { state: "unavailable" };
@@ -63,17 +93,28 @@ export async function fetchPower(signal?: AbortSignal): Promise<PowerResult> {
       headers["Authorization"] = `Bearer ${bearer}`;
     }
 
-    const response = await fetch("/api/idealy/power", {
-      credentials: "include",
-      headers,
-      signal,
-    });
+    const [response, quotaResponse] = await Promise.all([
+      fetch("/api/idealy/power", {
+        cache: "no-store",
+        credentials: "include",
+        headers,
+        signal,
+      }),
+      fetch("/api/idealy/quota", {
+        cache: "no-store",
+        credentials: "include",
+        headers,
+        signal,
+      }).catch(() => null),
+    ]);
+
     if (response.status === 401) {
       return { state: "signed-out" };
     }
     if (!response.ok) {
       return getFallbackPower();
     }
+
     const data = (await response.json()) as Record<string, unknown>;
     const balance = Number(data.balance);
     const walletCap = Number(data.walletCap);
@@ -84,29 +125,108 @@ export async function fetchPower(signal?: AbortSignal): Promise<PowerResult> {
     ) {
       return getFallbackPower();
     }
+
+    let freeGenerationsRemaining: number | null = null;
+    let freeGenerationsLimit: number | null = null;
+    let quotaAllowed: boolean | null = null;
+    if (quotaResponse?.ok) {
+      const quotaPayload = (await quotaResponse.json().catch(() => null)) as {
+        allowed?: unknown;
+        limit?: unknown;
+        remaining?: unknown;
+      } | null;
+      if (
+        quotaPayload &&
+        typeof quotaPayload.remaining === "number" &&
+        Number.isFinite(quotaPayload.remaining) &&
+        typeof quotaPayload.limit === "number" &&
+        Number.isFinite(quotaPayload.limit)
+      ) {
+        freeGenerationsRemaining = Math.max(0, quotaPayload.remaining);
+        freeGenerationsLimit = Math.max(1, quotaPayload.limit);
+        quotaAllowed =
+          quotaPayload.allowed === true && freeGenerationsRemaining > 0;
+      }
+    }
+
+    const rawCosts = data.actionCosts as
+      | Partial<PowerStatus["actionCosts"]>
+      | undefined;
+    const actionCosts = {
+      image_generation:
+        typeof rawCosts?.image_generation === "number"
+          ? rawCosts.image_generation
+          : DEFAULT_ACTION_COSTS.image_generation,
+      mission_simple:
+        typeof rawCosts?.mission_simple === "number"
+          ? rawCosts.mission_simple
+          : DEFAULT_ACTION_COSTS.mission_simple,
+      mission_squad:
+        typeof rawCosts?.mission_squad === "number"
+          ? rawCosts.mission_squad
+          : DEFAULT_ACTION_COSTS.mission_squad,
+    };
+
+    const planPolicy = data.planPolicy as
+      | { monthlyAllocation?: unknown }
+      | undefined;
+    const monthlyAllocation =
+      typeof planPolicy?.monthlyAllocation === "number" &&
+      Number.isFinite(planPolicy.monthlyAllocation)
+        ? planPolicy.monthlyAllocation
+        : null;
+
     const way = typeof data.way === "string" ? data.way : "mage";
+    const plan = typeof data.plan === "string" ? data.plan : "free";
     const label =
       (typeof data.resourceLabel === "string" && data.resourceLabel) ||
       voiesCatalog[way]?.resourceLabel ||
       WAY_LABELS[way] ||
       "Mana";
+
+    const freeQuotaBlocked =
+      plan === "free" &&
+      quotaAllowed === false &&
+      freeGenerationsRemaining === 0;
+    const belowMinimumExecutable =
+      balance < actionCosts.mission_simple &&
+      balance < actionCosts.image_generation;
+    const canExecute = data.canExecute === true && !freeQuotaBlocked;
+    const blockedReason: PowerStatus["blockedReason"] = freeQuotaBlocked
+      ? "free_quota_exceeded"
+      : balance <= 0
+        ? "depleted"
+        : belowMinimumExecutable || !canExecute
+          ? "insufficient"
+          : null;
+    // Never advertise usable Mana/Power if the server quota blocks the next run.
+    const effectiveBalance = freeQuotaBlocked ? 0 : balance;
+
     const power: PowerStatus = {
+      actionCosts,
       balance,
-      canExecute: data.canExecute === true,
+      blockedReason,
+      canExecute,
+      effectiveBalance,
+      freeGenerationsLimit,
+      freeGenerationsRemaining,
+      monthlyAllocation,
       periodKey:
         typeof data.lastMonthlyAllocationAt === "string"
           ? data.lastMonthlyAllocationAt
           : "",
-      plan: typeof data.plan === "string" ? data.plan : "free",
+      plan,
       resourceLabel: label,
       walletCap,
       way,
     };
+
     try {
       localStorage.setItem("idealy_power_cache", JSON.stringify(power));
     } catch {
       // ignore
     }
+
     return {
       power,
       state: "ok",
@@ -119,7 +239,11 @@ export async function fetchPower(signal?: AbortSignal): Promise<PowerResult> {
 export type PowerLevel = "ok" | "low" | "critical";
 
 export function powerLevel(p: PowerStatus): PowerLevel {
-  const ratio = p.balance / p.walletCap;
+  const usable = p.effectiveBalance ?? p.balance;
+  if (p.blockedReason === "free_quota_exceeded" || usable <= 0) {
+    return "critical";
+  }
+  const ratio = usable / p.walletCap;
   if (ratio <= 0.05) {
     return "critical";
   }
@@ -163,7 +287,8 @@ export const toneFor = (way: string) => WAY_TONE[way] ?? WAY_TONE.mage;
 
 export type PowerLevelEx = "ok" | "low" | "critical" | "depleted";
 export function powerLevelEx(p: PowerStatus): PowerLevelEx {
-  if (p.balance <= 0) {
+  const usable = p.effectiveBalance ?? p.balance;
+  if (usable <= 0 || p.blockedReason === "free_quota_exceeded") {
     return "depleted";
   }
   return powerLevel(p);

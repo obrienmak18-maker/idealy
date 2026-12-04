@@ -1,6 +1,8 @@
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { auth } from "@/app/(auth)/auth";
 import { OnboardingFlow } from "@/components/onboarding/onboarding-flow";
-import { IdealyLoading } from "@/components/branding/idealy-loading";
+import { getMyIdealyOnboardingStatus } from "@/lib/idealy/backend-adapter";
 
 function OnboardingFallback() {
   return (
@@ -13,10 +15,59 @@ function OnboardingFallback() {
   );
 }
 
-export default function OnboardingPage() {
+function getSafeNextPath(nextParam: string | string[] | undefined): string {
+  const raw = Array.isArray(nextParam) ? nextParam[0] : nextParam;
+  if (
+    typeof raw === "string" &&
+    raw.startsWith("/") &&
+    !raw.startsWith("//") &&
+    !raw.startsWith("/onboarding")
+  ) {
+    return raw;
+  }
+  return "/studio";
+}
+
+async function OnboardingGate({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string | string[] }>;
+}) {
+  const params = await searchParams;
+  const nextPath = getSafeNextPath(params.next);
+  let alreadyCompleted = false;
+
+  try {
+    const session = await auth().catch(() => null);
+    if (session?.user?.supabaseAccessToken && session?.user?.supabaseUserId) {
+      const status = await getMyIdealyOnboardingStatus({
+        contextOverride: {
+          accessToken: session.user.supabaseAccessToken,
+          userId: session.user.supabaseUserId,
+        },
+        request: new Request("https://idealy.internal/onboarding"),
+      });
+      alreadyCompleted = status.onboardingCompleted === true;
+    }
+  } catch {
+    // Non-blocking: let the client check verify Firebase-first sessions cleanly.
+  }
+
+  if (alreadyCompleted) {
+    redirect(nextPath);
+  }
+
+  return <OnboardingFlow />;
+}
+
+export default function OnboardingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string | string[] }>;
+}) {
   return (
     <Suspense fallback={<OnboardingFallback />}>
-      <OnboardingFlow />
+      <OnboardingGate searchParams={searchParams} />
     </Suspense>
   );
 }

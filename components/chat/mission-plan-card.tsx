@@ -213,6 +213,15 @@ export function MissionPlanCard() {
     [metadata?.missionPlan]
   );
   const [draftPlan, setDraftPlan] = useState<MissionPlanView | null>(plan);
+  const missionRoute =
+    metadata?.missionRoute && typeof metadata.missionRoute === "object"
+      ? (metadata.missionRoute as {
+          agents?: unknown;
+          depth?: unknown;
+          powerPoints?: unknown;
+        })
+      : null;
+  const isFocusedRoute = missionRoute?.depth === "focused";
   const status =
     typeof metadata?.missionSquadStatus === "string"
       ? metadata.missionSquadStatus
@@ -483,7 +492,35 @@ export function MissionPlanCard() {
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5 px-3.5 pb-3 sm:px-4">
-        {runtimeAgents.map((agent) => (
+        <span
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold",
+            isFocusedRoute
+              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+              : "border-primary/30 bg-primary/10 text-primary"
+          )}
+        >
+          {isFocusedRoute
+            ? locale === "en"
+              ? "Focused · Builder + Reviewer"
+              : locale === "es"
+                ? "Enfocado · Builder + Reviewer"
+                : "Ciblé · Builder + Reviewer"
+            : locale === "en"
+              ? `Squad · ${runtimeAgents.length || 5} agents`
+              : locale === "es"
+                ? `Escuadrón · ${runtimeAgents.length || 5} agentes`
+                : `Escouade · ${runtimeAgents.length || 5} agents`}
+        </span>
+        {(isFocusedRoute
+          ? runtimeAgents.filter(
+              (agent) =>
+                /builder|constructeur|relecteur|qa|revue/i.test(agent.role) ||
+                runtimeAgents.indexOf(agent) === 1 ||
+                runtimeAgents.indexOf(agent) === 4
+            )
+          : runtimeAgents
+        ).map((agent) => (
           <span
             className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-background/50 px-2 py-1 text-[10px] text-muted-foreground"
             key={agent.name}
@@ -671,7 +708,9 @@ export function MissionPlanCard() {
 
       <div className="flex items-center justify-between gap-2 border-t border-border/50 px-3.5 py-2 sm:px-4">
         <div className="min-w-0">
-          <PowerStatusBadge action="mission_squad" />
+          <PowerStatusBadge
+            action={isFocusedRoute ? "mission_simple" : "mission_squad"}
+          />
           <p className="mt-1 text-[10px] leading-4 text-muted-foreground">
             {text.resourceNote}
           </p>

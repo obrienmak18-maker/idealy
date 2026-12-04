@@ -176,8 +176,13 @@ async function main() {
     );
     assert.match(
       chatRoute,
-      /connectors: selectedServerConnectors/,
-      "The chat route must carry selected server connectors into the Edge AI request."
+      /connectors:\s*selectedConnectors/,
+      "The chat route must carry selected connectors (server and OAuth) into the Edge AI request."
+    );
+    assert.match(
+      chatRoute,
+      /selectedServerConnectors/,
+      "The chat route must distinguish server-side Exa/Fal/Pexels connectors."
     );
     assert.match(
       processAiRequest,
@@ -204,13 +209,13 @@ async function main() {
 
   assert.match(
     processAiRequest,
-    /selectedToolConnectors\.length > 0/,
+    /selectedConnectorIds\.length > 0/,
     "Unsupported connector IDs must not enable a paid tool request."
   );
   assert.match(
     processAiRequest,
-    /connectors: selectedToolConnectors/,
-    "Only normalized server connector IDs should be forwarded to tool calling."
+    /connectors: selectedConnectorIds/,
+    "Only normalized connector IDs (server and OAuth plugin allowlists) should be forwarded to tool calling."
   );
   assert.match(
     processAiRequest,

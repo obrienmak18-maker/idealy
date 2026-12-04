@@ -4,6 +4,7 @@ import {
   FileCode2,
   Image,
   LoaderCircle,
+  Plug,
   Search,
   Users,
   Video,
@@ -17,12 +18,16 @@ import type {
 } from "../../types";
 import { GenerativeUIWidget } from "./GenerativeUIWidget";
 
-const TOOL_LABELS_MAP: Record<string, Record<AssistantToolActivity["kind"], string>> = {
+const TOOL_LABELS_MAP: Record<
+  string,
+  Record<AssistantToolActivity["kind"], string>
+> = {
   en: {
     dispatchSubAgents: "Planning squad assignments",
     generateImage: "Generating visual asset",
     generateVideo: "Generating video asset",
     renderWidget: "Preparing interactive preview",
+    connectorAction: "Using connected service",
     searchImages: "Searching image references",
     webSearch: "Web search",
   },
@@ -31,6 +36,7 @@ const TOOL_LABELS_MAP: Record<string, Record<AssistantToolActivity["kind"], stri
     generateImage: "Génération d’image",
     generateVideo: "Génération vidéo",
     renderWidget: "Préparation de l’aperçu",
+    connectorAction: "Utilisation d’un service connecté",
     searchImages: "Recherche d’images",
     webSearch: "Recherche sur le web",
   },
@@ -39,6 +45,7 @@ const TOOL_LABELS_MAP: Record<string, Record<AssistantToolActivity["kind"], stri
     generateImage: "Generación de imagen",
     generateVideo: "Generación de video",
     renderWidget: "Preparación de vista previa",
+    connectorAction: "Usando un servicio conectado",
     searchImages: "Búsqueda de imágenes",
     webSearch: "Búsqueda web",
   },
@@ -98,6 +105,9 @@ const ToolIcon: React.FC<{ kind: AssistantToolActivity["kind"] }> = ({
   if (kind === "dispatchSubAgents") {
     return <Users aria-hidden="true" className="h-3.5 w-3.5" />;
   }
+  if (kind === "connectorAction") {
+    return <Plug aria-hidden="true" className="h-3.5 w-3.5" />;
+  }
   return <FileCode2 aria-hidden="true" className="h-3.5 w-3.5" />;
 };
 
@@ -129,13 +139,13 @@ export const AssistantActivity: React.FC<{
       const previousIndex = current.findIndex(
         (item) =>
           (item.path || item.file?.path) &&
-          `${item.missionId}:${item.path || item.file?.path}` === key,
+          `${item.missionId}:${item.path || item.file?.path}` === key
       );
       if (previousIndex >= 0) current[previousIndex] = event;
       else current.push(event);
       return current;
     },
-    [],
+    []
   );
   const latestFileEvents = currentFileEvents.slice(-4).reverse();
   const skillUsages = new Map<
@@ -143,7 +153,11 @@ export const AssistantActivity: React.FC<{
     { name: string; version: string; agents: Set<string> }
   >();
   for (const event of fileEvents) {
-    if (event.eventType !== "agent_started" || !Array.isArray(event.payload?.skillUsage)) continue;
+    if (
+      event.eventType !== "agent_started" ||
+      !Array.isArray(event.payload?.skillUsage)
+    )
+      continue;
     for (const value of event.payload.skillUsage) {
       if (!value || typeof value !== "object" || Array.isArray(value)) continue;
       const usage = value as Record<string, unknown>;
@@ -153,7 +167,8 @@ export const AssistantActivity: React.FC<{
         typeof usage.version !== "string" ||
         typeof usage.agent !== "string" ||
         typeof usage.stage !== "string"
-      ) continue;
+      )
+        continue;
       const key = `${usage.id}@${usage.version}`;
       const existing = skillUsages.get(key) ?? {
         name: usage.name,
@@ -167,28 +182,82 @@ export const AssistantActivity: React.FC<{
   if (!latestActivities.length && !latestFileEvents.length && !subagents.length)
     return null;
 
-  const AGENT_TINTS = ["45,212,191", "129,140,248", "167,139,250", "251,146,60", "56,189,248"];
+  const AGENT_TINTS = [
+    "45,212,191",
+    "129,140,248",
+    "167,139,250",
+    "251,146,60",
+    "56,189,248",
+  ];
 
-  type Step = { key: string; state: "running" | "done" | "failed"; label: string; detail?: string; icon: React.ReactNode };
-  const defaultToolFallback = currentLang === "en" ? "Idealy Tool" : currentLang === "es" ? "Herramienta Idealy" : "Outil Idealy";
-  const defaultEventFallback = currentLang === "en" ? "Project Activity" : currentLang === "es" ? "Actividad del proyecto" : "Activité du projet";
-  const skillsHeading = currentLang === "en" ? "Guides sent to agents" : currentLang === "es" ? "Guías enviadas a los agentes" : "Guides transmis aux agents";
-  const roleLabels: Record<string, string> = currentLang === "en"
-    ? { architect: "Architect", builder: "Builder", designer: "Designer", reviewer: "Reviewer", specialist: "Specialist" }
-    : currentLang === "es"
-      ? { architect: "Arquitecto", builder: "Constructor", designer: "Diseñador", reviewer: "Revisor", specialist: "Especialista" }
-      : { architect: "Architecte", builder: "Builder", designer: "Designer", reviewer: "Réviseur", specialist: "Spécialiste" };
+  type Step = {
+    key: string;
+    state: "running" | "done" | "failed";
+    label: string;
+    detail?: string;
+    icon: React.ReactNode;
+  };
+  const defaultToolFallback =
+    currentLang === "en"
+      ? "Idealy Tool"
+      : currentLang === "es"
+        ? "Herramienta Idealy"
+        : "Outil Idealy";
+  const defaultEventFallback =
+    currentLang === "en"
+      ? "Project Activity"
+      : currentLang === "es"
+        ? "Actividad del proyecto"
+        : "Activité du projet";
+  const skillsHeading =
+    currentLang === "en"
+      ? "Guides sent to agents"
+      : currentLang === "es"
+        ? "Guías enviadas a los agentes"
+        : "Guides transmis aux agents";
+  const roleLabels: Record<string, string> =
+    currentLang === "en"
+      ? {
+          architect: "Architect",
+          builder: "Builder",
+          designer: "Designer",
+          reviewer: "Reviewer",
+          specialist: "Specialist",
+        }
+      : currentLang === "es"
+        ? {
+            architect: "Arquitecto",
+            builder: "Constructor",
+            designer: "Diseñador",
+            reviewer: "Revisor",
+            specialist: "Especialista",
+          }
+        : {
+            architect: "Architecte",
+            builder: "Builder",
+            designer: "Designer",
+            reviewer: "Réviseur",
+            specialist: "Spécialiste",
+          };
 
   const steps: Step[] = [
     ...[...latestActivities].reverse().map<Step>((activity) => ({
       key: activity.toolCallId,
-      state: activity.state === "output-error" ? "failed" : activity.state === "output-available" ? "done" : "running",
+      state:
+        activity.state === "output-error"
+          ? "failed"
+          : activity.state === "output-available"
+            ? "done"
+            : "running",
       label: toolLabels[activity.kind] ?? defaultToolFallback,
       icon: <ToolIcon kind={activity.kind} />,
     })),
     ...[...latestFileEvents].reverse().map<Step>((event) => {
       const failed = event.eventType === "mission_error";
-      const done = event.eventType === "file_saved" || event.eventType === "mission_completed" || event.eventType === "validation_result";
+      const done =
+        event.eventType === "file_saved" ||
+        event.eventType === "mission_completed" ||
+        event.eventType === "validation_result";
       return {
         key: `${event.missionId}-${event.sequence}`,
         state: failed ? "failed" : done ? "done" : "running",
@@ -201,7 +270,13 @@ export const AssistantActivity: React.FC<{
 
   return (
     <div
-      aria-label={currentLang === "en" ? "Assistant activity" : currentLang === "es" ? "Actividad del asistente" : "Activité de l’assistant"}
+      aria-label={
+        currentLang === "en"
+          ? "Assistant activity"
+          : currentLang === "es"
+            ? "Actividad del asistente"
+            : "Activité de l’assistant"
+      }
       aria-live={isStreaming ? "polite" : undefined}
       className="my-2 space-y-4 text-[13px] text-[var(--dsw-alias-label-secondary)]"
       role={isStreaming ? "status" : undefined}
@@ -225,8 +300,12 @@ export const AssistantActivity: React.FC<{
                   key={key}
                   title={`${skill.name} v${skill.version} · ${agents}`}
                 >
-                  <span className="truncate text-[var(--dsw-alias-label-primary)]">{skill.name}</span>
-                  <span className="text-[var(--dsw-alias-label-tertiary)]">· {agents}</span>
+                  <span className="truncate text-[var(--dsw-alias-label-primary)]">
+                    {skill.name}
+                  </span>
+                  <span className="text-[var(--dsw-alias-label-tertiary)]">
+                    · {agents}
+                  </span>
                 </li>
               );
             })}
@@ -236,36 +315,85 @@ export const AssistantActivity: React.FC<{
 
       {subagents.slice(-2).map((group) => {
         const total = group.agents.length || 1;
-        const completed = group.agents.filter((agent) => agent.status === "completed").length;
-        const failed = group.agents.filter((agent) => agent.status === "failed").length;
-        const running = group.agents.filter((agent) => agent.status === "running").length;
-        const active = running + group.agents.filter((agent) => agent.status === "queued").length;
-        const teamLabel = currentLang === "en" ? "Squad" : currentLang === "es" ? "Escuadrón" : "Équipe";
-        const inProgressLabel = currentLang === "en" ? "in progress" : currentLang === "es" ? "en curso" : "en cours";
-        const failedLabel = currentLang === "en" ? "failed" : currentLang === "es" ? "fallo" : "échec";
-        const doneLabel = currentLang === "en" ? "Completed" : currentLang === "es" ? "Completado" : "Terminé";
+        const completed = group.agents.filter(
+          (agent) => agent.status === "completed"
+        ).length;
+        const failed = group.agents.filter(
+          (agent) => agent.status === "failed"
+        ).length;
+        const running = group.agents.filter(
+          (agent) => agent.status === "running"
+        ).length;
+        const active =
+          running +
+          group.agents.filter((agent) => agent.status === "queued").length;
+        const teamLabel =
+          currentLang === "en"
+            ? "Squad"
+            : currentLang === "es"
+              ? "Escuadrón"
+              : "Équipe";
+        const inProgressLabel =
+          currentLang === "en"
+            ? "in progress"
+            : currentLang === "es"
+              ? "en curso"
+              : "en cours";
+        const failedLabel =
+          currentLang === "en"
+            ? "failed"
+            : currentLang === "es"
+              ? "fallo"
+              : "échec";
+        const doneLabel =
+          currentLang === "en"
+            ? "Completed"
+            : currentLang === "es"
+              ? "Completado"
+              : "Terminé";
         const status = active
           ? `${completed}/${total} · ${running} ${inProgressLabel}`
           : failed
             ? `${completed}/${total} · ${failed} ${failedLabel}${failed > 1 ? "s" : ""}`
             : doneLabel;
         return (
-          <details className="group/agents rounded-2xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)]/60" key={group.timestamp} open={isStreaming}>
+          <details
+            className="group/agents rounded-2xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)]/60"
+            key={group.timestamp}
+            open={isStreaming}
+          >
             <summary className="flex cursor-pointer list-none items-center gap-2.5 px-3.5 py-3 text-[var(--dsw-alias-label-primary)] [&::-webkit-details-marker]:hidden">
-              <Users aria-hidden="true" className="h-4 w-4 text-[var(--dsw-alias-label-tertiary)]" />
-              <span className="flex-1 text-[13.5px] font-medium">{teamLabel}</span>
-              <span className="text-[12px] text-[var(--dsw-alias-label-tertiary)]">{status}</span>
+              <Users
+                aria-hidden="true"
+                className="h-4 w-4 text-[var(--dsw-alias-label-tertiary)]"
+              />
+              <span className="flex-1 text-[13.5px] font-medium">
+                {teamLabel}
+              </span>
+              <span className="text-[12px] text-[var(--dsw-alias-label-tertiary)]">
+                {status}
+              </span>
             </summary>
             <div aria-hidden="true" className="mx-3.5 flex gap-1">
               {group.agents.map((agent, i) => (
                 <span
                   className={`h-[3px] flex-1 rounded-full ${agent.status === "failed" ? "bg-red-400" : agent.status === "queued" ? "bg-[var(--dsw-alias-border-l2)]" : agent.status === "running" ? "animate-pulse" : ""}`}
                   key={agent.id}
-                  style={agent.status === "failed" || agent.status === "queued" ? undefined : { background: `rgba(${AGENT_TINTS[i % AGENT_TINTS.length]},${agent.status === "running" ? 0.55 : 1})` }}
+                  style={
+                    agent.status === "failed" || agent.status === "queued"
+                      ? undefined
+                      : {
+                          background: `rgba(${AGENT_TINTS[i % AGENT_TINTS.length]},${agent.status === "running" ? 0.55 : 1})`,
+                        }
+                  }
                 />
               ))}
             </div>
-            {group.objective && <p className="mx-3.5 mt-3 text-[12.5px] leading-snug text-[var(--dsw-alias-label-tertiary)]">{group.objective}</p>}
+            {group.objective && (
+              <p className="mx-3.5 mt-3 text-[12.5px] leading-snug text-[var(--dsw-alias-label-tertiary)]">
+                {group.objective}
+              </p>
+            )}
             <ul className="space-y-3 px-3.5 pb-3.5 pt-3">
               {group.agents.map((agent, i) => {
                 const rgb = AGENT_TINTS[i % AGENT_TINTS.length];
@@ -274,19 +402,57 @@ export const AssistantActivity: React.FC<{
                     <span
                       aria-hidden="true"
                       className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-[12px] font-medium"
-                      style={{ background: `rgba(${rgb},0.14)`, color: `rgb(${rgb})`, boxShadow: agent.status === "running" ? `0 0 0 1px rgba(${rgb},0.5), 0 0 16px -2px rgba(${rgb},0.5)` : `0 0 0 1px rgba(${rgb},0.25)` }}
+                      style={{
+                        background: `rgba(${rgb},0.14)`,
+                        color: `rgb(${rgb})`,
+                        boxShadow:
+                          agent.status === "running"
+                            ? `0 0 0 1px rgba(${rgb},0.5), 0 0 16px -2px rgba(${rgb},0.5)`
+                            : `0 0 0 1px rgba(${rgb},0.25)`,
+                      }}
                     >
                       {agent.name.slice(0, 1).toUpperCase()}
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="text-[13px] text-[var(--dsw-alias-label-primary)]">
-                        {agent.name} <span className="text-[var(--dsw-alias-label-tertiary)]">· {agent.role}</span>
+                        {agent.name}{" "}
+                        <span className="text-[var(--dsw-alias-label-tertiary)]">
+                          · {agent.role}
+                        </span>
                       </p>
-                      <p className={`text-[12.5px] leading-snug ${agent.status === "running" ? "idealy-shimmer-text" : "text-[var(--dsw-alias-label-secondary)]"}`}>{agent.task}</p>
-                      {agent.summary && <p className="mt-1 text-[12.5px] leading-snug text-[var(--dsw-alias-label-tertiary)]">{agent.summary}</p>}
+                      <p
+                        className={`text-[12.5px] leading-snug ${agent.status === "running" ? "idealy-shimmer-text" : "text-[var(--dsw-alias-label-secondary)]"}`}
+                      >
+                        {agent.task}
+                      </p>
+                      {agent.summary && (
+                        <p className="mt-1 text-[12.5px] leading-snug text-[var(--dsw-alias-label-tertiary)]">
+                          {agent.summary}
+                        </p>
+                      )}
                     </div>
                     <span className="mt-1 shrink-0">
-                      {agent.status === "completed" ? <Check aria-label="Terminé" className="h-4 w-4 text-[var(--idealy-teal-petrol)]" /> : agent.status === "failed" ? <AlertCircle aria-label="Échec" className="h-4 w-4 text-red-400" /> : agent.status === "running" ? <LoaderCircle aria-label="En cours" className="h-4 w-4 animate-spin text-[var(--dsw-alias-label-tertiary)]" /> : <span aria-label="En attente" className="block h-3.5 w-3.5 rounded-full border border-[var(--dsw-alias-border-l2)]" />}
+                      {agent.status === "completed" ? (
+                        <Check
+                          aria-label="Terminé"
+                          className="h-4 w-4 text-[var(--idealy-teal-petrol)]"
+                        />
+                      ) : agent.status === "failed" ? (
+                        <AlertCircle
+                          aria-label="Échec"
+                          className="h-4 w-4 text-red-400"
+                        />
+                      ) : agent.status === "running" ? (
+                        <LoaderCircle
+                          aria-label="En cours"
+                          className="h-4 w-4 animate-spin text-[var(--dsw-alias-label-tertiary)]"
+                        />
+                      ) : (
+                        <span
+                          aria-label="En attente"
+                          className="block h-3.5 w-3.5 rounded-full border border-[var(--dsw-alias-border-l2)]"
+                        />
+                      )}
                     </span>
                   </li>
                 );
@@ -299,15 +465,41 @@ export const AssistantActivity: React.FC<{
       {steps.length > 0 && (
         <ol className="relative space-y-2.5">
           {steps.map((step, i) => (
-            <li className="relative flex min-w-0 items-start gap-3" key={step.key}>
-              {i < steps.length - 1 && <span aria-hidden="true" className="absolute left-[9px] top-5 h-[calc(100%+4px)] w-px bg-[var(--dsw-alias-border-l2)]" />}
-              <span className={`relative z-10 grid h-[19px] w-[19px] shrink-0 place-items-center rounded-full border bg-[var(--dsw-alias-bg-base)] ${step.state === "failed" ? "border-red-400/60 text-red-400" : step.state === "done" ? "border-[var(--idealy-teal-petrol)]/50 text-[var(--idealy-teal-petrol)]" : "border-[var(--dsw-alias-border-l2)] text-[var(--dsw-alias-label-tertiary)]"}`}>
-                {step.state === "failed" ? <AlertCircle className="h-3 w-3" /> : step.state === "done" ? <Check className="h-3 w-3" /> : <LoaderCircle className="h-3 w-3 animate-spin" />}
+            <li
+              className="relative flex min-w-0 items-start gap-3"
+              key={step.key}
+            >
+              {i < steps.length - 1 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute left-[9px] top-5 h-[calc(100%+4px)] w-px bg-[var(--dsw-alias-border-l2)]"
+                />
+              )}
+              <span
+                className={`relative z-10 grid h-[19px] w-[19px] shrink-0 place-items-center rounded-full border bg-[var(--dsw-alias-bg-base)] ${step.state === "failed" ? "border-red-400/60 text-red-400" : step.state === "done" ? "border-[var(--idealy-teal-petrol)]/50 text-[var(--idealy-teal-petrol)]" : "border-[var(--dsw-alias-border-l2)] text-[var(--dsw-alias-label-tertiary)]"}`}
+              >
+                {step.state === "failed" ? (
+                  <AlertCircle className="h-3 w-3" />
+                ) : step.state === "done" ? (
+                  <Check className="h-3 w-3" />
+                ) : (
+                  <LoaderCircle className="h-3 w-3 animate-spin" />
+                )}
               </span>
               <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 pt-px">
-                <span className={step.state === "running" ? "idealy-shimmer-text" : "text-[var(--dsw-alias-label-secondary)]"}>{step.label}</span>
+                <span
+                  className={
+                    step.state === "running"
+                      ? "idealy-shimmer-text"
+                      : "text-[var(--dsw-alias-label-secondary)]"
+                  }
+                >
+                  {step.label}
+                </span>
                 {step.detail && (
-                  <code className="max-w-full truncate rounded-md border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)] px-1.5 py-0.5 font-mono text-[11.5px] text-[var(--dsw-alias-label-secondary)]">{step.detail}</code>
+                  <code className="max-w-full truncate rounded-md border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)] px-1.5 py-0.5 font-mono text-[11.5px] text-[var(--dsw-alias-label-secondary)]">
+                    {step.detail}
+                  </code>
                 )}
               </span>
             </li>
@@ -316,7 +508,9 @@ export const AssistantActivity: React.FC<{
       )}
 
       {activities
-        .filter((act) => act.kind === "renderWidget" && (act.output || act.input))
+        .filter(
+          (act) => act.kind === "renderWidget" && (act.output || act.input)
+        )
         .map((act) => {
           const payload = (act.output || act.input) as Record<string, unknown>;
           const widgetType = String(payload.type || "chart");

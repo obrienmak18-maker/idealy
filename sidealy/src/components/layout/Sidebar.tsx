@@ -15,6 +15,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../../context/AppContext";
 import { hasConversationActivity } from "../../services/conversationVisibility";
 import { useTranslation } from "../../services/i18n";
+import { useUnreadNotificationCount } from "../../services/notificationCenter";
 import { SIDEBAR_NAV_ITEMS } from "../../services/sidebarNavigation";
 import { IdealyLogo } from "../branding/IdealyLogo";
 import { CreditsPill } from "../credits/CreditsPill";
@@ -27,6 +28,7 @@ export const Sidebar: React.FC = () => {
     activeSpace,
     conversations,
     messages,
+    artifacts,
     activeConversation,
     setActiveConversationId,
     createConversation,
@@ -37,7 +39,8 @@ export const Sidebar: React.FC = () => {
     openConfirmModal,
     setIsCommandPaletteOpen,
   } = useApp();
-  const { t } = useTranslation();
+  const { t, ti } = useTranslation();
+  const notificationCount = useUnreadNotificationCount(messages, artifacts);
 
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -209,7 +212,9 @@ export const Sidebar: React.FC = () => {
             <button
               aria-expanded={menuOpen}
               aria-haspopup="menu"
-              aria-label={`Options pour ${conversation.title}`}
+              aria-label={ti("sidebar.conversationOptions", {
+                title: conversation.title,
+              })}
               className="grid h-6 w-6 place-items-center rounded text-[var(--dsw-alias-label-tertiary)] hover:bg-[var(--dsw-alias-bg-layer-3)] hover:text-[var(--dsw-alias-label-primary)] transition-colors focus-ring"
               onClick={(e) => {
                 e.stopPropagation();
@@ -223,7 +228,7 @@ export const Sidebar: React.FC = () => {
 
             {menuOpen && (
               <div
-                aria-label="Options de la discussion"
+                aria-label={t("sidebar.conversations")}
                 className="absolute right-0 top-7 z-50 w-44 rounded-xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)] p-1 shadow-lg animate-fade-in"
                 ref={actionsRef}
                 role="menu"
@@ -305,7 +310,7 @@ export const Sidebar: React.FC = () => {
 
   return (
     <aside
-      aria-label="Navigation latérale"
+      aria-label={t("sidebar.ariaLabel")}
       className={`sidebar-root relative z-20 flex h-full shrink-0 flex-col border-r border-[var(--dsw-alias-border-l1)] bg-[var(--dsw-alias-bg-layer-2)]/90 backdrop-blur-md transition-all duration-200 select-none hidden md:flex ${
         collapsed ? "w-14" : "w-60 lg:w-64"
       }`}
@@ -318,10 +323,10 @@ export const Sidebar: React.FC = () => {
       >
         {collapsed ? (
           <button
-            aria-label="Agrandir le menu"
+            aria-label={t("sidebar.expandMenu")}
             className="group relative grid h-9 w-9 place-items-center rounded-xl focus-ring"
             onClick={() => setCollapsed(false)}
-            title="Agrandir le menu"
+            title={t("sidebar.expandMenu")}
             type="button"
           >
             <span className="transition-opacity duration-150 group-hover:opacity-0 group-focus-visible:opacity-0">
@@ -334,7 +339,7 @@ export const Sidebar: React.FC = () => {
         ) : (
           <>
             <button
-              aria-label="Idealy, retour à l'accueil"
+              aria-label={t("sidebar.home")}
               className="flex items-center overflow-hidden rounded-lg focus-ring"
               onClick={() => setActivePage("chat")}
               type="button"
@@ -343,20 +348,20 @@ export const Sidebar: React.FC = () => {
             </button>
             <div className="flex items-center gap-1">
               <button
-                aria-label="Rechercher"
+                aria-label={t("sidebar.search")}
                 className="grid h-7 w-7 place-items-center rounded-lg text-[var(--dsw-alias-label-tertiary)] hover:text-[var(--dsw-alias-label-primary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] transition-colors focus-ring"
                 onClick={() => setIsCommandPaletteOpen(true)}
-                title="Rechercher (Ctrl+K)"
+                title={t("sidebar.searchShortcut")}
                 type="button"
               >
                 <Search className="h-3.5 w-3.5" />
               </button>
 
               <button
-                aria-label="Réduire le menu"
+                aria-label={t("sidebar.collapseMenu")}
                 className="grid h-7 w-7 place-items-center rounded-lg text-[var(--dsw-alias-label-tertiary)] hover:text-[var(--dsw-alias-label-primary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] active:scale-90 transition-all duration-200 focus-ring"
                 onClick={() => setCollapsed(true)}
-                title="Réduire"
+                title={t("sidebar.collapseMenu")}
                 type="button"
               >
                 <PanelLeftClose className="h-3.5 w-3.5" strokeWidth={1.8} />
@@ -394,18 +399,20 @@ export const Sidebar: React.FC = () => {
 
       {/* ─── 3. NAVIGATION PILLARS ───────────────────────────────────────── */}
       <nav
-        aria-label="Sections principales"
+        aria-label={t("sidebar.mainSections")}
         className="shrink-0 px-2 py-1 space-y-0.5"
       >
         {SIDEBAR_NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activePage === item.key;
           const label = t(item.labelKey);
+          const showBadge =
+            item.key === "notifications" && notificationCount > 0;
 
           return (
             <button
               aria-current={isActive ? "page" : undefined}
-              className={`flex h-8 w-full items-center rounded-lg transition-colors focus-ring ${
+              className={`relative flex h-8 w-full items-center rounded-lg transition-colors focus-ring ${
                 collapsed ? "mx-auto w-8 justify-center" : "gap-2 px-2"
               } ${
                 isActive
@@ -421,7 +428,23 @@ export const Sidebar: React.FC = () => {
                 className="h-4 w-4 shrink-0 text-[var(--dsw-alias-label-secondary)]"
                 strokeWidth={1.8}
               />
-              {!collapsed && <span className="text-xs truncate">{label}</span>}
+              {!collapsed ? (
+                <>
+                  <span className="min-w-0 flex-1 truncate text-left text-xs">
+                    {label}
+                  </span>
+                  {showBadge && (
+                    <span className="min-w-4 rounded-full bg-[var(--idealy-indigo)]/15 px-1.5 py-0.5 text-center text-[9px] font-semibold tabular-nums text-[var(--idealy-indigo)]">
+                      {notificationCount > 99 ? "99+" : notificationCount}
+                    </span>
+                  )}
+                </>
+              ) : showBadge ? (
+                <span
+                  aria-label={t("notifications.unread")}
+                  className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[var(--idealy-indigo)]"
+                />
+              ) : null}
             </button>
           );
         })}

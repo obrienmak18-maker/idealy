@@ -23,6 +23,7 @@ import {
   sendEmailVerificationFirebase,
   signInWithEmailFirebase,
 } from "@/lib/firebase/client";
+import { resolvePostAuthDestination } from "@/lib/idealy/post-login-redirect";
 import { type LoginActionState, login } from "../actions";
 
 const loginMessageKeys = {
@@ -164,9 +165,14 @@ export default function Page() {
       });
     } else if (state.status === "success") {
       setIsSuccessful(true);
-      window.location.replace(getOnboardingUrl());
+      void resolvePostAuthDestination(
+        getOnboardingUrl(),
+        getDestinationUrl()
+      ).then((target) => {
+        window.location.replace(target);
+      });
     }
-  }, [getOnboardingUrl, state.status, t]);
+  }, [getDestinationUrl, getOnboardingUrl, state.status, t]);
 
   const handleSubmit = async (formData: FormData) => {
     setEmail(String(formData.get("email") ?? ""));
@@ -240,7 +246,11 @@ export default function Page() {
       }
 
       setIsSuccessful(true);
-      window.location.replace(getOnboardingUrl());
+      const target = await resolvePostAuthDestination(
+        getOnboardingUrl(),
+        getDestinationUrl()
+      );
+      window.location.replace(target);
     } catch {
       setTurnstileToken("");
       setFirebaseError(t("auth.secureLoginFailed"));

@@ -427,6 +427,19 @@ export function ChatShell({ initialPrompt }: { initialPrompt?: string }) {
       <LiveVoiceDialog
         isOpen={isLiveVoiceOpen}
         onClose={() => setIsLiveVoiceOpen(false)}
+        onSaveTranscript={(entries) => {
+          if (!entries.length) {
+            return;
+          }
+          setMessages((prev) => [
+            ...prev,
+            ...entries.map((entry) => ({
+              id: crypto.randomUUID(),
+              parts: [{ text: entry.text, type: "text" as const }],
+              role: entry.isUser ? ("user" as const) : ("assistant" as const),
+            })),
+          ]);
+        }}
       />
       <YcDemoBanner />
     </>

@@ -126,6 +126,7 @@ export interface MissionPlan {
 }
 
 export interface AssistantToolActivity {
+  connectorId?: string;
   errorText?: string | null;
   input: Record<string, unknown>;
   kind:
@@ -134,10 +135,12 @@ export interface AssistantToolActivity {
     | "generateImage"
     | "dispatchSubAgents"
     | "generateVideo"
-    | "renderWidget";
+    | "renderWidget"
+    | "connectorAction";
   output?: Record<string, unknown>;
   state: "input-available" | "output-available" | "output-error";
   toolCallId: string;
+  toolId?: string;
 }
 
 export interface MissionFileActivity {
@@ -183,7 +186,15 @@ export interface MissionBuildVerification {
   command?: string;
   durationMs?: number;
   error?: string;
-  runtime?: "node" | "python" | "rust" | "go" | "java" | "static" | "multi" | string;
+  runtime?:
+    | "node"
+    | "python"
+    | "rust"
+    | "go"
+    | "java"
+    | "static"
+    | "multi"
+    | string;
   status: "passed" | "failed" | "not-configured" | "unsupported";
   stderr?: string;
   stdout?: string;
@@ -213,6 +224,7 @@ export interface Message {
   activities?: AssistantToolActivity[];
   artifactIds?: string[];
   attachments?: Attachment[];
+  connectors?: string[];
   content: string;
   conversationId: string;
   createdAt: number;

@@ -404,19 +404,27 @@ export default function WelcomePage() {
 
         <motion.div
           animate={{ opacity: 1, y: 0 }}
-          className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center sm:gap-4"
+          className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row sm:gap-4"
           initial={{ opacity: 0, y: 15 }}
           transition={{ delay: 0.3, duration: 0.6 }}
         >
           <Link
-            className="group inline-flex items-center justify-center gap-2.5 rounded-2xl bg-white px-6 py-3.5 text-sm font-semibold text-black shadow-xl shadow-white/10 transition hover:bg-white/90 active:scale-95 cursor-pointer"
+            className="group relative inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-2xl bg-white px-6 py-3.5 text-sm font-semibold text-black shadow-xl shadow-white/10 transition hover:bg-white/90 active:scale-95 cursor-pointer"
             href="/register"
           >
-            {t.hero.ctaPrimary}
+            <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-violet-700">
+              <span className="size-1.5 rounded-full bg-emerald-500 motion-safe:animate-ping" />
+              {lang === "fr"
+                ? "Commencer ici"
+                : lang === "es"
+                  ? "Empieza aquí"
+                  : "Start here"}
+            </span>
+            <span>{t.hero.ctaPrimary}</span>
             <ArrowRightIcon className="size-4 transition-transform group-hover:translate-x-1" />
           </Link>
           <a
-            className="rounded-2xl border border-white/15 bg-white/5 px-6 py-3.5 text-center text-sm font-medium text-white/85 backdrop-blur-md transition hover:bg-white/10"
+            className="w-full sm:w-auto rounded-2xl border border-white/15 bg-white/5 px-6 py-3.5 text-center text-sm font-medium text-white/85 backdrop-blur-md transition hover:bg-white/10"
             href="#plans"
           >
             {t.hero.ctaSecondary}
@@ -669,6 +677,46 @@ export default function WelcomePage() {
             <p className="text-xs font-medium text-emerald-300">
               {betaCopy.betaNotice}
             </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Honest Ecosystem Connectors Showcase */}
+      <section className="relative z-10 mx-auto max-w-5xl px-6 py-10 sm:px-10">
+        <div className="rounded-3xl border border-white/10 bg-white/[0.03] px-6 py-6 backdrop-blur-xl sm:flex sm:items-center sm:justify-between sm:gap-6">
+          <div className="max-w-md">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-sky-300">
+              {lang === "fr"
+                ? "Connecteurs & écosystème"
+                : lang === "es"
+                  ? "Conectores y ecosistema"
+                  : "Connectors & Ecosystem"}
+            </p>
+            <p className="mt-1.5 text-xs leading-relaxed text-white/65">
+              {lang === "fr"
+                ? "Branchez uniquement les comptes OAuth autorisés ou les outils serveur configurés (lecture seule dans le chat, écriture confirmée)."
+                : lang === "es"
+                  ? "Conecta solo tus cuentas OAuth autorizadas o herramientas configuradas en el servidor (solo lectura en el chat y escritura confirmada)."
+                  : "Connect only authorized OAuth accounts or configured server tools (read-only in chat, confirmed write operations)."}
+            </p>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2 sm:mt-0 sm:justify-end">
+            {[
+              "GitHub",
+              "Vercel",
+              "Google Drive",
+              "Figma",
+              "Notion",
+              "Canva",
+              "Slack",
+            ].map((service) => (
+              <span
+                className="inline-flex items-center rounded-full border border-white/15 bg-white/[0.05] px-3 py-1 text-xs font-medium text-white/80"
+                key={service}
+              >
+                {service}
+              </span>
+            ))}
           </div>
         </div>
       </section>

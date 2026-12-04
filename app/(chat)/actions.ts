@@ -19,18 +19,30 @@ export async function saveChatModelAsCookie(model: string) {
   cookieStore.set("chat-model", model);
 }
 
-function fallbackTitleFromMessage(message: UIMessage): string {
+function defaultTitleForLanguage(language?: string): string {
+  const normalized = language?.toLowerCase() ?? "";
+  if (normalized.startsWith("en")) return "New chat";
+  if (normalized.startsWith("es")) return "Nueva conversación";
+  return "Nouvelle discussion";
+}
+
+function fallbackTitleFromMessage(
+  message: UIMessage,
+  language?: string
+): string {
   const text = getTextFromMessage(message).replace(/\s+/g, " ").trim();
-  if (!text) return "Nouvelle discussion";
+  if (!text) return defaultTitleForLanguage(language);
   return text.length > 64 ? `${text.slice(0, 61).trimEnd()}…` : text;
 }
 
 export async function generateTitleFromUserMessage({
+  language,
   message,
 }: {
+  language?: string;
   message: UIMessage;
 }) {
-  const fallback = fallbackTitleFromMessage(message);
+  const fallback = fallbackTitleFromMessage(message, language);
   try {
     const { text } = await generateText({
       instructions: titlePrompt,

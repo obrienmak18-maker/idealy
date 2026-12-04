@@ -18,6 +18,9 @@ import {
 export type LiveVoiceDialogProps = {
   isOpen: boolean;
   onClose: () => void;
+  onPersistTranscripts?: (
+    entries: Array<{ text: string; isUser: boolean }>
+  ) => void;
   wayName?: string | null;
   onSendTranscript?: (text: string) => void;
 };
@@ -74,6 +77,7 @@ function getWayDisplayLabel(way: string, lang: string): string {
 export function LiveVoiceDialog({
   isOpen,
   onClose,
+  onPersistTranscripts,
   wayName = null,
   onSendTranscript,
 }: LiveVoiceDialogProps) {
@@ -100,11 +104,29 @@ export function LiveVoiceDialog({
     resolveEffectiveVoice(wayName, getStoredVoicePreference())
   );
   const clientRef = useRef<LiveAudioClient | null>(null);
+  const transcriptsRef = useRef<Array<{ text: string; isUser: boolean }>>([]);
+  const persistedCountRef = useRef(0);
+  const persistTranscriptsRef = useRef<() => void>(() => {});
+  persistTranscriptsRef.current = () => {
+    const entries = transcriptsRef.current;
+    if (!onPersistTranscripts || entries.length <= persistedCountRef.current) {
+      return;
+    }
+    const unsaved = entries
+      .slice(persistedCountRef.current)
+      .filter((item) => item.text.trim().length > 0);
+    if (unsaved.length > 0) {
+      persistedCountRef.current = entries.length;
+      onPersistTranscripts(unsaved);
+    }
+  };
 
   useEffect(() => {
     if (isOpen) {
       setErrorMessage(null);
       setTranscripts([]);
+      transcriptsRef.current = [];
+      persistedCountRef.current = 0;
       if (!wayName) {
         setErrorMessage(
           language === "fr"
@@ -124,7 +146,11 @@ export function LiveVoiceDialog({
         onError: (err) => setErrorMessage(err),
         onStatusChange: (s) => setStatus(s),
         onTranscription: (text, isUser) => {
-          setTranscripts((prev) => [...prev.slice(-10), { isUser, text }]);
+          setTranscripts((prev) => {
+            const next = [...prev.slice(-19), { isUser, text }];
+            transcriptsRef.current = next;
+            return next;
+          });
         },
         onVoiceResolved: (voice) => setActiveVoiceName(voice),
       });
@@ -132,10 +158,12 @@ export function LiveVoiceDialog({
       void client.connect(pref, wayName);
 
       return () => {
+        persistTranscriptsRef.current();
         client.disconnect();
         clientRef.current = null;
       };
     }
+    persistTranscriptsRef.current();
     clientRef.current?.disconnect();
     clientRef.current = null;
   }, [isOpen, language, selectedVoicePref, wayName]);

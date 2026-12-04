@@ -207,7 +207,9 @@ describe("Composer Component & Parasitic @agent Mention Stripping Contract", () 
       name: /\/github.*GitHub/i,
     });
     expect(githubOption).toBeVisible();
-    expect(screen.getByText("Statut de connexion à vérifier")).toBeVisible();
+    expect(
+      await screen.findByText("Statut de connexion à vérifier")
+    ).toBeVisible();
     expect(screen.getByRole("listbox")).toHaveClass(
       "w-[min(20rem,calc(100vw-2.5rem))]"
     );

@@ -1,16 +1,27 @@
 import {
   Check,
+  CheckCircle2,
   Compass,
   Database,
   Globe,
   Layout,
   Rocket,
   ShoppingBag,
+  Sparkles,
+  Volume2,
 } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
 import { useApp } from "../../context/AppContext";
 import { getBearerToken } from "../../services/firebase";
+import {
+  GEMINI_LIVE_VOICES,
+  type GeminiLiveVoiceId,
+  getStoredVoicePreference,
+  previewVoiceSample,
+  resolveEffectiveVoice,
+  setStoredVoicePreference,
+} from "../../services/liveVoices";
 import { voiesCatalog } from "../../services/voies-catalog";
 import {
   AuthShell,
@@ -34,54 +45,108 @@ const PROJECT_CONFIG = [
     icon: Layout,
     id: "saas",
     translations: {
-      en: { desc: "Dashboard, Stripe, user management", label: "SaaS & Subscriptions" },
-      es: { desc: "Panel, Stripe, gestión de usuarios", label: "SaaS y Suscripciones" },
-      fr: { desc: "Dashboard, Stripe, gestion utilisateurs", label: "SaaS & Abonnements" },
+      en: {
+        desc: "Dashboard, Stripe, user management",
+        label: "SaaS & Subscriptions",
+      },
+      es: {
+        desc: "Panel, Stripe, gestión de usuarios",
+        label: "SaaS y Suscripciones",
+      },
+      fr: {
+        desc: "Dashboard, Stripe, gestion utilisateurs",
+        label: "SaaS & Abonnements",
+      },
     },
   },
   {
     icon: Globe,
     id: "web",
     translations: {
-      en: { desc: "Interactive experience, API & real-time", label: "Web Application" },
-      es: { desc: "Experiencia interactiva, API y tiempo real", label: "Aplicación Web" },
-      fr: { desc: "Expérience interactive, API & temps réel", label: "Application Web" },
+      en: {
+        desc: "Interactive experience, API & real-time",
+        label: "Web Application",
+      },
+      es: {
+        desc: "Experiencia interactiva, API y tiempo real",
+        label: "Aplicación Web",
+      },
+      fr: {
+        desc: "Expérience interactive, API & temps réel",
+        label: "Application Web",
+      },
     },
   },
   {
     icon: ShoppingBag,
     id: "site",
     translations: {
-      en: { desc: "Catalog, cart, checkout & inventory", label: "E-commerce Website" },
-      es: { desc: "Catálogo, carrito, checkout e inventario", label: "Sitio de Comercio Electrónico" },
-      fr: { desc: "Catalogue, panier, checkout & inventaire", label: "Site e-commerce" },
+      en: {
+        desc: "Catalog, cart, checkout & inventory",
+        label: "E-commerce Website",
+      },
+      es: {
+        desc: "Catálogo, carrito, checkout e inventario",
+        label: "Sitio de Comercio Electrónico",
+      },
+      fr: {
+        desc: "Catalogue, panier, checkout & inventaire",
+        label: "Site e-commerce",
+      },
     },
   },
   {
     icon: Database,
     id: "internal_tool",
     translations: {
-      en: { desc: "Team backoffice, ticket management", label: "Internal Tool / CRM" },
-      es: { desc: "Backoffice de equipo, gestión de tickets", label: "Herramienta Interna / CRM" },
-      fr: { desc: "Backoffice d'équipe, gestion de tickets", label: "Outil Interne / CRM" },
+      en: {
+        desc: "Team backoffice, ticket management",
+        label: "Internal Tool / CRM",
+      },
+      es: {
+        desc: "Backoffice de equipo, gestión de tickets",
+        label: "Herramienta Interna / CRM",
+      },
+      fr: {
+        desc: "Backoffice d'équipe, gestion de tickets",
+        label: "Outil Interne / CRM",
+      },
     },
   },
   {
     icon: Rocket,
     id: "prototype",
     translations: {
-      en: { desc: "Validate an idea or test a feature", label: "Rapid Prototype" },
-      es: { desc: "Validar una idea o probar una función", label: "Prototipo Rápido" },
-      fr: { desc: "Valider une idée ou tester une fonctionnalité", label: "Prototype Rapide" },
+      en: {
+        desc: "Validate an idea or test a feature",
+        label: "Rapid Prototype",
+      },
+      es: {
+        desc: "Validar una idea o probar una función",
+        label: "Prototipo Rápido",
+      },
+      fr: {
+        desc: "Valider une idée ou tester une fonctionnalité",
+        label: "Prototype Rapide",
+      },
     },
   },
   {
     icon: Compass,
     id: "other",
     translations: {
-      en: { desc: "Bespoke project or novel concept", label: "Custom Creation" },
-      es: { desc: "Proyecto a medida o concepto innovador", label: "Otra Creación" },
-      fr: { desc: "Projet sur-mesure ou concept novateur", label: "Autre Création" },
+      en: {
+        desc: "Bespoke project or novel concept",
+        label: "Custom Creation",
+      },
+      es: {
+        desc: "Proyecto a medida o concepto innovador",
+        label: "Otra Creación",
+      },
+      fr: {
+        desc: "Projet sur-mesure ou concept novateur",
+        label: "Autre Création",
+      },
     },
   },
 ] as const;
@@ -130,7 +195,10 @@ const LEVEL_CONFIG = [
 ] as const;
 
 const SOURCE_CONFIG = [
-  { id: "youtube", translations: { en: "YouTube", es: "YouTube", fr: "YouTube" } },
+  {
+    id: "youtube",
+    translations: { en: "YouTube", es: "YouTube", fr: "YouTube" },
+  },
   { id: "github", translations: { en: "GitHub", es: "GitHub", fr: "GitHub" } },
   {
     id: "google",
@@ -165,11 +233,24 @@ const ONBOARDING_I18N = {
     busySubmitting: "Preparing your universe…",
     continueButton: "Continue",
     enterApp: "Enter Idealy ✦",
-    errorConfirm: "Idealy could not confirm your profile registration. Please try again.",
+    successButton: "Open my workspace",
+    successProject: "Your first creation",
+    successSubtitle: "Your profile is saved. Idealy is ready to work with you.",
+    successTitle: "Your creative space is ready.",
+    successVoice: "Your Live voice",
+    successWay: "Your Energy Way",
+    voiceAuto: "Automatic — follows your Energy Way",
+    voiceLabel: "Your Idealy Live voice",
+    voicePreview: "Preview voice",
+    voiceTip:
+      "This preview uses your browser's local speech voice. Your Idealy Live voice preference is saved for your next session.",
+    errorConfirm:
+      "Idealy could not confirm your profile registration. Please try again.",
     errorSave: "Unable to save your profile with Idealy. Please try again.",
     experienceLabel: "Your development experience",
     goalLabel: "Describe your idea in a few words",
-    goalPlaceholder: "E.g., a customer and sales management platform for small businesses.",
+    goalPlaceholder:
+      "E.g., a customer and sales management platform for small businesses.",
     nameLabel: "What should we call you?",
     namePlaceholder: "Your first name or nickname",
     sourceLabel: "How did you hear about Idealy? (optional)",
@@ -194,11 +275,25 @@ const ONBOARDING_I18N = {
     busySubmitting: "Preparando su universo…",
     continueButton: "Continuar",
     enterApp: "Entrar en Idealy ✦",
-    errorConfirm: "Idealy no pudo confirmar el registro de su perfil. Vuelva a intentarlo.",
+    successButton: "Abrir mi espacio de trabajo",
+    successProject: "Su primera creación",
+    successSubtitle:
+      "Su perfil está guardado. Idealy está listo para trabajar con usted.",
+    successTitle: "Su espacio creativo está listo.",
+    successVoice: "Su voz Live",
+    successWay: "Su Vía de energía",
+    voiceAuto: "Automática — sigue su Vía de energía",
+    voiceLabel: "Su voz de Idealy Live",
+    voicePreview: "Escuchar voz",
+    voiceTip:
+      "Esta vista previa usa la voz local del navegador. Su preferencia de voz de Idealy Live se guarda para su próxima sesión.",
+    errorConfirm:
+      "Idealy no pudo confirmar el registro de su perfil. Vuelva a intentarlo.",
     errorSave: "No se pudo guardar su perfil en Idealy. Vuelva a intentarlo.",
     experienceLabel: "Su experiencia en desarrollo",
     goalLabel: "Describa su idea en pocas palabras",
-    goalPlaceholder: "Ej.: una plataforma de gestión de clientes y ventas para pequeñas empresas.",
+    goalPlaceholder:
+      "Ej.: una plataforma de gestión de clientes y ventas para pequeñas empresas.",
     nameLabel: "¿Cómo deberíamos llamarle?",
     namePlaceholder: "Su nombre o apodo",
     sourceLabel: "¿Cómo conoció Idealy? (opcional)",
@@ -223,11 +318,26 @@ const ONBOARDING_I18N = {
     busySubmitting: "Préparation de votre univers…",
     continueButton: "Continuer",
     enterApp: "Entrer dans Idealy ✦",
-    errorConfirm: "Idealy n’a pas pu confirmer l’enregistrement de votre profil. Réessayez.",
-    errorSave: "Impossible d’enregistrer votre profil auprès d’Idealy. Réessayez.",
+    successButton: "Ouvrir mon espace de travail",
+    successProject: "Votre première création",
+    successSubtitle:
+      "Votre profil est enregistré. Idealy est prêt à travailler avec vous.",
+    successTitle: "Votre espace de création est prêt.",
+    successVoice: "Votre voix Live",
+    successWay: "Votre Voie d’énergie",
+    voiceAuto: "Automatique — suit votre Voie d’énergie",
+    voiceLabel: "Votre voix Idealy Live",
+    voicePreview: "Écouter la voix",
+    voiceTip:
+      "Cet aperçu utilise la voix locale du navigateur. Votre préférence Idealy Live sera enregistrée pour votre prochaine session.",
+    errorConfirm:
+      "Idealy n’a pas pu confirmer l’enregistrement de votre profil. Réessayez.",
+    errorSave:
+      "Impossible d’enregistrer votre profil auprès d’Idealy. Réessayez.",
     experienceLabel: "Votre expérience en développement",
     goalLabel: "Décrivez votre idée en quelques mots",
-    goalPlaceholder: "Ex. : une plateforme de gestion des clients et des ventes pour petites entreprises.",
+    goalPlaceholder:
+      "Ex. : une plateforme de gestion des clients et des ventes pour petites entreprises.",
     nameLabel: "Comment doit-on vous appeler ?",
     namePlaceholder: "Votre prénom ou pseudo",
     sourceLabel: "Comment avez-vous connu Idealy ? (facultatif)",
@@ -250,7 +360,7 @@ const ONBOARDING_I18N = {
 };
 
 export const OnboardingPage: React.FC = () => {
-  const { setActivePage, language } = useApp();
+  const { setActivePage, setUserWay, language } = useApp();
   const currentLang: "fr" | "en" | "es" =
     language === "fr" || language === "es" ? language : "en";
   const i18n = ONBOARDING_I18N[currentLang];
@@ -262,15 +372,13 @@ export const OnboardingPage: React.FC = () => {
     label: p.translations[currentLang].label,
   }));
 
-  const levels = LEVEL_CONFIG.map((l) => [
-    l.id,
-    l.translations[currentLang],
-  ] as const);
+  const levels = LEVEL_CONFIG.map(
+    (l) => [l.id, l.translations[currentLang]] as const
+  );
 
-  const sources = SOURCE_CONFIG.map((s) => [
-    s.id,
-    s.translations[currentLang],
-  ] as const);
+  const sources = SOURCE_CONFIG.map(
+    (s) => [s.id, s.translations[currentLang]] as const
+  );
 
   const [step, setStep] = useState(0);
   const [projectType, setProjectType] = useState<string>("saas");
@@ -290,6 +398,16 @@ export const OnboardingPage: React.FC = () => {
   const [firstName, setFirstName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [preferredVoice, setPreferredVoice] = useState<GeminiLiveVoiceId>(
+    () => {
+      try {
+        return getStoredVoicePreference();
+      } catch {
+        return "auto";
+      }
+    }
+  );
+  const [completed, setCompleted] = useState(false);
 
   const canNext = [
     !!projectType && goal.trim().length > 0,
@@ -334,23 +452,24 @@ export const OnboardingPage: React.FC = () => {
 
       if (!res.ok || result.onboardingCompleted !== true) {
         throw new Error(
-          typeof result.error === "string"
-            ? result.error
-            : i18n.errorConfirm
+          typeof result.error === "string" ? result.error : i18n.errorConfirm
         );
       }
 
       // Local storage is only a fast UI cache; the saved profile is authoritative.
-      localStorage.setItem("idealy_profile", JSON.stringify(profileData));
-      localStorage.setItem("idealy_user_way", way);
-      localStorage.removeItem("idealy_preferred_way");
-      setActivePage("chat");
+      try {
+        localStorage.setItem("idealy_profile", JSON.stringify(profileData));
+        localStorage.setItem("idealy_user_way", way);
+        localStorage.setItem("idealy_onboarding_completed", "true");
+        localStorage.removeItem("idealy_preferred_way");
+        setStoredVoicePreference(preferredVoice);
+      } catch {
+        /* Server profile remains authoritative if local storage is unavailable. */
+      }
+      setUserWay(way);
+      setCompleted(true);
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : i18n.errorSave
-      );
+      setError(err instanceof Error ? err.message : i18n.errorSave);
     } finally {
       setBusy(false);
     }
@@ -359,6 +478,96 @@ export const OnboardingPage: React.FC = () => {
   const next = () => (step < 2 ? setStep(step + 1) : void submit());
 
   const currentTitles = i18n.titles[step];
+  const effectiveVoice = resolveEffectiveVoice(way, preferredVoice);
+  const selectedVoice =
+    GEMINI_LIVE_VOICES.find((voice) => voice.id === effectiveVoice) ??
+    GEMINI_LIVE_VOICES[0];
+
+  if (completed) {
+    return (
+      <AuthShell
+        ambient={WAY_RGB[way]}
+        subtitle={i18n.successSubtitle}
+        title={i18n.successTitle}
+        width={620}
+      >
+        <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#10131c] p-6 sm:p-8">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-28 overflow-hidden motion-reduce:hidden"
+          >
+            {[
+              "#38bdf8",
+              "#a78bfa",
+              "#34d399",
+              "#fbbf24",
+              "#f472b6",
+              "#2dd4bf",
+              "#818cf8",
+              "#fb923c",
+            ].map((color, idx) => (
+              <span
+                className="absolute top-3 h-2 w-1.5 rounded-full animate-bounce"
+                key={idx}
+                style={{
+                  animationDelay: `${idx * 75}ms`,
+                  animationDuration: "1.3s",
+                  backgroundColor: color,
+                  left: `${12 + idx * 10.5}%`,
+                  opacity: 0.85,
+                }}
+              />
+            ))}
+          </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full opacity-20 blur-3xl"
+            style={{ background: `rgb(${WAY_RGB[way]})` }}
+          />
+          <div className="relative mx-auto grid h-16 w-16 place-items-center rounded-2xl border border-emerald-300/25 bg-emerald-400/10 text-emerald-300 shadow-[0_0_45px_rgba(52,211,153,0.18)]">
+            <CheckCircle2 className="h-8 w-8" strokeWidth={1.8} />
+            <Sparkles
+              aria-hidden="true"
+              className="absolute -right-2 -top-2 h-5 w-5 text-amber-200"
+            />
+          </div>
+          <div className="relative mt-6 grid gap-3 sm:grid-cols-3">
+            <div className="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-3">
+              <p className="text-[10px] uppercase tracking-wider text-zinc-500">
+                {i18n.successProject}
+              </p>
+              <p className="mt-1 text-sm font-semibold text-white">
+                {projects.find((project) => project.id === projectType)?.label}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-3">
+              <p className="text-[10px] uppercase tracking-wider text-zinc-500">
+                {i18n.successWay}
+              </p>
+              <p className="mt-1 text-sm font-semibold text-white">
+                {voiesCatalog[way].label}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-3">
+              <p className="text-[10px] uppercase tracking-wider text-zinc-500">
+                {i18n.successVoice}
+              </p>
+              <p className="mt-1 text-sm font-semibold text-white">
+                {selectedVoice.id}
+              </p>
+            </div>
+          </div>
+          <button
+            className={`${authPrimary} relative mt-6 min-h-14`}
+            onClick={() => setActivePage("chat")}
+            type="button"
+          >
+            {i18n.successButton}
+          </button>
+        </div>
+      </AuthShell>
+    );
+  }
 
   return (
     <AuthShell
@@ -587,6 +796,55 @@ export const OnboardingPage: React.FC = () => {
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="rounded-2xl border border-white/[0.08] bg-[#0c0d12] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label
+                className="text-xs font-semibold text-zinc-200"
+                htmlFor="onboarding-live-voice"
+              >
+                {i18n.voiceLabel}
+              </label>
+              <span className="rounded-full bg-white/[0.06] px-2 py-1 text-[10px] text-zinc-400">
+                {selectedVoice.toneTag[currentLang]}
+              </span>
+            </div>
+            <select
+              className="mt-3 h-11 w-full rounded-xl border border-white/[0.10] bg-[#242730] px-3 text-sm text-white outline-none transition focus:border-[#858bf8] focus:ring-4 focus:ring-[#7b83f5]/10"
+              id="onboarding-live-voice"
+              onChange={(event) =>
+                setPreferredVoice(event.target.value as GeminiLiveVoiceId)
+              }
+              value={preferredVoice}
+            >
+              <option value="auto">{i18n.voiceAuto}</option>
+              {GEMINI_LIVE_VOICES.map((voice) => (
+                <option key={voice.id} value={voice.id}>
+                  {voice.id} · {voice.toneTag[currentLang]}
+                </option>
+              ))}
+            </select>
+            <p className="mt-2 text-[11px] leading-relaxed text-zinc-400">
+              {selectedVoice.description[currentLang]}
+            </p>
+            <button
+              className="mt-3 inline-flex h-9 items-center gap-2 rounded-xl border border-white/[0.10] px-3 text-xs font-medium text-zinc-200 transition hover:bg-white/[0.06] focus-ring"
+              onClick={() =>
+                previewVoiceSample(
+                  selectedVoice.id,
+                  currentLang,
+                  voiesCatalog[way].label
+                )
+              }
+              type="button"
+            >
+              <Volume2 aria-hidden="true" className="h-3.5 w-3.5" />
+              {i18n.voicePreview}
+            </button>
+            <p className="mt-2 text-[10px] leading-relaxed text-zinc-500">
+              {i18n.voiceTip}
+            </p>
           </div>
         </div>
       )}
