@@ -277,7 +277,7 @@ export const AssistantActivity: React.FC<{
       };
     }),
     ...[...latestFileEvents].reverse().map<Step>((event) => {
-      const failed = event.eventType === "mission_error";
+      const failed = event.eventType === "mission_error" || event.eventType === "agent_failed";
       const payloadMsg =
         typeof event.payload?.message === "string" &&
         event.payload.message.trim()
