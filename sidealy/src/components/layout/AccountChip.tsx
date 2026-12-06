@@ -304,17 +304,6 @@ export const AccountChip: React.FC<{
       >
         <span className="relative grid h-7 w-7 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[var(--idealy-teal-petrol)] to-[var(--idealy-indigo)] text-[11px] font-bold text-white shadow-xs">
           {initial}
-          <span
-            aria-label={sessionLabel}
-            className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--dsw-alias-bg-layer-2)] ${
-              result.sessionStatus === "connected"
-                ? "bg-emerald-500"
-                : result.sessionStatus === "signed-out"
-                  ? "bg-zinc-500"
-                  : "bg-amber-500"
-            }`}
-            title={sessionLabel}
-          />
         </span>
         {!collapsed && (
           <div className="flex min-w-0 flex-1 flex-col text-left">
@@ -339,21 +328,6 @@ export const AccountChip: React.FC<{
               )}
             </span>
           </div>
-        )}
-        {unreadNotifications > 0 && (
-          <span
-            aria-label={
-              language === "fr"
-                ? `${unreadNotifications} notification${unreadNotifications > 1 ? "s" : ""} non lue${unreadNotifications > 1 ? "s" : ""}`
-                : `${unreadNotifications} unread notifications`
-            }
-            className="ml-auto flex shrink-0 items-end gap-0.5 pr-0.5"
-            title="Notifications"
-          >
-            <span className="h-2 w-[3px] rounded-full bg-emerald-500 animate-pulse" />
-            <span className="h-3.5 w-[3px] rounded-full bg-emerald-500" />
-            <span className="h-2.5 w-[3px] rounded-full bg-emerald-400" />
-          </span>
         )}
       </button>
 
@@ -388,13 +362,6 @@ export const AccountChip: React.FC<{
             </div>
             <div className="mt-2 flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--dsw-alias-border-l1)] bg-white/[0.05] px-2 py-0.5 text-[10px] font-semibold text-[var(--dsw-alias-label-secondary)]">
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${
-                    result.sessionStatus === "connected"
-                      ? "bg-emerald-500"
-                      : "bg-zinc-500"
-                  }`}
-                />
                 {formatPlanName(result.profile?.plan, language)}
               </span>
               {unreadNotifications > 0 && (
@@ -425,7 +392,7 @@ export const AccountChip: React.FC<{
                 <span>Notifications</span>
               </span>
               {unreadNotifications > 0 && (
-                <span className="flex items-center gap-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-400 tabular-nums">
+                <span className="flex items-center gap-1 rounded-full bg-[var(--dsw-alias-bg-layer-2)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--dsw-alias-label-secondary)] tabular-nums">
                   {unreadNotifications > 99 ? "99+" : unreadNotifications}
                 </span>
               )}
