@@ -117,14 +117,14 @@ export const ArtifactViewer: React.FC<ArtifactViewerProps> = ({
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-  }, [artifact]);
+  }, [artifact, isHtml]);
 
   const handleOpenExternal = useCallback(() => {
     if (artifact.url) {
       window.open(artifact.url, "_blank", "noopener,noreferrer");
     } else {
       const blob = new Blob([artifact.content], {
-        type: artifact.mimeType || "text/plain;charset=utf-8",
+        type: artifact.mimeType || (isHtml ? "text/html;charset=utf-8" : "text/plain;charset=utf-8"),
       });
       const url = URL.createObjectURL(blob);
       window.open(url, "_blank", "noopener,noreferrer");
