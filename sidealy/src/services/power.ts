@@ -26,11 +26,27 @@ export type PowerResult =
   | { state: "signed-out" }
   | { state: "unavailable" };
 
-const DEFAULT_ACTION_COSTS = {
-  image_generation: 3,
-  mission_simple: 10,
-  mission_squad: 50,
-} as const;
+function readActionCosts(value: unknown): PowerStatus["actionCosts"] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+  const candidate = value as Record<string, unknown>;
+  const image = candidate.image_generation;
+  const simple = candidate.mission_simple;
+  const squad = candidate.mission_squad;
+  if (
+    typeof image !== "number" || !Number.isFinite(image) || image <= 0 ||
+    typeof simple !== "number" || !Number.isFinite(simple) || simple <= 0 ||
+    typeof squad !== "number" || !Number.isFinite(squad) || squad <= 0
+  ) {
+    return undefined;
+  }
+  return {
+    image_generation: image,
+    mission_simple: simple,
+    mission_squad: squad,
+  };
+}
 
 const WAY_LABELS: Record<string, string> = {
   hunter: "Nen",
@@ -57,7 +73,7 @@ function getFallbackPower(): PowerResult {
         const balance = parsed.balance;
         return {
           power: {
-            actionCosts: parsed.actionCosts ?? { ...DEFAULT_ACTION_COSTS },
+            actionCosts: readActionCosts(parsed.actionCosts),
             balance,
             blockedReason: parsed.blockedReason ?? null,
             canExecute: false,
@@ -149,23 +165,7 @@ export async function fetchPower(signal?: AbortSignal): Promise<PowerResult> {
       }
     }
 
-    const rawCosts = data.actionCosts as
-      | Partial<PowerStatus["actionCosts"]>
-      | undefined;
-    const actionCosts = {
-      image_generation:
-        typeof rawCosts?.image_generation === "number"
-          ? rawCosts.image_generation
-          : DEFAULT_ACTION_COSTS.image_generation,
-      mission_simple:
-        typeof rawCosts?.mission_simple === "number"
-          ? rawCosts.mission_simple
-          : DEFAULT_ACTION_COSTS.mission_simple,
-      mission_squad:
-        typeof rawCosts?.mission_squad === "number"
-          ? rawCosts.mission_squad
-          : DEFAULT_ACTION_COSTS.mission_squad,
-    };
+    const actionCosts = readActionCosts(data.actionCosts);
 
     const planPolicy = data.planPolicy as
       | { monthlyAllocation?: unknown }
@@ -188,15 +188,12 @@ export async function fetchPower(signal?: AbortSignal): Promise<PowerResult> {
       plan === "free" &&
       quotaAllowed === false &&
       freeGenerationsRemaining === 0;
-    const belowMinimumExecutable =
-      balance < actionCosts.mission_simple &&
-      balance < actionCosts.image_generation;
     const canExecute = data.canExecute === true && !freeQuotaBlocked;
     const blockedReason: PowerStatus["blockedReason"] = freeQuotaBlocked
       ? "free_quota_exceeded"
       : balance <= 0
         ? "depleted"
-        : belowMinimumExecutable || !canExecute
+        : !canExecute
           ? "insufficient"
           : null;
     // Never advertise usable Mana/Power if the server quota blocks the next run.
