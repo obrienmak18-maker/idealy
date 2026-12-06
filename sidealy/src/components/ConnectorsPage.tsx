@@ -31,6 +31,7 @@ type ConnectorIntegration = {
   expiresAt: string | null;
   provider: string;
   serverReady: boolean;
+  missingRequirements?: string[];
   status: string;
 };
 
@@ -193,6 +194,7 @@ export const ConnectorsPage: React.FC = () => {
             accountLabel: connected ? remote.displayName : undefined,
             available: ready,
             configurationRequired: !ready,
+            missingRequirements: remote.missingRequirements ?? [],
             installed: connected,
             status: connected
               ? "connected"
@@ -365,7 +367,9 @@ export const ConnectorsPage: React.FC = () => {
           : connector.status === "planned"
             ? t("connectors.planned")
             : connector.status === "configuration_required"
-              ? t("connectors.configurationRequired")
+              ? connector.missingRequirements?.length
+                ? `${t("connectors.configurationRequired")} · ${connector.missingRequirements.join(", ")}`
+                : t("connectors.configurationRequired")
               : connector.status === "unavailable"
                 ? t("connectors.statusUnavailable")
                 : t("connectors.available");
@@ -594,6 +598,17 @@ export const ConnectorsPage: React.FC = () => {
                   selectedConnector.description
                 )}
               </p>
+              {selectedConnector.missingRequirements?.length ? (
+                <div className="rounded-xl border border-amber-500/20 bg-amber-500/[0.05] px-3.5 py-3 text-xs leading-5 text-text-muted">
+                  <p className="mb-1 font-medium text-text-main">
+                    {t("connectors.configurationRequired")}
+                  </p>
+                  <p>À vérifier dans les secrets Supabase Edge (noms des variables uniquement) :</p>
+                  <code className="mt-1 block break-words text-[11px] text-amber-300">
+                    {selectedConnector.missingRequirements.join(", ")}
+                  </code>
+                </div>
+              ) : null}
               {selectedConnector.accountLabel &&
                 selectedConnector.status === "connected" && (
                   <div className="rounded-xl border border-border-subtle bg-bg-subtle/40 px-3.5 py-3 text-xs text-text-muted">
