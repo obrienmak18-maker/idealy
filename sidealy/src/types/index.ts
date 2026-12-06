@@ -84,6 +84,7 @@ export interface Artifact {
   title: string;
   type:
     | "document"
+    | "html"
     | "code"
     | "table"
     | "specification"
