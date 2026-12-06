@@ -56,7 +56,9 @@ const TOOL_LABELS_MAP: Record<
 
 const EVENT_LABELS_MAP: Record<string, Record<string, string>> = {
   en: {
-    agent_started: "Agent activated",
+    agent_started: "Agent started",
+    agent_completed: "Agent completed",
+    agent_failed: "Agent failed",
     auto_correction_started: "Self-correcting build",
     build_log: "Verifying project",
     file_content: "Writing file",
@@ -69,6 +71,8 @@ const EVENT_LABELS_MAP: Record<string, Record<string, string>> = {
   },
   fr: {
     agent_started: "Agent démarré",
+    agent_completed: "Agent terminé",
+    agent_failed: "Échec de l’agent",
     auto_correction_started: "Correction automatique",
     build_log: "Vérification du projet",
     file_content: "Écriture du fichier",
@@ -81,6 +85,8 @@ const EVENT_LABELS_MAP: Record<string, Record<string, string>> = {
   },
   es: {
     agent_started: "Agente iniciado",
+    agent_completed: "Agente terminado",
+    agent_failed: "Error del agente",
     auto_correction_started: "Corrección automática",
     build_log: "Verificando proyecto",
     file_content: "Escribiendo archivo",
@@ -277,8 +283,21 @@ export const AssistantActivity: React.FC<{
         event.payload.message.trim()
           ? event.payload.message.trim()
           : null;
+      const agentName =
+        typeof event.payload?.agentName === "string"
+          ? event.payload.agentName
+          : typeof event.payload?.agent === "string"
+            ? event.payload.agent
+            : null;
+      const agentRole =
+        typeof event.payload?.agentRole === "string"
+          ? event.payload.agentRole
+          : null;
+      const filePath = event.path || event.file?.path;
+      const detail = [agentName, agentRole, filePath].filter(Boolean).join(" · ");
       const done =
         event.eventType === "file_saved" ||
+        event.eventType === "agent_completed" ||
         event.eventType === "mission_completed" ||
         event.eventType === "validation_result" ||
         (event.eventType === "build_log" && Boolean(payloadMsg));
@@ -287,7 +306,7 @@ export const AssistantActivity: React.FC<{
         state: failed ? "failed" : done ? "done" : "running",
         label:
           payloadMsg || eventLabels[event.eventType] || defaultEventFallback,
-        detail: event.path || event.file?.path,
+        detail: detail || undefined,
         icon: <FileCode2 aria-hidden="true" className="h-3.5 w-3.5" />,
       };
     }),
