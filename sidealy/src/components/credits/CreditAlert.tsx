@@ -1,13 +1,11 @@
-import { X } from "lucide-react";
+import { AlertCircle, X } from "lucide-react";
 import type React from "react";
 import { useEffect, useState } from "react";
 import { useApp } from "../../context/AppContext";
 import { useTranslation } from "../../services/i18n";
-import { powerLevelEx, toneFor, type PowerLevelEx } from "../../services/power";
+import { powerLevelEx, type PowerLevelEx } from "../../services/power";
 import { usePower } from "./CreditsPill";
 
-const R = 20;
-const C = 2 * Math.PI * R;
 const AUTO_DISMISS_MS = 14_000;
 
 function seenKey(plan: string, period: string, level: PowerLevelEx) {
@@ -24,17 +22,16 @@ function markSeen(key: string) {
   try {
     window.localStorage.setItem(key, "1");
   } catch {
-    /* ignoré */
+    /* Storage may be unavailable. */
   }
 }
 
-/** Alerte de crédits : carte flottante (20 %, 5 %) et bannière (5 %, épuisé). Chaque seuil n'apparaît qu'une fois par période. */
+/** Neutral, compact Power notice; each threshold is shown once per billing period. */
 export const CreditAlert: React.FC = () => {
   const result = usePower();
   const { setActivePage } = useApp();
   const { t, ti, language } = useTranslation();
   const [shown, setShown] = useState<PowerLevelEx | null>(null);
-  const [bannerClosed, setBannerClosed] = useState(false);
 
   const power = result?.state === "ok" ? result.power : null;
   const level = power ? powerLevelEx(power) : "ok";
@@ -46,29 +43,28 @@ export const CreditAlert: React.FC = () => {
     }
     const key = seenKey(power.plan, power.periodKey, level);
     if (wasSeen(key)) return;
+
     markSeen(key);
     setShown(level);
-    setBannerClosed(false);
     if (level === "depleted") return;
-    const t = window.setTimeout(
-      () => setShown((s) => (s === level ? null : s)),
-      AUTO_DISMISS_MS
+
+    const timeout = window.setTimeout(
+      () => setShown((current) => (current === level ? null : current)),
+      AUTO_DISMISS_MS,
     );
-    return () => window.clearTimeout(t);
+    return () => window.clearTimeout(timeout);
   }, [power?.plan, power?.periodKey, level, power]);
 
   if (!power || level === "ok") return null;
-  const tone = toneFor(power.way);
+
   const usable = power.effectiveBalance ?? power.balance;
-  const ratio = Math.max(0, Math.min(1, usable / power.walletCap));
+  const isCritical = level === "critical" || level === "depleted";
   const message =
     level === "depleted"
       ? ti("credits.depleted", { resource: power.resourceLabel })
       : level === "critical"
         ? ti("credits.critical", { resource: power.resourceLabel })
         : ti("credits.low", { resource: power.resourceLabel });
-  const accent =
-    level === "critical" || level === "depleted" ? "239,68,68" : tone.rgb;
   const numberLocale =
     language === "fr" ? "fr-FR" : language === "es" ? "es-ES" : "en-US";
   const goPricing = () => {
@@ -77,152 +73,62 @@ export const CreditAlert: React.FC = () => {
   };
 
   return (
-    <>
-      {(level === "critical" || level === "depleted") && !bannerClosed && (
-        <div
-          className="fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-3 border-b px-4 py-2 text-[13px] backdrop-blur-md"
+    <div
+      aria-live="polite"
+      className={`pointer-events-none fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+172px)] z-40 flex justify-center transition-all duration-200 sm:inset-x-auto sm:bottom-6 sm:right-6 sm:justify-end ${shown ? "translate-y-0 opacity-100" : "translate-y-2 opacity-0"}`}
+    >
+      {shown && (
+        <section
+          aria-label={message}
+          className="pointer-events-auto relative w-full max-w-[360px] rounded-2xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-1)] p-4 shadow-[0_12px_36px_rgba(0,0,0,0.18)]"
           role="status"
-          style={{
-            background: `rgba(${accent},0.10)`,
-            borderColor: `rgba(${accent},0.28)`,
-          }}
         >
-          <span className="text-[var(--dsw-alias-label-primary)]">
-            {message}
-          </span>
           <button
-            className="focus-ring rounded-full px-3 py-1 font-medium text-[var(--dsw-alias-label-primary)] underline underline-offset-4"
-            onClick={goPricing}
+            aria-label={t("common.close")}
+            className="focus-ring absolute right-2.5 top-2.5 grid h-7 w-7 place-items-center rounded-full text-[var(--dsw-alias-label-tertiary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)]"
+            onClick={() => setShown(null)}
             type="button"
           >
-            {t("credits.viewOffers")}
+            <X className="h-4 w-4" />
           </button>
-          {level !== "depleted" && (
-            <button
-              aria-label={t("common.close")}
-              className="focus-ring grid h-6 w-6 place-items-center rounded-full text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)]"
-              onClick={() => setBannerClosed(true)}
-              type="button"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-      )}
 
-      <div
-        aria-live="polite"
-        className={`pointer-events-none fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+172px)] z-40 flex justify-center transition-all duration-500 ease-out sm:inset-x-auto sm:bottom-28 sm:right-6 sm:justify-end ${shown ? "translate-y-0 opacity-100" : "translate-y-3 opacity-0"}`}
-      >
-        {shown && (
-          <section
-            className="pointer-events-auto relative w-full max-w-[360px] overflow-hidden rounded-2xl border bg-[var(--dsw-alias-bg-layer-1)] p-4"
-            style={{
-              borderColor: `rgba(${accent},0.35)`,
-              boxShadow: `0 24px 60px -20px rgba(${accent},0.5), 0 2px 6px rgba(0,0,0,0.25)`,
-              background: `radial-gradient(90% 120% at 0% 0%, rgba(${accent},0.16), transparent 60%), var(--dsw-alias-bg-layer-1)`,
-            }}
-          >
+          <div className="flex items-start gap-3 pr-7">
+            <span
+              className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full ${isCritical ? "bg-destructive/10 text-destructive" : "bg-amber-500/10 text-amber-500"}`}
+            >
+              <AlertCircle className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[13.5px] font-semibold leading-snug text-[var(--dsw-alias-label-primary)]">
+                {message}
+              </p>
+              <p className="mt-1 text-[12px] leading-5 text-[var(--dsw-alias-label-secondary)]">
+                {ti("credits.balanceRemaining", {
+                  balance: Math.round(usable).toLocaleString(numberLocale),
+                  cap: Math.round(power.walletCap).toLocaleString(numberLocale),
+                })}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-3 flex items-center justify-end gap-2 border-t border-[var(--dsw-alias-border-l2)] pt-3">
             <button
-              aria-label={t("common.close")}
-              className="focus-ring absolute right-2.5 top-2.5 grid h-7 w-7 place-items-center rounded-full text-[var(--dsw-alias-label-tertiary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)]"
+              className="focus-ring h-8 rounded-lg px-3 text-[12px] font-medium text-[var(--dsw-alias-label-secondary)] transition-colors hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)]"
               onClick={() => setShown(null)}
               type="button"
             >
-              <X className="h-4 w-4" />
+              {t("credits.later")}
             </button>
-            <div className="flex items-center gap-4">
-              <div className="relative grid h-[58px] w-[58px] shrink-0 place-items-center">
-                <svg
-                  height="58"
-                  viewBox="0 0 48 48"
-                  width="58"
-                  aria-hidden="true"
-                >
-                  <defs>
-                    <radialGradient id="credit-orb" cx="35%" cy="30%" r="75%">
-                      <stop offset="0%" stopColor="#fff" stopOpacity="0.9" />
-                      <stop
-                        offset="50%"
-                        stopColor={`rgb(${accent})`}
-                        stopOpacity="0.55"
-                      />
-                      <stop
-                        offset="100%"
-                        stopColor={`rgb(${accent})`}
-                        stopOpacity="0.9"
-                      />
-                    </radialGradient>
-                  </defs>
-                  <circle
-                    cx="24"
-                    cy="24"
-                    r={R}
-                    fill="none"
-                    stroke="currentColor"
-                    strokeOpacity="0.14"
-                    strokeWidth="2.5"
-                  />
-                  <circle
-                    cx="24"
-                    cy="24"
-                    r={R}
-                    fill="none"
-                    stroke={`rgb(${accent})`}
-                    strokeLinecap="round"
-                    strokeWidth="2.5"
-                    strokeDasharray={C}
-                    strokeDashoffset={C * (1 - ratio)}
-                    transform="rotate(-90 24 24)"
-                    style={{
-                      transition: "stroke-dashoffset 1s cubic-bezier(.2,0,0,1)",
-                    }}
-                  />
-                  <circle cx="24" cy="24" r="13" fill="url(#credit-orb)" />
-                  <ellipse
-                    cx="20"
-                    cy="19"
-                    rx="5"
-                    ry="3"
-                    fill="#fff"
-                    opacity="0.5"
-                    transform="rotate(-25 20 19)"
-                  />
-                </svg>
-              </div>
-              <div className="min-w-0 pr-6">
-                <p className="text-[15px] font-medium leading-snug text-[var(--dsw-alias-label-primary)]">
-                  {message}
-                </p>
-                <p className="mt-0.5 text-[13px] text-[var(--dsw-alias-label-secondary)]">
-                  {ti("credits.balanceRemaining", {
-                    balance: Math.round(usable).toLocaleString(numberLocale),
-                    cap: Math.round(power.walletCap).toLocaleString(
-                      numberLocale
-                    ),
-                  })}
-                </p>
-              </div>
-            </div>
-            <div className="mt-4 flex items-center gap-2">
-              <button
-                className="focus-ring h-9 flex-1 rounded-xl bg-[var(--dsw-alias-label-primary)] text-[13.5px] font-medium text-[var(--dsw-alias-bg-layer-1)] transition-opacity hover:opacity-90"
-                onClick={goPricing}
-                type="button"
-              >
-                {t("credits.viewOffers")}
-              </button>
-              <button
-                className="focus-ring h-9 rounded-xl px-4 text-[13.5px] text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)]"
-                onClick={() => setShown(null)}
-                type="button"
-              >
-                {t("credits.later")}
-              </button>
-            </div>
-          </section>
-        )}
-      </div>
-    </>
+            <button
+              className="focus-ring h-8 rounded-lg bg-[var(--dsw-alias-label-primary)] px-3 text-[12px] font-medium text-[var(--dsw-alias-bg-layer-1)] transition-opacity hover:opacity-85"
+              onClick={goPricing}
+              type="button"
+            >
+              {t("credits.viewOffers")}
+            </button>
+          </div>
+        </section>
+      )}
+    </div>
   );
 };
