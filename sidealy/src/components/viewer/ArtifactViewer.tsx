@@ -68,6 +68,11 @@ export const ArtifactViewer: React.FC<ArtifactViewerProps> = ({
   // Determine artifact subtype
   const titleLower = artifact.title.toLowerCase();
   const isPdf = artifact.type === "pdf" || titleLower.endsWith(".pdf");
+  const isHtml =
+    artifact.type === "html" ||
+    titleLower.endsWith(".html") ||
+    titleLower.endsWith(".htm") ||
+    artifact.mimeType === "text/html";
   const isImage =
     artifact.type === "image" ||
     /\.(png|jpe?g|svg|webp|gif)$/i.test(titleLower);
@@ -102,7 +107,7 @@ export const ArtifactViewer: React.FC<ArtifactViewerProps> = ({
       return;
     }
     const blob = new Blob([artifact.content], {
-      type: artifact.mimeType || "text/plain;charset=utf-8",
+      type: artifact.mimeType || (isHtml ? "text/html;charset=utf-8" : "text/plain;charset=utf-8"),
     });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -131,6 +136,18 @@ export const ArtifactViewer: React.FC<ArtifactViewerProps> = ({
     if (isPdf) {
       return <PdfViewer artifact={artifact} />;
     }
+    if (isHtml) {
+      return (
+        <iframe
+          className="h-full w-full border-0 bg-white"
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          sandbox="allow-scripts"
+          srcDoc={artifact.content}
+          title={artifact.title}
+        />
+      );
+    }
     if (isImage) {
       return <ImageViewer artifact={artifact} onDownload={handleDownload} />;
     }
@@ -153,6 +170,13 @@ export const ArtifactViewer: React.FC<ArtifactViewerProps> = ({
   };
 
   const getBadge = () => {
+    if (isHtml) {
+      return {
+        bg: "bg-orange-500/10 text-orange-400 border-orange-500/20",
+        icon: <FileText className="h-3 w-3" />,
+        label: "HTML",
+      };
+    }
     if (isPdf) {
       return {
         bg: "bg-red-500/10 text-red-500 border-red-500/20",
