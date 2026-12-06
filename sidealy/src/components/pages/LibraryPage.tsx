@@ -175,6 +175,8 @@ export const LibraryPage: React.FC = () => {
         fileCount: number;
         totalBytes: number;
         primaryArtifactId: string;
+        previewArtifactId: string | null;
+        previewHtml: string | null;
         updatedAt: number;
         languages: Set<string>;
       }
@@ -193,6 +195,10 @@ export const LibraryPage: React.FC = () => {
       const existing = groups.get(art.conversationId);
       const convTitle =
         conversationTitleMap.get(art.conversationId) || art.title;
+      const isHtmlPreview =
+        art.type === "html" ||
+        art.mimeType === "text/html" ||
+        /\.html?$/i.test(art.title);
       if (!existing) {
         groups.set(art.conversationId, {
           conversationId: art.conversationId,
@@ -200,6 +206,8 @@ export const LibraryPage: React.FC = () => {
           fileCount: 1,
           totalBytes: art.content.length,
           primaryArtifactId: art.id,
+          previewArtifactId: isHtmlPreview ? art.id : null,
+          previewHtml: isHtmlPreview ? art.content : null,
           updatedAt: art.createdAt,
           languages: new Set([art.language || art.type]),
         });
@@ -211,6 +219,10 @@ export const LibraryPage: React.FC = () => {
         }
         if (art.title.endsWith("App.tsx") || art.title.endsWith("index.html")) {
           existing.primaryArtifactId = art.id;
+        }
+        if (isHtmlPreview) {
+          existing.previewArtifactId = art.id;
+          existing.previewHtml = art.content;
         }
         existing.languages.add(art.language || art.type);
       }
@@ -467,14 +479,32 @@ export const LibraryPage: React.FC = () => {
                     key={proj.conversationId}
                   >
                     <div>
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--idealy-indigo)]/15 text-[var(--idealy-indigo)]">
-                          <Code2 className="h-4.5 w-4.5" />
-                        </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--dsw-alias-label-tertiary)]">
+                          {language === "fr" ? "Application" : language === "es" ? "Aplicación" : "Application"}
+                        </span>
                         <span className="rounded-full bg-[var(--dsw-alias-bg-base)] border border-[var(--dsw-alias-border-l1)] px-2 py-0.5 text-[10px] font-semibold text-[var(--dsw-alias-label-secondary)] tabular-nums">
                           {proj.fileCount}{" "}
                           {proj.fileCount > 1 ? "fichiers" : "fichier"}
                         </span>
+                      </div>
+                      <div className="mt-3 aspect-[16/10] overflow-hidden rounded-xl border border-[var(--dsw-alias-border-l1)] bg-[#f7f8fa]">
+                        {proj.previewHtml ? (
+                          <iframe
+                            className="pointer-events-none h-full w-full border-0 bg-white"
+                            loading="lazy"
+                            sandbox="allow-scripts"
+                            srcDoc={proj.previewHtml}
+                            title={language === "fr" ? `Aperçu de ${proj.title}` : `Preview of ${proj.title}`}
+                          />
+                        ) : (
+                          <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center text-[#687080]">
+                            <Eye className="h-5 w-5 opacity-70" />
+                            <span className="text-[11px] font-medium">
+                              {language === "fr" ? "Aperçu non disponible pour le moment" : language === "es" ? "Vista previa aún no disponible" : "Preview not available yet"}
+                            </span>
+                          </div>
+                        )}
                       </div>
                       <h3 className="mt-3 text-sm font-semibold text-[var(--dsw-alias-label-primary)] truncate">
                         {proj.title}
@@ -500,39 +530,16 @@ export const LibraryPage: React.FC = () => {
                             ? "Abrir estudio"
                             : "Open Studio"}
                       </button>
-                      <button
-                        aria-label={t("library.copy")}
-                        className="grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-[var(--dsw-alias-border-l2)] text-[var(--dsw-alias-label-secondary)] hover:text-[var(--dsw-alias-label-primary)] transition-colors"
-                        onClick={(e) => {
-                          const art = artifacts.find(
-                            (item) => item.id === proj.primaryArtifactId
-                          );
-                          if (art) {
-                            void handleCopyArtifactContent(
-                              e,
-                              art.id,
-                              art.content
-                            );
-                          }
-                        }}
-                        title={t("library.copy")}
-                        type="button"
-                      >
-                        {copiedId === proj.primaryArtifactId ? (
-                          <Check className="h-3.5 w-3.5 text-emerald-500" />
-                        ) : (
-                          <Copy className="h-3.5 w-3.5" />
-                        )}
-                      </button>
-                      <button
-                        aria-label="Inspect file"
-                        className="grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-[var(--dsw-alias-border-l2)] text-[var(--dsw-alias-label-secondary)] hover:text-[var(--dsw-alias-label-primary)] transition-colors"
-                        onClick={() => openArtifact(proj.primaryArtifactId)}
-                        title="Code"
-                        type="button"
-                      >
-                        <Code2 className="h-3.5 w-3.5" />
-                      </button>
+                      {proj.previewArtifactId && (
+                        <button
+                          className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[var(--dsw-alias-border-l2)] px-3 text-xs font-medium text-[var(--dsw-alias-label-secondary)] transition-colors hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)]"
+                          onClick={() => openArtifact(proj.previewArtifactId!)}
+                          type="button"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          {language === "fr" ? "Voir l’aperçu" : language === "es" ? "Ver vista previa" : "Preview"}
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
