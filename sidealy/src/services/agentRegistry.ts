@@ -319,8 +319,8 @@ export function getAgentsForWay(wayId?: string | null): StaticAgent[] {
         STATIC_AGENT_REGISTRY.alvin,
         STATIC_AGENT_REGISTRY.kevin,
         STATIC_AGENT_REGISTRY.leslie,
-        STATIC_AGENT_REGISTRY.maya,
         STATIC_AGENT_REGISTRY.bill,
+        STATIC_AGENT_REGISTRY.maya,
       ];
     case "ninja":
       return [
