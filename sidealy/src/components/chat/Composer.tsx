@@ -220,7 +220,7 @@ export const Composer: React.FC<ComposerProps> = ({
           "Message Idealy...",
           "Ask Kevin to build production-grade full-stack features...",
           "Type @ to assign an engineer or / for an integration...",
-          "Ask Daniel to architect scalable distributed systems...",
+          "Ask Alvin to understand your goal and route work to the right specialist...",
           "Upload wireframes or specs to convert into clean code...",
           "Run rigorous security, testing and QA with Maya...",
         ];
@@ -230,7 +230,7 @@ export const Composer: React.FC<ComposerProps> = ({
           "Mensaje a Idealy...",
           "Pide a Kevin desarrollar funciones de nivel de producción...",
           "Escribe @ para asignar un ingeniero o / para una integración...",
-          "Pide a Daniel diseñar una arquitectura escalable...",
+          "Pide a Alvin comprender tu objetivo y asignar el trabajo al especialista adecuado...",
           "Arrastra especificaciones o diseños para generar código limpio...",
           "Ejecuta auditorías de seguridad y pruebas con Maya...",
         ];
@@ -239,7 +239,7 @@ export const Composer: React.FC<ComposerProps> = ({
         "Message à Idealy...",
         "Demandez à Kevin de développer des fonctionnalités de production...",
         "Tapez @ pour assigner un ingénieur ou / pour une intégration...",
-        "Demandez à Daniel de concevoir une architecture scalable...",
+        "Demandez à Alvin de comprendre votre objectif et de confier le travail au bon spécialiste...",
         "Importez des spécifications ou maquettes pour coder...",
         "Exécutez des audits de sécurité et tests rigoureux avec Maya...",
       ];
