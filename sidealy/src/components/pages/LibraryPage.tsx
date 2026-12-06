@@ -32,6 +32,15 @@ interface MediaGalleryItem {
   createdAt: number;
 }
 
+/**
+ * srcDoc is suitable for a self-contained HTML file. Vite/React apps with
+ * local entry points must be previewed in the real Studio runtime instead.
+ */
+function isStandaloneHtmlPreview(content: string): boolean {
+  const localReference = /(?:src|href|poster)\s*=\s*["'](?!https?:\/\/|\/\/|data:|blob:|#)[^"']+/i;
+  return !localReference.test(content);
+}
+
 export const LibraryPage: React.FC = () => {
   const { t, ti } = useTranslation();
   const {
@@ -192,10 +201,12 @@ export const LibraryPage: React.FC = () => {
       const existing = groups.get(art.conversationId);
       const convTitle =
         conversationTitleMap.get(art.conversationId) || art.title;
-      const isHtmlPreview =
+      const isHtmlArtifact =
         art.type === "html" ||
         art.mimeType === "text/html" ||
         /\.html?$/i.test(art.title);
+      const isHtmlPreview =
+        isHtmlArtifact && isStandaloneHtmlPreview(art.content);
       if (!existing) {
         groups.set(art.conversationId, {
           conversationId: art.conversationId,
@@ -481,7 +492,11 @@ export const LibraryPage: React.FC = () => {
                           <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center text-[#687080]">
                             <Eye className="h-5 w-5 opacity-70" />
                             <span className="text-[11px] font-medium">
-                              {language === "fr" ? "Aperçu non disponible pour le moment" : language === "es" ? "Vista previa aún no disponible" : "Preview not available yet"}
+                              {language === "fr"
+                                ? "Ouvrez le Studio pour lancer l’aperçu interactif"
+                                : language === "es"
+                                  ? "Abre Studio para iniciar la vista previa interactiva"
+                                  : "Open Studio to start the interactive preview"}
                             </span>
                           </div>
                         )}
