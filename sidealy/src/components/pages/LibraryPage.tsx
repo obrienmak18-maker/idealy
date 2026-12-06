@@ -1,6 +1,6 @@
 import {
-  Check,
   Download,
+  Eye,
   ExternalLink,
   FolderGit2,
   Image as ImageIcon,
@@ -54,7 +54,6 @@ export const LibraryPage: React.FC = () => {
 
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<LibraryFilter>("all");
-  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const normalizedQuery = query.trim().toLocaleLowerCase();
 
@@ -240,23 +239,6 @@ export const LibraryPage: React.FC = () => {
         .filter((c) => (filter === "pinned" ? c.isPinned : true)),
     [activeConversations, normalizedQuery, filter]
   );
-
-  const handleCopyArtifactContent = async (
-    e: React.MouseEvent,
-    id: string,
-    content: string
-  ) => {
-    e.stopPropagation();
-    try {
-      if (navigator?.clipboard?.writeText) {
-        await navigator.clipboard.writeText(content);
-        setCopiedId(id);
-        setTimeout(() => setCopiedId(null), 2000);
-      }
-    } catch {
-      // Fallback
-    }
-  };
 
   const handleLaunchWithPrompt = (prompt: string, title?: string) => {
     createConversation(undefined, title ?? t("library.newCreationTitle"));
