@@ -2,10 +2,7 @@ import { ArrowLeft, Check, LoaderCircle, Sparkles } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
 import { PRICING_DISPLAY } from "../../../../config/pricing-display";
-import {
-  powerActionCosts,
-  powerPlanPolicy,
-} from "../../../../lib/idealy/power-policy";
+import { powerPlanPolicy } from "../../../../lib/idealy/power-policy";
 import { useApp } from "../../context/AppContext";
 
 const COPY = {
@@ -15,7 +12,7 @@ const COPY = {
     back: "Back to workspace",
     badge: "Beta & transparent plans",
     betaNotice:
-      "Public Beta active: paid Stripe subscriptions are currently paused. Every account starts with 200 monthly Power Points (250 cap) enforced server-side. Costs per operation: Simple mission ({simple}), Squad ({squad}), Image ({image}) — failed runs are automatically refunded.",
+      "Public Beta active: paid Stripe subscriptions are currently paused. Power balances and mission reservations are managed server-side. Your plan allowance and current balance remain visible in the workspace.",
     billingLabel: "Billing cycle",
     continueFree: "Continue for free",
     customQuote: "On quote",
@@ -87,7 +84,7 @@ const COPY = {
     back: "Volver al espacio",
     badge: "Beta y planes transparentes",
     betaNotice:
-      "Beta pública activa: las suscripciones de pago están en pausa. Cada cuenta comienza con 200 Power Points mensuales (límite 250) verificados por el servidor. Coste por operación: Misión simple ({simple}), Escuadrón ({squad}), Imagen ({image}) — las operaciones fallidas se reembolsan automáticamente.",
+      "Beta pública activa: las suscripciones de pago están en pausa. Los saldos de Power y las reservas de misión se gestionan en el servidor. La asignación de tu plan y el saldo actual siguen visibles en el espacio de trabajo.",
     billingLabel: "Frecuencia de facturación",
     continueFree: "Continuar gratis",
     customQuote: "A medida",
@@ -161,7 +158,7 @@ const COPY = {
     back: "Retour au workspace",
     badge: "Bêta & Formules transparentes",
     betaNotice:
-      "Bêta publique active : les abonnements payants sont temporairement en pause. Chaque compte dispose de 200 Power Points mensuels (plafond 250) appliqués côté serveur. Coût réel : Mission simple ({simple}), Escouade ({squad}), Image ({image}) — tout échec est remboursé.",
+      "Bêta publique active : les abonnements payants sont temporairement en pause. Les soldes Power et les réservations de mission sont gérés côté serveur. Le quota de votre formule et votre solde actuel restent visibles dans le workspace.",
     billingLabel: "Fréquence de facturation",
     continueFree: "Continuer gratuitement",
     customQuote: "Sur devis",
@@ -430,11 +427,7 @@ export const PricingPage: React.FC = () => {
             {fmt(copy.subtitle, { resource: wayDetails.resource })}
           </p>
           <p className="mx-auto max-w-2xl rounded-2xl border border-teal-500/20 bg-teal-500/[0.07] px-4 py-2.5 text-xs leading-relaxed text-teal-100/90">
-            {fmt(copy.betaNotice, {
-              image: powerActionCosts.image_generation,
-              simple: powerActionCosts.mission_simple,
-              squad: powerActionCosts.mission_squad,
-            })}
+            {copy.betaNotice}
           </p>
 
           <div className="pt-3 flex justify-center">
