@@ -63,6 +63,18 @@ function env(name: string) {
   return Deno.env.get(name)?.trim() ?? "";
 }
 
+function integrationEncryptionKeyReady() {
+  const encoded = env("INTEGRATION_ENCRYPTION_KEY");
+  if (!encoded) return false;
+  try {
+    const normalized = encoded.replace(/-/g, "+").replace(/_/g, "/");
+    const decoded = atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "="));
+    return decoded.length === 32;
+  } catch {
+    return false;
+  }
+}
+
 type ProviderConfig = {
   storageProvider: string;
   clientId: string;
@@ -174,6 +186,13 @@ Deno.serve(async (request) => {
   if (!supabaseUrl || !serviceRoleKey) {
     return corsResponse(
       { error: "Le service de connexion est indisponible. Aucune clé secrète ne doit être saisie dans l’application." },
+      503,
+      request,
+    );
+  }
+  if (!integrationEncryptionKeyReady()) {
+    return corsResponse(
+      { error: "La configuration de chiffrement des connexions OAuth est incomplète dans les secrets Supabase Edge : INTEGRATION_ENCRYPTION_KEY doit décoder en exactement 32 octets." },
       503,
       request,
     );
