@@ -343,13 +343,6 @@ export const AccountChip: React.FC<{
             <div className="flex items-center gap-2.5">
               <span className="relative grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[var(--idealy-teal-petrol)] to-[var(--idealy-indigo)] text-xs font-bold text-white">
                 {initial}
-                <span
-                  className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--dsw-alias-bg-layer-2)] ${
-                    result.sessionStatus === "connected"
-                      ? "bg-emerald-500"
-                      : "bg-zinc-500"
-                  }`}
-                />
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-semibold text-[var(--dsw-alias-label-primary)]">
@@ -365,7 +358,7 @@ export const AccountChip: React.FC<{
                 {formatPlanName(result.profile?.plan, language)}
               </span>
               {unreadNotifications > 0 && (
-                <span className="text-[10px] font-semibold text-emerald-400">
+                <span className="text-[10px] font-medium text-[var(--dsw-alias-label-tertiary)]">
                   {unreadNotifications}{" "}
                   {language === "fr"
                     ? unreadNotifications > 1
