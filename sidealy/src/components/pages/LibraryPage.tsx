@@ -1,7 +1,5 @@
 import {
   Check,
-  Code2,
-  Copy,
   Download,
   ExternalLink,
   FolderGit2,
