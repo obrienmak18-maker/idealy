@@ -1,0 +1,16 @@
+.idealy-noel-layer{position:absolute;inset:0;z-index:20;overflow:hidden;pointer-events:none;isolation:isolate}
+.idealy-noel-illustration{display:block;width:100%;height:100%;overflow:hidden}
+.idealy-noel-flake{position:absolute;display:block;border-radius:999px;background:radial-gradient(circle at 35% 30%,#fff,#c7def2 75%);box-shadow:0 0 5px rgb(220 239 255 / 35%);pointer-events:none;animation-name:idealy-noel-fall;animation-timing-function:linear;animation-iteration-count:infinite;will-change:transform}
+.idealy-noel-layer--conversation .idealy-noel-flake{box-shadow:0 0 3px rgb(220 239 255 / 24%)}
+.idealy-noel-light{animation:idealy-noel-twinkle 2.8s ease-in-out infinite}
+.idealy-noel-toggle{position:fixed;top:12px;right:14px;z-index:80;display:inline-flex;min-height:34px;align-items:center;gap:8px;padding:0 10px;color:rgb(232 236 245 / 85%);font-size:11px;font-weight:550;background:rgb(28 30 36 / 82%);border:1px solid rgb(255 255 255 / 10%);border-radius:999px;box-shadow:0 4px 18px rgb(0 0 0 / 16%);backdrop-filter:blur(12px);pointer-events:auto;transition:background 160ms ease,border-color 160ms ease,color 160ms ease}
+.idealy-noel-toggle:hover{color:#fff;background:rgb(42 44 52 / 94%);border-color:rgb(255 255 255 / 18%)}
+.idealy-noel-toggle svg{width:15px;height:15px;fill:none;stroke:#a8b6ff;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.idealy-noel-switch{display:inline-flex;width:23px;height:13px;align-items:center;padding:2px;background:rgb(128 132 145 / 38%);border-radius:999px;transition:background 160ms ease}
+.idealy-noel-switch i{display:block;width:9px;height:9px;background:#d0d3db;border-radius:50%;transition:transform 160ms ease}
+.idealy-noel-switch.is-on{background:#367f72}
+.idealy-noel-switch.is-on i{background:#fff;transform:translateX(10px)}
+@keyframes idealy-noel-fall{from{transform:translate3d(0,-28px,0)}to{transform:translate3d(24px,calc(100vh + 32px),0)}}
+@keyframes idealy-noel-twinkle{0%,100%{opacity:.55;filter:brightness(.9)}50%{opacity:1;filter:brightness(1.35)}}
+@media(max-width:680px){.idealy-noel-toggle{top:auto;right:12px;bottom:76px;min-height:32px;font-size:10px}}
+@media(prefers-reduced-motion:reduce){.idealy-noel-flake,.idealy-noel-light{animation:none!important}}
