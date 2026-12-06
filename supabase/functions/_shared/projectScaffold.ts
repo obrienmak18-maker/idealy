@@ -465,21 +465,54 @@ img { max-width: 100%; height: auto; }
 `;
 }
 
+function deriveDisplayTitle(raw: string): string {
+  const normalized = safeText(raw, 120);
+  if (!normalized) return "Idealy Studio App";
+  const cleaned = normalized
+    .replace(/@[A-Za-z0-9_-]{2,40}/g, "")
+    .replace(
+      /^(?:s['’]il te pla[îi]t\s*,?\s*|stp\s*,?\s*|please\s*,?\s*)?(?:peux[- ]tu\s+(?:me\s+)?)?(?:fais[- ]moi|cr[ée]e[- ]moi|g[ée]n[èe]re[- ]moi|construis[- ]moi|fais|cr[ée]er?|g[ée]n[èe]rer?|construire|build|make|create|design)\s+(?:un|une|des|le|la|les|a|an|the)?\s*(?:page\s+web|site\s+web|landing\s+page|application\s+web|application|app|site|vitrine|portfolio)?\s*(?:qui\s+(?:pr[ée]sente|montre|explique|fait)|pour\s+pr[ée]senter|pour|about|for|of)?\s*/i,
+      ""
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+  const base = cleaned || normalized;
+  return base.charAt(0).toUpperCase() + base.slice(1);
+}
+
+function planWantsComponentLibrary(context: ScaffoldContext): boolean {
+  const haystack = [
+    context.plan.projectKind,
+    context.plan.intention,
+    context.plan.v1Scope,
+    ...flattenTechnology(context.plan.framework),
+    ...flattenTechnology(context.plan.technology),
+    ...flattenTechnology(context.plan.techStack),
+  ]
+    .filter((value): value is string => typeof value === "string")
+    .join(" ")
+    .toLowerCase();
+  return /\b(shadcn|radix|dashboard|admin|backoffice|crm|erp|table|dialog|modal|form|saas)\b/i.test(
+    haystack
+  );
+}
+
 export function createReactViteScaffold(context: ScaffoldContext): ScaffoldFile[] {
-  const title = safeText(context.title, 120) || "New application";
+  const title = deriveDisplayTitle(context.plan.projectKind || context.title);
   const projectId = slug(title);
   const intention = safeText(context.plan.intention ?? "", 1_000);
   const projectKind = safeText(context.plan.projectKind ?? "web application", 200);
   const scope = safeText(context.plan.v1Scope ?? "", 1_000);
   const packageManager = selectedPackageManager(context);
   const packageCommands = packageManagerReadme(packageManager.name);
+  const includeUiPrimitives = planWantsComponentLibrary(context);
   const initials = title.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("") || "I";
   const metadata = JSON.stringify({
     framework: "react-vite-typescript",
     id: projectId,
     name: title,
     packageManager: packageManager.packageManager,
-    ui: "tailwindcss-shadcn-lucide",
+    ui: includeUiPrimitives ? "tailwindcss-shadcn-lucide" : "tailwindcss-lucide",
     version: 1,
   }, null, 2);
 
@@ -500,13 +533,17 @@ export function createReactViteScaffold(context: ScaffoldContext): ScaffoldFile[
           typecheck: "tsc --noEmit",
         },
         dependencies: {
-          "@radix-ui/react-slot": "^1.1.2",
-          "class-variance-authority": "^0.7.1",
-          clsx: "^2.1.1",
+          ...(includeUiPrimitives
+            ? {
+                "@radix-ui/react-slot": "^1.1.2",
+                "class-variance-authority": "^0.7.1",
+                clsx: "^2.1.1",
+                "tailwind-merge": "^2.6.0",
+              }
+            : {}),
           "lucide-react": "^0.475.0",
           react: "^19.0.0",
           "react-dom": "^19.0.0",
-          "tailwind-merge": "^2.6.0",
         },
         devDependencies: {
           "@types/node": "^22.0.0",
@@ -541,27 +578,36 @@ export function createReactViteScaffold(context: ScaffoldContext): ScaffoldFile[
       language: "typescript",
       content: tailwindConfigSource(["./index.html", "./src/**/*.{ts,tsx}"]),
     },
-    {
-      path: "components.json",
-      language: "json",
-      content: JSON.stringify({
-        style: "default",
-        rsc: false,
-        tsx: true,
-        tailwind: {
-          config: "tailwind.config.ts",
-          css: "src/styles.css",
-          baseColor: "slate",
-          cssVariables: true,
-        },
-        aliases: {
-          components: "@/components",
-          utils: "@/lib/utils",
-          ui: "@/components/ui",
-        },
-        iconLibrary: "lucide",
-      }, null, 2),
-    },
+    ...(includeUiPrimitives
+      ? [
+          {
+            path: "components.json",
+            language: "json",
+            content: JSON.stringify({
+              style: "default",
+              rsc: false,
+              tsx: true,
+              tailwind: {
+                config: "tailwind.config.ts",
+                css: "src/styles.css",
+                baseColor: "slate",
+                cssVariables: true,
+              },
+              aliases: {
+                components: "@/components",
+                utils: "@/lib/utils",
+                ui: "@/components/ui",
+              },
+              iconLibrary: "lucide",
+            }, null, 2),
+          },
+          { path: "src/lib/utils.ts", language: "typescript", content: cnUtilsSource() },
+          { path: "src/components/ui/button.tsx", language: "tsx", content: uiButtonSource(false) },
+          { path: "src/components/ui/card.tsx", language: "tsx", content: uiCardSource() },
+          { path: "src/components/ui/badge.tsx", language: "tsx", content: uiBadgeSource() },
+          { path: "src/components/ui/input.tsx", language: "tsx", content: uiInputSource() },
+        ]
+      : []),
     {
       path: "tsconfig.json",
       language: "json",
@@ -577,13 +623,8 @@ export function createReactViteScaffold(context: ScaffoldContext): ScaffoldFile[
     { path: ".idealy/progress.md", language: "markdown", content: `# Progress\n\n- Starter scaffold created with Tailwind CSS & shadcn/ui primitives.\n- Next: implement the approved mission scope across modular files, then run typecheck and production build.\n` },
     { path: "public/brand/logo.svg", language: "svg", content: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title"><title id="title">${escapeXml(title)} mark</title><rect width="64" height="64" rx="18" fill="#1c2632"/><path d="M12 34c6-14 16-21 27-17 8 3 12 10 13 17-1 8-7 14-16 15-10 1-19-4-24-15Z" fill="#4dd4c0"/><text x="32" y="39" text-anchor="middle" font-family="Arial,sans-serif" font-size="19" font-weight="700" fill="#10202a">${escapeXml(initials)}</text></svg>\n` },
     { path: "public/favicon.svg", language: "svg", content: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="18" fill="#1c2632"/><text x="32" y="42" text-anchor="middle" font-family="Arial,sans-serif" font-size="26" font-weight="700" fill="#4dd4c0">${escapeXml(initials)}</text></svg>\n` },
-    { path: "src/lib/utils.ts", language: "typescript", content: cnUtilsSource() },
-    { path: "src/components/ui/button.tsx", language: "tsx", content: uiButtonSource(false) },
-    { path: "src/components/ui/card.tsx", language: "tsx", content: uiCardSource() },
-    { path: "src/components/ui/badge.tsx", language: "tsx", content: uiBadgeSource() },
-    { path: "src/components/ui/input.tsx", language: "tsx", content: uiInputSource() },
     { path: "src/main.tsx", language: "tsx", content: `import React from "react";\nimport ReactDOM from "react-dom/client";\nimport App from "./App";\nimport "./styles.css";\n\nReactDOM.createRoot(document.getElementById("root")!).render(\n  <React.StrictMode><App /></React.StrictMode>\n);\n` },
-    { path: "src/App.tsx", language: "tsx", content: `import { Badge } from "@/components/ui/badge";\nimport { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";\n\nexport default function App() {\n  return (\n    <main className="min-h-screen bg-background text-foreground">\n      <header className="flex items-center gap-3 border-b border-border px-6 py-4">\n        <img src="/brand/logo.svg" alt="" width="36" height="36" className="rounded-lg" />\n        <span className="font-semibold">${escapeHtml(title)}</span>\n      </header>\n      <section className="mx-auto max-w-4xl px-6 py-16" aria-labelledby="app-title">\n        <Badge variant="outline" className="mb-4">${escapeHtml(projectKind)}</Badge>\n        <Card>\n          <CardHeader>\n            <CardTitle id="app-title" className="text-3xl">${escapeHtml(title)}</CardTitle>\n          </CardHeader>\n          <CardContent className="text-muted-foreground">\n            <p>${escapeHtml(intention || scope || "Your workspace is ready for modular implementation.")}</p>\n          </CardContent>\n        </Card>\n      </section>\n    </main>\n  );\n}\n` },
+    { path: "src/App.tsx", language: "tsx", content: `/* @idealy-scaffold-stub */\nexport default function App() {\n  return (\n    <main className="min-h-screen bg-background text-foreground p-8">\n      <h1 className="text-2xl font-semibold">${escapeHtml(title)}</h1>\n      <p className="mt-2 text-sm text-muted-foreground">${escapeHtml(intention || scope || "Workspace initialized.")}</p>\n    </main>\n  );\n}\n` },
     { path: "src/App.css", language: "css", content: `/* Additional custom rules for ${projectId} */\n` },
     { path: "src/styles.css", language: "css", content: tailwindBaseStyles() },
   ];

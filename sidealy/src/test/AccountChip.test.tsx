@@ -139,11 +139,11 @@ describe("AccountChip Plan Formatting & Session Handling", () => {
     await waitFor(() => {
       expect(screen.getByText("Alex Founder")).toBeInTheDocument();
       expect(screen.getByText("Plan Pro")).toBeInTheDocument();
-      expect(screen.getByText("Connecté")).toBeInTheDocument();
     });
+    expect(screen.queryByText("Connecté")).not.toBeInTheDocument();
   });
 
-  it("keeps the Firebase session connected when the profile endpoint returns 401", async () => {
+  it("keeps the Firebase session active and shows Notifications in menu when profile returns 401", async () => {
     firebaseMocks.authenticatedFetch.mockImplementation(async () => {
       return {
         json: async () => ({}),
@@ -155,8 +155,9 @@ describe("AccountChip Plan Formatting & Session Handling", () => {
     render(<AccountChip onOpenSettings={vi.fn()} />);
     await waitFor(() => {
       expect(screen.getByText("Alex Founder")).toBeInTheDocument();
-      expect(screen.getByText("Connecté")).toBeInTheDocument();
+      expect(screen.getByText("Compte Gratuit")).toBeInTheDocument();
     });
+    expect(screen.queryByText("Connecté")).not.toBeInTheDocument();
     expect(screen.queryByText("Non connecté")).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Menu du profil utilisateur" })
@@ -165,5 +166,8 @@ describe("AccountChip Plan Formatting & Session Handling", () => {
       screen.getByRole("button", { name: "Menu du profil utilisateur" })
     );
     expect(screen.getByText("founder@idealy.run")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Notifications" })
+    ).toBeInTheDocument();
   });
 });

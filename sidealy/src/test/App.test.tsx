@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const firebaseMocks = vi.hoisted(() => {
@@ -103,7 +109,7 @@ describe("Idealy Application Suite", () => {
       if (url.includes("/api/idealy/profile/onboarding")) {
         return new Response(
           JSON.stringify({ onboardingCompleted: false, way: "professional" }),
-          { headers: { "Content-Type": "application/json" }, status: 200 },
+          { headers: { "Content-Type": "application/json" }, status: 200 }
         );
       }
       return new Response("{}", { status: 401 });
@@ -112,7 +118,11 @@ describe("Idealy Application Suite", () => {
     render(<App />);
 
     expect(
-      await screen.findByText(/What do you want to create|Que souhaitez-vous créer/i, {}, { timeout: 10_000 }),
+      await screen.findByText(
+        /What do you want to create|Que souhaitez-vous créer/i,
+        {},
+        { timeout: 10_000 }
+      )
     ).toBeInTheDocument();
     expect(localStorage.getItem("idealy_onboarding_completed")).toBe("false");
   }, 15_000);
@@ -133,14 +143,18 @@ describe("Idealy Application Suite", () => {
     render(<App />);
 
     // Type in composer in current conversation
-    const textarea = await screen.findByPlaceholderText(/Message (à\s+)?Idealy/i);
+    const textarea = await screen.findByPlaceholderText(
+      /Message (à\s+)?Idealy/i
+    );
     fireEvent.change(textarea, {
       target: { value: "Brouillon test pour conv 1" },
     });
     expect(textarea).toHaveValue("Brouillon test pour conv 1");
 
     // Create a new conversation
-    const [newConvBtn] = screen.getAllByTitle(/New chat|Nouvelle conversation/i);
+    const [newConvBtn] = screen.getAllByTitle(
+      /New chat|Nouvelle conversation/i
+    );
     fireEvent.click(newConvBtn);
 
     // Verify draft is empty for the new conversation
@@ -152,7 +166,42 @@ describe("Idealy Application Suite", () => {
     fireEvent.change(textarea, { target: { value: "Brouillon pour conv 2" } });
     expect(textarea).toHaveValue("Brouillon pour conv 2");
 
-    // Switch back to the previous conversation
+    // Typing an unsent draft alone must NOT leak an empty "New chat" entry into the sidebar
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
+  }, 15_000);
+
+  it("preserves drafts across real conversations after a message is sent", async () => {
+    localStorage.setItem(
+      "idealy_messages_v1",
+      JSON.stringify([
+        {
+          content: "Premier projet réel",
+          conversationId: "conv-welcome",
+          createdAt: Date.now() - 1000,
+          id: "msg-draft-anchor",
+          mode: "chat",
+          role: "user",
+        },
+      ])
+    );
+
+    render(<App />);
+    const textarea = await screen.findByPlaceholderText(
+      /Message (à\s+)?Idealy/i
+    );
+    fireEvent.change(textarea, {
+      target: { value: "Brouillon test pour conv 1" },
+    });
+    const [newConvBtn] = screen.getAllByTitle(
+      /New chat|Nouvelle conversation/i
+    );
+    fireEvent.click(newConvBtn);
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText(/Message (à\s+)?Idealy/i)).toHaveValue(
+        ""
+      );
+    });
+
     const convList = screen.getByRole("list");
     const convTitleButtons = within(convList)
       .getAllByRole("button")
@@ -160,10 +209,13 @@ describe("Idealy Application Suite", () => {
     const prevConv = convTitleButtons.find(
       (btn) => btn.getAttribute("aria-current") !== "true"
     );
+    expect(prevConv).toBeDefined();
     if (prevConv) {
       fireEvent.click(prevConv);
       await waitFor(() => {
-        expect(textarea).toHaveValue("Brouillon test pour conv 1");
+        expect(
+          screen.getByPlaceholderText(/Message (à\s+)?Idealy/i)
+        ).toHaveValue("Brouillon test pour conv 1");
       });
     }
   }, 15_000);
@@ -238,18 +290,25 @@ describe("Idealy Application Suite", () => {
     );
 
     render(<App />);
-    await screen.findByPlaceholderText(/Message (à\s+)?Idealy/i, {}, { timeout: 10_000 });
+    await screen.findByPlaceholderText(
+      /Message (à\s+)?Idealy/i,
+      {},
+      { timeout: 10_000 }
+    );
     expect(
       screen.getByLabelText("Espace de prévisualisation et de création")
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getAllByTitle(/New chat|Nouvelle conversation/i)[0]);
 
-    await waitFor(() => {
-      expect(
-        screen.queryByLabelText("Espace de prévisualisation et de création")
-      ).not.toBeInTheDocument();
-    }, { timeout: 5000 });
+    await waitFor(
+      () => {
+        expect(
+          screen.queryByLabelText("Espace de prévisualisation et de création")
+        ).not.toBeInTheDocument();
+      },
+      { timeout: 5000 }
+    );
   }, 15_000);
 
   it("does not render the workbench on the settings page", async () => {
@@ -269,7 +328,11 @@ describe("Idealy Application Suite", () => {
       ])
     );
     render(<App />);
-    await screen.findByPlaceholderText(/Message (à\s+)?Idealy/i, {}, { timeout: 10_000 });
+    await screen.findByPlaceholderText(
+      /Message (à\s+)?Idealy/i,
+      {},
+      { timeout: 10_000 }
+    );
 
     expect(
       screen.getByLabelText("Espace de prévisualisation et de création")
@@ -277,11 +340,14 @@ describe("Idealy Application Suite", () => {
 
     fireEvent.click(screen.getByTitle(/General|Paramètres généraux/i));
 
-    await waitFor(() => {
-      expect(
-        screen.queryByLabelText("Espace de prévisualisation et de création")
-      ).not.toBeInTheDocument();
-    }, { timeout: 5000 });
+    await waitFor(
+      () => {
+        expect(
+          screen.queryByLabelText("Espace de prévisualisation et de création")
+        ).not.toBeInTheDocument();
+      },
+      { timeout: 5000 }
+    );
   }, 15_000);
 
   it("opens and closes the command palette via Ctrl+K and Escape key", async () => {
@@ -315,12 +381,16 @@ describe("Idealy Application Suite", () => {
       });
     render(<App />);
 
-    const textarea = await screen.findByPlaceholderText(/Message (à\s+)?Idealy/i);
+    const textarea = await screen.findByPlaceholderText(
+      /Message (à\s+)?Idealy/i
+    );
     fireEvent.change(textarea, {
       target: { value: "Spécification du module d'authentification" },
     });
 
-    const sendBtn = screen.getByRole("button", { name: /Send message|Envoyer le message/i });
+    const sendBtn = screen.getByRole("button", {
+      name: /Send message|Envoyer le message/i,
+    });
     fireEvent.click(sendBtn);
 
     // Verify the user message and a fully completed local stream appear.

@@ -15,7 +15,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../../context/AppContext";
 import { hasConversationActivity } from "../../services/conversationVisibility";
 import { useTranslation } from "../../services/i18n";
-import { useUnreadNotificationCount } from "../../services/notificationCenter";
 import { SIDEBAR_NAV_ITEMS } from "../../services/sidebarNavigation";
 import { IdealyLogo } from "../branding/IdealyLogo";
 import { CreditsPill } from "../credits/CreditsPill";
@@ -28,7 +27,6 @@ export const Sidebar: React.FC = () => {
     activeSpace,
     conversations,
     messages,
-    artifacts,
     activeConversation,
     setActiveConversationId,
     createConversation,
@@ -40,7 +38,6 @@ export const Sidebar: React.FC = () => {
     setIsCommandPaletteOpen,
   } = useApp();
   const { t, ti } = useTranslation();
-  const notificationCount = useUnreadNotificationCount(messages, artifacts);
 
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -406,8 +403,6 @@ export const Sidebar: React.FC = () => {
           const Icon = item.icon;
           const isActive = activePage === item.key;
           const label = t(item.labelKey);
-          const showBadge =
-            item.key === "notifications" && notificationCount > 0;
 
           return (
             <button
@@ -429,21 +424,9 @@ export const Sidebar: React.FC = () => {
                 strokeWidth={1.8}
               />
               {!collapsed ? (
-                <>
-                  <span className="min-w-0 flex-1 truncate text-left text-xs">
-                    {label}
-                  </span>
-                  {showBadge && (
-                    <span className="min-w-4 rounded-full bg-[var(--idealy-indigo)]/15 px-1.5 py-0.5 text-center text-[9px] font-semibold tabular-nums text-[var(--idealy-indigo)]">
-                      {notificationCount > 99 ? "99+" : notificationCount}
-                    </span>
-                  )}
-                </>
-              ) : showBadge ? (
-                <span
-                  aria-label={t("notifications.unread")}
-                  className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[var(--idealy-indigo)]"
-                />
+                <span className="min-w-0 flex-1 truncate text-left text-xs">
+                  {label}
+                </span>
               ) : null}
             </button>
           );

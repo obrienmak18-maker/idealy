@@ -494,7 +494,7 @@ export const OnboardingPage: React.FC = () => {
         <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#10131c] p-6 sm:p-8">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-28 overflow-hidden motion-reduce:hidden"
+            className="pointer-events-none absolute inset-x-0 top-0 h-32 overflow-hidden motion-reduce:opacity-0"
           >
             {[
               "#38bdf8",
@@ -505,16 +505,21 @@ export const OnboardingPage: React.FC = () => {
               "#2dd4bf",
               "#818cf8",
               "#fb923c",
+              "#60a5fa",
+              "#facc15",
+              "#e879f9",
+              "#4ade80",
             ].map((color, idx) => (
               <span
-                className="absolute top-3 h-2 w-1.5 rounded-full animate-bounce"
+                className="absolute top-2 h-2.5 w-1.5 rounded-full animate-bounce"
                 key={idx}
                 style={{
-                  animationDelay: `${idx * 75}ms`,
-                  animationDuration: "1.3s",
+                  animationDelay: `${idx * 65}ms`,
+                  animationDuration: `${1.15 + (idx % 3) * 0.2}s`,
                   backgroundColor: color,
-                  left: `${12 + idx * 10.5}%`,
-                  opacity: 0.85,
+                  left: `${6 + idx * 7.8}%`,
+                  opacity: 0.9,
+                  transform: `rotate(${(idx * 29) % 45}deg)`,
                 }}
               />
             ))}

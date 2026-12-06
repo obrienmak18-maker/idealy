@@ -22,6 +22,13 @@ let unsubscribeRuntimeEvents: (() => void) | null = null;
 let startSequence = 0;
 let runtimeQueue: Promise<unknown> = Promise.resolve();
 
+export function warmProjectRuntime(): void {
+  const prewarm = (adapter as { prewarm?: () => void }).prewarm;
+  if (typeof prewarm === "function") {
+    prewarm.call(adapter);
+  }
+}
+
 export async function updateProjectPreviewFile(
   path: string,
   content: string

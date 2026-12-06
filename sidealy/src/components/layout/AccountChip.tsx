@@ -1,4 +1,5 @@
 import {
+  Bell,
   CreditCard,
   Keyboard,
   LogOut,
@@ -16,6 +17,8 @@ import {
   getFirebaseAuth,
   signOutFirebase,
 } from "../../services/firebase";
+import { useUnreadNotificationCount } from "../../services/notificationCenter";
+import { StorageService } from "../../services/storage";
 
 type AccountProfile = {
   accountEmail: string | null;
@@ -122,13 +125,16 @@ export const AccountChip: React.FC<{
   onOpenSettings: () => void;
 }> = ({ collapsed = false, onOpenSettings }) => {
   const {
+    artifacts = [],
     openConfirmModal,
     setActivePage,
     theme,
     setTheme,
     setIsCommandPaletteOpen,
     language,
+    messages = [],
   } = useApp();
+  const unreadNotifications = useUnreadNotificationCount(messages, artifacts);
   const [result, setResult] = useState<AccountResult>({
     backendReady: false,
     profile: null,
@@ -325,26 +331,29 @@ export const AccountChip: React.FC<{
                   "Chargement…"
                 )
               ) : result.sessionStatus === "connected" ? (
-                <>
-                  <span className="font-medium text-emerald-500">
-                    {sessionLabel}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span className="truncate">
-                    {result.backendReady
-                      ? formatPlanName(result.profile?.plan, language)
-                      : language === "fr"
-                        ? "Synchronisation serveur"
-                        : language === "es"
-                          ? "Sincronización del servidor"
-                          : "Server sync pending"}
-                  </span>
-                </>
+                <span className="truncate font-medium text-[var(--dsw-alias-label-secondary)]">
+                  {formatPlanName(result.profile?.plan, language)}
+                </span>
               ) : (
                 sessionLabel
               )}
             </span>
           </div>
+        )}
+        {unreadNotifications > 0 && (
+          <span
+            aria-label={
+              language === "fr"
+                ? `${unreadNotifications} notification${unreadNotifications > 1 ? "s" : ""} non lue${unreadNotifications > 1 ? "s" : ""}`
+                : `${unreadNotifications} unread notifications`
+            }
+            className="ml-auto flex shrink-0 items-end gap-0.5 pr-0.5"
+            title="Notifications"
+          >
+            <span className="h-2 w-[3px] rounded-full bg-emerald-500 animate-pulse" />
+            <span className="h-3.5 w-[3px] rounded-full bg-emerald-500" />
+            <span className="h-2.5 w-[3px] rounded-full bg-emerald-400" />
+          </span>
         )}
       </button>
 
@@ -386,18 +395,42 @@ export const AccountChip: React.FC<{
                       : "bg-zinc-500"
                   }`}
                 />
-                {sessionLabel}
+                {formatPlanName(result.profile?.plan, language)}
               </span>
-              <span className="text-[10px] text-[var(--dsw-alias-label-tertiary)]">
-                {result.backendReady
-                  ? formatPlanName(result.profile?.plan, language)
-                  : ""}
-              </span>
+              {unreadNotifications > 0 && (
+                <span className="text-[10px] font-semibold text-emerald-400">
+                  {unreadNotifications}{" "}
+                  {language === "fr"
+                    ? unreadNotifications > 1
+                      ? "alertes"
+                      : "alerte"
+                    : "unread"}
+                </span>
+              )}
             </div>
           </div>
 
           {/* Menu Items */}
           <div className="py-1 space-y-0.5 text-xs">
+            <button
+              className="flex w-full items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-[var(--dsw-alias-label-secondary)] hover:text-[var(--dsw-alias-label-primary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] transition-colors text-left"
+              onClick={() => {
+                setIsMenuOpen(false);
+                setActivePage("notifications");
+              }}
+              type="button"
+            >
+              <span className="flex items-center gap-2.5">
+                <Bell className="h-4 w-4 text-[var(--dsw-alias-label-tertiary)]" />
+                <span>Notifications</span>
+              </span>
+              {unreadNotifications > 0 && (
+                <span className="flex items-center gap-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-400 tabular-nums">
+                  {unreadNotifications > 99 ? "99+" : unreadNotifications}
+                </span>
+              )}
+            </button>
+
             <button
               className="flex w-full items-center gap-2.5 px-3 py-2 rounded-xl text-[var(--dsw-alias-label-secondary)] hover:text-[var(--dsw-alias-label-primary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] transition-colors text-left"
               onClick={() => {
@@ -500,6 +533,7 @@ export const AccountChip: React.FC<{
                         : "You’ll be signed out on this device and can choose another account.",
                   onConfirm: () => {
                     void (async () => {
+                      StorageService.clearActiveSessionState();
                       try {
                         await signOutFirebase();
                       } catch (error) {

@@ -20,11 +20,7 @@ export const myProvider = isTestEnvironment
   : null;
 
 function getEnvKey(name: string): string {
-  return (
-    process.env[name]?.trim() ||
-    process.env[`VITE_${name}`]?.trim() ||
-    ""
-  );
+  return process.env[name]?.trim() || process.env[`VITE_${name}`]?.trim() || "";
 }
 
 // 1. DeepSeek direct
@@ -71,11 +67,9 @@ const mistral = mistralApiKey
     })
   : null;
 
-
 // 6. Google Gemini direct
 const googleApiKey =
-  getEnvKey("GOOGLE_GENERATIVE_AI_API_KEY") ||
-  getEnvKey("GEMINI_API_KEY");
+  getEnvKey("GOOGLE_GENERATIVE_AI_API_KEY") || getEnvKey("GEMINI_API_KEY");
 const google = googleApiKey
   ? createGoogleGenerativeAI({
       apiKey: googleApiKey,
@@ -101,18 +95,24 @@ export function resolveGeminiModelName(modelId: string): string {
 
   if (clean.startsWith("gemini-4-")) {
     throw new Error(
-      `${clean} requires Google's Interactions API and cannot use the GenerateContent adapter.`,
+      `${clean} requires Google's Interactions API and cannot use the GenerateContent adapter.`
     );
   }
   if (clean === "gemini-3.8-flash") {
     return clean;
   }
-  throw new Error(`Unsupported Gemini model for the GenerateContent adapter: ${clean}`);
+  throw new Error(
+    `Unsupported Gemini model for the GenerateContent adapter: ${clean}`
+  );
 }
 
 export function isDirectProviderConfigured(modelId: string): boolean {
   const lower = modelId.toLowerCase();
-  if (lower.includes("groq") || lower.includes("gpt-oss") || lower.includes("llama")) {
+  if (
+    lower.includes("groq") ||
+    lower.includes("gpt-oss") ||
+    lower.includes("llama")
+  ) {
     return Boolean(groq || openrouter);
   }
   if (lower.includes("openrouter")) {
@@ -136,7 +136,7 @@ export function isDirectProviderConfigured(modelId: string): boolean {
 function getAnyAvailableDirectModel() {
   if (groq) return groq.chat("openai/gpt-oss-120b");
   if (openrouter) return openrouter.chat("openrouter/free");
-  if (google) return google("gemini-3.8-flash");
+  if (google) return createGoogleInteractionsModel({ apiKey: googleApiKey });
   if (deepseek) return deepseek.chat("deepseek-chat");
   if (openai) return openai.chat("gpt-4o-mini");
   if (mistral) return mistral.chat("mistral-large-latest");
@@ -155,20 +155,28 @@ export function getLanguageModel(modelId: string) {
   }
 
   // Groq (ultra-fast direct inference)
-  if (groq && (modelId.includes("groq") || modelId.includes("gpt-oss") || modelId.includes("llama"))) {
+  if (
+    groq &&
+    (modelId.includes("groq") ||
+      modelId.includes("gpt-oss") ||
+      modelId.includes("llama"))
+  ) {
     return groq.chat("openai/gpt-oss-120b");
   }
 
   // Google / Gemini
   if (google && (modelId.startsWith("google/") || modelId.includes("gemini"))) {
-    if (modelId.toLowerCase().includes("gemini-4-hydrogen")) {
+    if (modelId.toLowerCase().includes("gemini-4")) {
       return createGoogleInteractionsModel({ apiKey: googleApiKey });
     }
     return google(resolveGeminiModelName(modelId));
   }
 
   // DeepSeek
-  if (deepseek && (modelId.includes("deepseek") || modelId === "deepseek/deepseek-v3.2")) {
+  if (
+    deepseek &&
+    (modelId.includes("deepseek") || modelId === "deepseek/deepseek-v3.2")
+  ) {
     return deepseek.chat("deepseek-chat");
   }
 
@@ -188,7 +196,9 @@ export function getLanguageModel(modelId: string) {
     return fallback;
   }
 
-  throw new Error("Aucun fournisseur IA direct n’est configuré. Le chat doit utiliser le backend Supabase d’Idealy ou disposer d’une clé fournisseur côté serveur.");
+  throw new Error(
+    "Aucun fournisseur IA direct n’est configuré. Le chat doit utiliser le backend Supabase d’Idealy ou disposer d’une clé fournisseur côté serveur."
+  );
 }
 
 export function getTitleModel() {
@@ -199,12 +209,14 @@ export function getTitleModel() {
   // Modèle ultra-rapide pour les titres
   if (groq) return groq.chat("openai/gpt-oss-120b");
   if (openrouter) return openrouter.chat("openrouter/free");
-  if (google) return google("gemini-3.8-flash");
+  if (google) return createGoogleInteractionsModel({ apiKey: googleApiKey });
   if (deepseek) return deepseek.chat("deepseek-chat");
   if (openai) return openai.chat("gpt-4o-mini");
 
   const direct = getAnyAvailableDirectModel();
   if (direct) return direct;
 
-  throw new Error("Aucun fournisseur IA direct n’est configuré pour générer le titre.");
+  throw new Error(
+    "Aucun fournisseur IA direct n’est configuré pour générer le titre."
+  );
 }

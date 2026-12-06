@@ -17,7 +17,6 @@ import { useEffect, useRef, useState } from "react";
 import { type AppPage, useApp } from "../../context/AppContext";
 import { hasConversationActivity } from "../../services/conversationVisibility";
 import { useTranslation } from "../../services/i18n";
-import { useUnreadNotificationCount } from "../../services/notificationCenter";
 import { SIDEBAR_NAV_ITEMS } from "../../services/sidebarNavigation";
 import { IdealyLogo } from "../branding/IdealyLogo";
 import { CreditsPill } from "../credits/CreditsPill";
@@ -50,7 +49,6 @@ export const MobileDrawer: React.FC = () => {
     activePage,
     setActivePage,
   } = useApp();
-  const notificationCount = useUnreadNotificationCount(messages, artifacts);
 
   const drawerRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
@@ -302,8 +300,6 @@ export const MobileDrawer: React.FC = () => {
           {SIDEBAR_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activePage === item.key;
-            const showBadge =
-              item.key === "notifications" && notificationCount > 0;
             return (
               <button
                 aria-current={isActive ? "page" : undefined}
@@ -320,11 +316,6 @@ export const MobileDrawer: React.FC = () => {
                   />
                   <span>{t(item.labelKey)}</span>
                 </span>
-                {showBadge && (
-                  <span className="rounded-full bg-[var(--idealy-indigo)]/15 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-[var(--idealy-indigo)]">
-                    {notificationCount > 99 ? "99+" : notificationCount}
-                  </span>
-                )}
               </button>
             );
           })}

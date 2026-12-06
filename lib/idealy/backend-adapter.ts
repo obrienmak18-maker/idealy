@@ -4,6 +4,7 @@ import {
   type MissionWay,
   missionPersonaPrompt,
   normalizeMissionWay,
+  normalizePlanAgentsToWay,
 } from "./agent-personas";
 import { getIdealyAiFunctionUrl } from "./config";
 import {
@@ -142,7 +143,22 @@ type IdealyOnboardingResponse = {
 };
 
 const MISSION_PLAN_SYSTEM_PROMPT =
-  "You are the Idealy mission planner. Return only valid JSON, with no markdown fences and no extra text. The JSON must contain exactly these useful fields: projectKind (string), intention (string), v1Scope (string), agents (array of 1 to 8 objects with name, responsibility, result strings), framework (string), technology (string or array), techStack (string or array), and nextStep (string). Keep the first version practical and explain what each specialized agent will deliver. Choose a real project framework from the user's requirements: honor an explicit choice; otherwise use Vite + React for browser-only UI and Next.js when server routes, API endpoints, or server rendering are needed. Record a short reason for the selected stack in v1Scope or nextStep. The Design Engine specification appended to this prompt is authoritative for visual strategy; do not silently override explicit user technology choices.";
+  "You are the Idealy mission planner. Return only valid JSON, with no markdown fences and no extra text. Fields: projectKind (short clean product title, 2 to 6 words, never raw prompt filler like 'fais moi une page'), intention (clear product goal and audience), v1Scope (specific sections, user flows, and rationale for the chosen stack), agents (array of 1 to 5 objects using ONLY names from the provided Way roster: name, responsibility, result), framework (string), technology (string or array), techStack (string or array), and nextStep (string). Pick the leanest stack that genuinely fits the project: pure React + Vite with semantic CSS tokens, Next.js App Router (when SSR/API/routes are needed), Astro, Vue, Svelte, vanilla HTML/CSS/JS, or Python/FastAPI — do NOT force shadcn/ui or heavy Radix primitives onto a showcase/editorial site unless complex interactive controls genuinely warrant them. If a single persistent Lead Agent is requested for focused scope, include ONLY that 1 Lead Agent in agents.";
+
+function deriveCleanMissionTitle(prompt: string): string {
+  const cleaned = prompt
+    .replace(/@[A-Za-z0-9_-]{2,40}/g, "")
+    .replace(
+      /^(?:s['’]il te pla[îi]t\s*,?\s*|stp\s*,?\s*|please\s*,?\s*)?(?:peux[- ]tu\s+(?:me\s+)?)?(?:fais[- ]moi|cr[ée]e[- ]moi|g[ée]n[èe]re[- ]moi|construis[- ]moi|fais|cr[ée]er?|g[ée]n[èe]rer?|construire|build|make|create|design)\s+(?:un|une|des|le|la|les|a|an|the)?\s*(?:page\s+web|site\s+web|landing\s+page|application\s+web|application|app|site|vitrine|portfolio)?\s*(?:qui\s+(?:pr[ée]sente|montre|explique|fait)|pour\s+pr[ée]senter|pour|about|for|of)?\s*/i,
+      ""
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+  const base = cleaned || prompt.replace(/\s+/g, " ").trim();
+  if (!base) return "Nouvelle mission";
+  const clipped = base.length > 80 ? `${base.slice(0, 77).trimEnd()}…` : base;
+  return clipped.charAt(0).toUpperCase() + clipped.slice(1);
+}
 
 function isIntentCategory(value: unknown): value is IdealyIntentCategory {
   return (
@@ -744,7 +760,7 @@ export async function createIdealyMission({
           voiceProfile: persona,
         },
         status: "draft",
-        title: prompt.slice(0, 120) || "Nouvelle mission",
+        title: deriveCleanMissionTitle(prompt),
         user_id: userId,
         way: missionWay,
       }),
@@ -808,6 +824,7 @@ export async function createIdealyMissionPlan({
   prompt,
   provider,
   request,
+  route,
   way = "professional",
   requestedAgent,
   requestedAgents = [],
@@ -818,12 +835,22 @@ export async function createIdealyMissionPlan({
   prompt: string;
   provider?: string;
   request: Request;
+  route?: IdealyRoute;
   way?: MissionWay;
   requestedAgent?: string | null;
   requestedAgents?: string[];
 }): Promise<MissionPlan> {
   const design = buildDesignSpecification(prompt);
   const designCritic = runDesignCritic(design);
+  const routeDepth = route?.depth ?? "focused";
+  const wayPersonaBlock =
+    routeDepth === "focused" && !requestedAgent && requestedAgents.length === 0
+      ? missionPersonaPrompt(way)
+      : missionPersonaPrompt(way, {
+          depth: routeDepth,
+          requestedAgent,
+          requestedAgents,
+        });
   const payload = await callProcessAIRequest<IdealyPlanResponse>(request, {
     idempotencyKey,
     intentCategory: "IDEATION",
@@ -835,8 +862,20 @@ export async function createIdealyMissionPlan({
     planOnly: true,
     prompt,
     stream: false,
-    systemPrompt: `${MISSION_PLAN_SYSTEM_PROMPT}\n\n${designSpecificationToPrompt(design)}${missionPersonaPrompt(way)}${requestedAgents.length > 1 ? `\n\nThe user selected these specialists for this mission: ${requestedAgents.map((name) => `@${name}`).join(", ")}. Include each selected specialist in the returned agents array with a distinct responsibility and concrete result. Keep the plan aligned with the active Idealy squad and do not claim any work has started.` : requestedAgent ? `\n\nThe user explicitly selected @${requestedAgent} as the first responder. Frame the plan from this agent’s specialty and voice while keeping every planned responsibility accurate to the squad. Do not claim this agent performed build steps or tools yet.` : ""}`,
+    systemPrompt: `${MISSION_PLAN_SYSTEM_PROMPT}\n\n${designSpecificationToPrompt(design)}${wayPersonaBlock}${requestedAgents.length > 1 ? `\n\nThe user selected these specialists for this mission: ${requestedAgents.map((name) => `@${name}`).join(", ")}. Include ONLY needed specialists from the Way roster above. Keep the plan aligned with the active Idealy Way and do not claim any work has started.` : requestedAgent ? `\n\nThe user explicitly named @${requestedAgent} as the Lead agent. Frame the plan from this agent’s voice while keeping scope focused. Do not claim build steps or tools ran yet.` : ""}`,
   });
 
-  return { ...parseMissionPlan(payload.plan), design, designCritic };
+  const parsed = parseMissionPlan(payload.plan);
+  return {
+    ...parsed,
+    agents: normalizePlanAgentsToWay({
+      agents: parsed.agents,
+      depth: routeDepth,
+      requestedAgent,
+      requestedAgents,
+      way,
+    }),
+    design,
+    designCritic,
+  };
 }

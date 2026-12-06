@@ -103,6 +103,7 @@ export const StudioWorkspace: React.FC = () => {
     typeof import("../../services/projectRuntime") | null
   >(null);
   const previewGenerationRef = useRef(0);
+  const userStoppedRef = useRef(false);
   const sendMessageRef = useRef(sendMessage);
   sendMessageRef.current = sendMessage;
 
@@ -239,6 +240,7 @@ export const StudioWorkspace: React.FC = () => {
     if (!hasProjectManifest || workspaceFiles.length === 0) {
       return;
     }
+    userStoppedRef.current = false;
     setRuntimeError("");
     setRuntimeOutput("");
     setRuntimeUrl("");
@@ -275,6 +277,7 @@ export const StudioWorkspace: React.FC = () => {
 
   // Reset per-conversation verification state on conversation switch
   useEffect(() => {
+    userStoppedRef.current = false;
     autoRepairAttemptsRef.current = 0;
     lastRepairedDigestRef.current = "";
     needsTypecheckRef.current = false;
@@ -321,6 +324,16 @@ export const StudioWorkspace: React.FC = () => {
     [isGenerating]
   );
 
+  // Pre-warm WebContainer early while files stream so runtime boots faster
+  useEffect(() => {
+    if (!isProjectGenerationStreaming && !hasProjectManifest) {
+      return;
+    }
+    void import("../../services/projectRuntime")
+      .then((runtime) => runtime.warmProjectRuntime())
+      .catch(() => {});
+  }, [isProjectGenerationStreaming, hasProjectManifest]);
+
   // Track user-initiated generation completion vs auto-repair turns
   useEffect(() => {
     if (isGenerating) {
@@ -331,6 +344,7 @@ export const StudioWorkspace: React.FC = () => {
       return;
     }
     wasGeneratingRef.current = false;
+    userStoppedRef.current = false;
     if (!pendingAutoRepairRef.current) {
       autoRepairAttemptsRef.current = 0;
       lastRepairedDigestRef.current = "";
@@ -351,7 +365,9 @@ export const StudioWorkspace: React.FC = () => {
     const { filesMap, packageJson } = buildWorkspaceSnapshot(workspaceFiles);
 
     if (runtimeState === "stopped" && !runtimeUrl) {
-      void startPreview();
+      if (!userStoppedRef.current) {
+        void startPreview();
+      }
       return;
     }
 
@@ -525,6 +541,7 @@ export const StudioWorkspace: React.FC = () => {
   }, [runtimeError, runtimeOutput, attemptAutoRepair]);
 
   const stopPreview = useCallback(() => {
+    userStoppedRef.current = true;
     previewGenerationRef.current += 1;
     runtimeModuleRef.current?.stopProjectPreview();
     setRuntimeUrl("");
@@ -704,6 +721,7 @@ export const StudioWorkspace: React.FC = () => {
     <StudioTopBar
       activeRoute={activeRoute}
       activeTab={activeTab}
+      canPublish={workspaceFiles.length > 0 && !isProjectGenerationStreaming}
       device={device}
       isArtifactActive={isNonCodeArtifactActive}
       onDeviceChange={setDevice}

@@ -56,11 +56,11 @@ export const IDEALY_CHAT_TOOL_DEFINITIONS = [
     function: {
       name: "generateImage",
       description:
-        "Generate one original AI image with Fal.ai Flux. Use only when the user explicitly asks to create or generate an image, or when an original image asset is clearly required.",
+        "Generate one original AI image with Gemini Native Image (primary) or Fal.ai Flux (backup). ALWAYS use this when the user asks to generate, create, draw, or illustrate an image, photo, poster, banner, avatar, or visual asset. Do not substitute raw SVG code unless SVG/vector format is explicitly requested.",
       parameters: {
         type: "object",
         properties: {
-          prompt: { type: "string", minLength: 8, maxLength: 3000, description: "Detailed description of the image to generate." },
+          prompt: { type: "string", minLength: 8, maxLength: 3000, description: "Detailed visual description of the image to generate." },
           aspectRatio: { type: "string", enum: ["square", "landscape", "portrait"] },
         },
         required: ["prompt"],
@@ -245,6 +245,97 @@ async function searchPexels(args: JsonRecord, language: "fr" | "en" | "es", sign
   }
 }
 
+const GEMINI_IMAGE_MODELS = [
+  "gemini-3.1-flash-image",
+  "gemini-nano-banana-2.1",
+  "gemini-2.5-flash-image",
+];
+
+async function generateGeminiNativeImage(
+  prompt: string,
+  aspect: "square" | "landscape" | "portrait",
+  signal: AbortSignal,
+) {
+  const geminiKey = Deno.env.get("GEMINI_API_KEY")?.trim()
+    || Deno.env.get("GOOGLE_GENERATIVE_AI_API_KEY")?.trim();
+  if (!geminiKey) return null;
+
+  const configuredModel = Deno.env.get("GEMINI_IMAGE_MODEL")?.trim();
+  const candidates = configuredModel
+    ? [configuredModel, ...GEMINI_IMAGE_MODELS.filter((m) => m !== configuredModel)]
+    : GEMINI_IMAGE_MODELS;
+
+  const geminiAspectRatio = aspect === "square" ? "1:1" : aspect === "portrait" ? "3:4" : "16:9";
+  const dimensions = aspect === "square" ? "1024x1024" : aspect === "portrait" ? "896x1152" : "1344x768";
+
+  for (const model of candidates) {
+    try {
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": geminiKey,
+          },
+          cache: "no-store",
+          signal: AbortSignal.any([signal, AbortSignal.timeout(28_000)]),
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            generationConfig: {
+              responseModalities: ["TEXT", "IMAGE"],
+              imageConfig: { aspectRatio: geminiAspectRatio },
+            },
+          }),
+        },
+      );
+      if (!response.ok) continue;
+
+      const data = await response.json().catch(() => null) as {
+        candidates?: Array<{
+          content?: {
+            parts?: Array<{
+              inlineData?: { data?: string; mimeType?: string };
+            }>;
+          };
+        }>;
+      } | null;
+
+      const imageParts = (data?.candidates?.[0]?.content?.parts ?? [])
+        .map((part) => part.inlineData)
+        .filter((inline): inline is { data: string; mimeType?: string } => Boolean(inline?.data));
+
+      if (!imageParts.length) continue;
+
+      return {
+        status: "success",
+        provider: `Gemini Native (${model})`,
+        prompt,
+        images: imageParts.slice(0, 2).map((inline) => ({
+          url: `data:${inline.mimeType || "image/png"};base64,${inline.data}`,
+          dimensions,
+        })),
+      };
+    } catch {
+      if (signal.aborted) break;
+    }
+  }
+  return null;
+}
+
+async function generateBestImage(args: JsonRecord, signal: AbortSignal) {
+  const prompt = text(args.prompt, 3000);
+  if (prompt.length < 8) {
+    return { status: "error", message: "La description de l’image est trop courte.", images: [] };
+  }
+  const aspect = args.aspectRatio === "square" || args.aspectRatio === "portrait" ? args.aspectRatio : "landscape";
+
+  const geminiImage = await generateGeminiNativeImage(prompt, aspect, signal);
+  if (geminiImage) return geminiImage;
+
+  return generateFalImage(args, signal);
+}
+
 async function generateFalImage(args: JsonRecord, signal: AbortSignal) {
   const prompt = text(args.prompt, 3000);
   const apiKey = Deno.env.get("FAL_KEY")?.trim()
@@ -372,7 +463,7 @@ export async function executeIdealyChatTool(input: {
       output = await searchPexels(input.arguments, input.language, input.signal);
       break;
     case "generateImage":
-      output = await generateFalImage(input.arguments, input.signal);
+      output = await generateBestImage(input.arguments, input.signal);
       break;
   }
   return localizeToolOutput(input.name, output, input.language);

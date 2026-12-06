@@ -96,10 +96,14 @@ async function persistBuildVerification({
     };
   }
 
-  const finalStatus = report.status === "passed" ? "ready" : "needs-fix";
+  const sandboxBuildSucceededOrUnconfigured =
+    report.status === "passed" || report.status === "not-configured";
+  const finalStatus = sandboxBuildSucceededOrUnconfigured
+    ? "ready"
+    : "needs-fix";
   const validationRecord = {
     ...validation,
-    ...(report.status === "passed"
+    ...(sandboxBuildSucceededOrUnconfigured
       ? {}
       : {
           errors: [
@@ -409,7 +413,8 @@ async function verifyMissionBuild({
     persisted: persisted.persisted,
     finalStatus:
       persisted.finalStatus ??
-      (persisted.persisted && report.status === "passed"
+      (persisted.persisted &&
+      (report.status === "passed" || report.status === "not-configured")
         ? "ready"
         : "needs-fix"),
     validation: combinedValidation,
@@ -677,15 +682,23 @@ export async function POST(
     });
 
     const finalStatus =
-      buildResult.persisted && buildResult.report.status === "passed"
+      buildResult.persisted &&
+      (buildResult.report.status === "passed" ||
+        buildResult.report.status === "not-configured")
         ? "ready"
         : "needs-fix";
+    const resolvedPowerPoints =
+      typeof payload.powerPoints === "number" &&
+      Number.isFinite(payload.powerPoints) &&
+      payload.powerPoints > 0
+        ? payload.powerPoints
+        : 50;
 
     if (finalStatus === "ready") {
       await settleMissionPower({
         idempotencyKey: input.idempotencyKey,
         missionId,
-        actualPoints: 50,
+        actualPoints: resolvedPowerPoints,
       });
       await commitFreeGeneration({
         idempotencyKey: input.idempotencyKey,

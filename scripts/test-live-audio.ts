@@ -148,7 +148,7 @@ async function main() {
     return new Response(
       JSON.stringify({
         configured: true,
-        model: "gemini-3.8-live",
+        model: "gemini-4-live",
         systemInstruction: "Test only",
         voiceName: "Puck",
         wsUrl: "wss://example.invalid/live",

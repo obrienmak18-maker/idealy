@@ -65,7 +65,9 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
     return run;
   }
 
-  private async clearWorkspaceDirectory(container: WebContainer): Promise<void> {
+  private async clearWorkspaceDirectory(
+    container: WebContainer
+  ): Promise<void> {
     await container.fs
       .rm("workspace", { force: true, recursive: true })
       .catch(() => {
@@ -87,8 +89,7 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
   isSupported(): RuntimeSupportResult {
     if (typeof window === "undefined") {
       return {
-        reason:
-          "WebContainer preview runtime requires a browser environment.",
+        reason: "WebContainer preview runtime requires a browser environment.",
         supported: false,
       };
     }
@@ -103,8 +104,7 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
 
     if (typeof SharedArrayBuffer === "undefined") {
       return {
-        reason:
-          "SharedArrayBuffer is unavailable in this browsing context.",
+        reason: "SharedArrayBuffer is unavailable in this browsing context.",
         supported: false,
       };
     }
@@ -121,7 +121,7 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
       isAndroid && (ua.includes("chrome") || ua.includes("chromium"));
     const isUnsupportedMobile =
       isIos ||
-      (/webos|blackberry|iemobile|opera mini/i.test(ua)) ||
+      /webos|blackberry|iemobile|opera mini/i.test(ua) ||
       (isAndroid && !isAndroidChromium);
 
     if (isUnsupportedMobile) {
@@ -160,22 +160,34 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
     return { supported: true };
   }
 
+  prewarm(): void {
+    const support = this.isSupported();
+    if (!support.supported) {
+      return;
+    }
+    void this.getContainer().catch(() => {
+      // Best-effort prewarm while files stream; errors are surfaced cleanly on startDevServer
+    });
+  }
+
   private async getContainer(): Promise<WebContainer> {
     const support = this.isSupported();
     if (!support.supported) {
       throw new Error(support.reason || "Unsupported browser environment.");
     }
 
-    this.containerPromise ??= Promise.resolve().then(() => {
-      configureCommercialWebContainerApi();
-      return WebContainer.boot({
-        coep: "credentialless",
-        workdirName: "idealy",
+    this.containerPromise ??= Promise.resolve()
+      .then(() => {
+        configureCommercialWebContainerApi();
+        return WebContainer.boot({
+          coep: "credentialless",
+          workdirName: "idealy",
+        });
+      })
+      .catch((error: unknown) => {
+        this.containerPromise = null;
+        throw error;
       });
-    }).catch((error: unknown) => {
-      this.containerPromise = null;
-      throw error;
-    });
 
     return await this.containerPromise;
   }
@@ -290,9 +302,7 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
         for (const segment of segments.slice(0, -1)) {
           const existing = cursor[segment];
           if (existing && !("directory" in existing)) {
-            throw new Error(
-              `Path "${segment}" is already used as a file.`
-            );
+            throw new Error(`Path "${segment}" is already used as a file.`);
           }
           if (!existing) {
             cursor[segment] = { directory: {} };
@@ -302,9 +312,7 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
         const fileName = segments.at(-1) ?? "";
         const targetNode = cursor[fileName];
         if (targetNode && "directory" in targetNode) {
-          throw new Error(
-            `Path "${path}" is already used as a directory.`
-          );
+          throw new Error(`Path "${path}" is already used as a directory.`);
         }
         cursor[fileName] = { file: { contents: file.content ?? "" } };
       }
@@ -432,16 +440,23 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
         })
       : null;
     if (!manifest) {
-      throw new Error("The project does not contain a valid package.json manifest.");
+      throw new Error(
+        "The project does not contain a valid package.json manifest."
+      );
     }
     const declaredManager = manifest?.packageManager?.split("@")[0];
-    if (manifest.packageManager && !["npm", "pnpm", "yarn"].includes(declaredManager ?? "")) {
+    if (
+      manifest.packageManager &&
+      !["npm", "pnpm", "yarn"].includes(declaredManager ?? "")
+    ) {
       throw new Error(
         `Declared package manager "${declaredManager}" is not supported by the browser runtime.`
       );
     }
     const manager =
-      declaredManager === "npm" || declaredManager === "pnpm" || declaredManager === "yarn"
+      declaredManager === "npm" ||
+      declaredManager === "pnpm" ||
+      declaredManager === "yarn"
         ? declaredManager
         : pnpmLock
           ? "pnpm"
@@ -455,15 +470,18 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
           ? Boolean(pnpmLock)
           : Boolean(yarnLock);
     const yarnMajor = manifest?.packageManager?.match(/^yarn@(\d+)/)?.[1];
-    const yarnClassic = manager === "yarn" && (!yarnMajor || yarnMajor === "1") && !yarnConfig;
+    const yarnClassic =
+      manager === "yarn" && (!yarnMajor || yarnMajor === "1") && !yarnConfig;
     if (manager === "yarn" && !yarnClassic) {
       throw new Error(
         "This project uses a newer Yarn version. Browser runtime currently supports npm, pnpm, and Yarn Classic (v1)."
       );
     }
     const hasDeclaredDeps = Boolean(
-      (manifest.dependencies && Object.keys(manifest.dependencies).length > 0) ||
-        (manifest.devDependencies && Object.keys(manifest.devDependencies).length > 0) ||
+      (manifest.dependencies &&
+        Object.keys(manifest.dependencies).length > 0) ||
+        (manifest.devDependencies &&
+          Object.keys(manifest.devDependencies).length > 0) ||
         hasManagerLock
     );
 
@@ -504,12 +522,10 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
         ? "dev"
         : typeof manifest.scripts?.start === "string"
           ? "start"
-      : null;
+          : null;
 
     if (!startScript) {
-      throw new Error(
-        'package.json must define a "dev" or "start" script.'
-      );
+      throw new Error('package.json must define a "dev" or "start" script.');
     }
 
     const allDeps = {
@@ -531,7 +547,9 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
     const validatedStart = validateAllowedCommand(startCommand);
 
     this.transitionState("starting");
-    opts?.onOutput?.(`\n$ ${validatedStart.binary} ${validatedStart.args.join(" ")}\n`);
+    opts?.onOutput?.(
+      `\n$ ${validatedStart.binary} ${validatedStart.args.join(" ")}\n`
+    );
 
     const readyPromise = new Promise<string>((resolve, reject) => {
       let settled = false;
@@ -566,10 +584,14 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
       };
     });
 
-    const devProcess = await container.spawn(validatedStart.binary, validatedStart.args, {
-      cwd: "workspace",
-      terminal: { cols: 84, rows: 20 },
-    });
+    const devProcess = await container.spawn(
+      validatedStart.binary,
+      validatedStart.args,
+      {
+        cwd: "workspace",
+        terminal: { cols: 84, rows: 20 },
+      }
+    );
 
     this.devServerProcess = devProcess;
 
@@ -605,10 +627,7 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
           this.devServerProcess = null;
         }
         const wasStarting = this.activeSession?.state === "starting";
-        if (
-          this.activeSession?.state === "ready" ||
-          wasStarting
-        ) {
+        if (this.activeSession?.state === "ready" || wasStarting) {
           if (wasStarting || code !== 0) {
             this.cleanupReadyWait?.(
               `Dev server exited with code ${code} before opening a preview port.`

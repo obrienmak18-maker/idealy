@@ -23,7 +23,16 @@ const mockApp = vi.hoisted(() => ({
   isLoadingConversations: false,
   isMobileDrawerOpen: true,
   loadMoreConversations: vi.fn(),
-  messages: [],
+  messages: [
+    {
+      conversationId: "conversation-1",
+      createdAt: 1,
+      id: "msg-1",
+      mode: "chat",
+      role: "user",
+      content: "Hello",
+    },
+  ],
   openArtifact: vi.fn(),
   openConfirmModal: vi.fn(),
   setActiveConversationId: vi.fn(),
@@ -71,7 +80,7 @@ describe("MobileDrawer navigation parity", () => {
     const { container } = render(<MobileDrawer />);
 
     expect(screen.getByRole("button", { name: "Library" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Notifications" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Notifications" })).toBeNull();
     expect(screen.getByRole("button", { name: "Connectors" })).toBeVisible();
     expect(screen.queryByRole("button", { name: /agents/i })).toBeNull();
     expect(

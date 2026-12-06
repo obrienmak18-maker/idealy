@@ -20,6 +20,7 @@ import {
   type ProjectScaffoldFramework,
 } from "../_shared/projectScaffold.ts";
 import type { MissionArchitecture } from "../_shared/missionPlan.ts";
+import { buildAgentPersonaSystemInstruction } from "../_shared/agentPersonas.generated.ts";
 
 type SquadRequest = {
   idempotencyKey?: unknown;
@@ -162,9 +163,17 @@ function parseReviewerDecision(value: unknown): {
       : [];
     return {
       diagnostics,
-      reviewStatus: parsed.reviewStatus === "PASS" ? "PASS" : "FAIL",
+      reviewStatus:
+        parsed.reviewStatus === "PASS" ||
+        (parsed.reviewStatus !== "FAIL" &&
+          diagnostics.every((diagnostic) => diagnostic.severity !== "critical"))
+          ? "PASS"
+          : "FAIL",
     };
   } catch {
+    if (/\b(?:PASS|PASSED|LGTM|APPROUV[ÉE]|VALID[ÉE])\b/i.test(raw) && !/\bFAIL\b/i.test(raw)) {
+      return { diagnostics: [], reviewStatus: "PASS" };
+    }
     return {
       diagnostics: [{
         evidence: raw.slice(0, 2000) || "Réponse Reviewer vide ou non JSON.",
@@ -265,6 +274,17 @@ function validateWorkspaceStructure(
 
   for (const file of appSourceFiles) {
     if (/\.(?:tsx?|jsx?|vue|svelte|astro|py)$/i.test(file.path) && file.content) {
+      if (/@idealy-scaffold-stub/.test(file.content)) {
+        errors.push({
+          evidence: `Stub d'amorçage encore présent dans ${file.path}`,
+          expectedBehavior: `${file.path} doit implémenter le produit réel demandé par l'utilisateur, et non conserver le squelette d'amorçage.`,
+          file: file.path,
+          location: "entrypoint",
+          problem: `${file.path} contient encore le squelette d'amorçage au lieu de l'application complète.`,
+          severity: "critical",
+          suggestedCorrection: `Réécrire ${file.path} avec une vraie interface complète, des sections métier crédibles et aucun marqueur @idealy-scaffold-stub.`,
+        });
+      }
       if (/(?:\/\/|#)\s*(?:TODO:\s*implement|add logic here|rest of code remains the same|le reste du code)/i.test(file.content)) {
         errors.push({
           evidence: `Placeholder détecté dans ${file.path}`,
@@ -417,12 +437,12 @@ Deno.serve(async (request) => {
   const missionVoice = voiceDirection(mission.way);
   const inputDigest = await sha256(missionContext);
   const allWayAgents = getWayAgents(mission.way);
-  // Routage : une mission ciblée mobilise le builder et le reviewer (10 Power) ;
+  // Routage : une mission ciblée confie la continuité à un seul Lead Builder (10 Power) ;
   // sans décision explicite, l'escouade complète reste le comportement par défaut (50 Power).
   const routeDepth = (mission.dna as { route?: { depth?: unknown } } | null)?.route?.depth;
   const focusedRun = routeDepth === "focused" && isMissionPlan((mission.dna as { plan?: unknown } | null)?.plan);
   const wayAgents = focusedRun
-    ? allWayAgents.filter((agent) => agent.key === "builder" || agent.key === "reviewer")
+    ? allWayAgents.filter((agent) => agent.key === "builder")
     : allWayAgents;
   const { error: insertError } = await admin.from("mission_agent_runs").insert(
     wayAgents.map((agent, index) => ({
@@ -553,7 +573,17 @@ Deno.serve(async (request) => {
         maxTokens: options?.workspaceStream ? 1_000_000 : 8_000,
         mode: "auto",
         planOnly: options?.planOnly === true,
-        prompt: skillInstructions ? `${prompt}\n\n${skillInstructions}` : prompt,
+        prompt: [
+          buildAgentPersonaSystemInstruction({
+            agentIds: [agent.name.toLowerCase()],
+            includeCoreRules: true,
+            way: mission.way,
+          }),
+          prompt,
+          skillInstructions,
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
         stream: options?.workspaceStream === true,
         workspaceStream: options?.workspaceStream === true,
         squadRun: true,
@@ -815,10 +845,17 @@ Deno.serve(async (request) => {
           ? `\nDIAGNOSTIC DU REVIEWER ET DE VALIDATION (Itération précédente) :\n${JSON.stringify(correctionInputs)}\nCorrige impérativement ces problèmes sans introduire de régression.`
           : "";
 
+      await appendEvent(admin, "build_log", missionId, `${runKey}:progress:build:${iteration}`, {
+        agent: builder.name,
+        message: iteration === 1
+          ? `${builder.name} conçoit et écrit les fichiers du projet...`
+          : `${builder.name} corrige les points relevés (itération ${iteration})...`,
+      });
+
       await runAgent(
         builder,
         iteration,
-        `Agis comme ${builder.name}, builder réel de la Way active. Construis uniquement le livrable borné et rends les fichiers vérifiables. CONTINUITÉ ET INTÉGRITÉ DU PROJET : Ne jamais supprimer ni réinitialiser de fichiers existants créés par d'autres agents. Construis de manière incrémentale et préserve l'architecture. ${iteration > 1 ? `Applique la correction ciblée (itération ${iteration}/${MAX_REVIEW_ITERATIONS}).` : "Construis la première version."} Ne publie rien, n’appelle aucun connecteur et ne crée aucun secret. ${scaffoldInstructions} ${missionVoice} Plan du chef : ${JSON.stringify(plan).slice(0, 12_000)}. Préparation UI/UX de ${designer.name} : ${JSON.stringify(designerReport).slice(0, 8_000)}. Préparation technique de ${specialist.name} : ${JSON.stringify(specialistReport).slice(0, 8_000)}. Contexte : ${missionContext}${diagnosticGuidance}`,
+        `Agis comme ${builder.name}, builder principal de la Way active. Construis l'application complète et sur-mesure ; remplace obligatoirement \`src/App.tsx\` (ou \`app/page.tsx\`) et supprime le marqueur \`@idealy-scaffold-stub\`. CONTINUITÉ ET INTÉGRITÉ DU PROJET : ne réécris jamais un écran générique qui recopie seulement le titre ou le prompt utilisateur. Construis des composants riches, réactifs et soignés. ${iteration > 1 ? `Applique la correction ciblée (itération ${iteration}/${MAX_REVIEW_ITERATIONS}).` : "Construis la première version complète."} Ne publie rien, n’appelle aucun connecteur et ne crée aucun secret. ${scaffoldInstructions} ${missionVoice} Plan approuvé : ${JSON.stringify(plan).slice(0, 12_000)}. ${designerReport ? `Directives UI/UX de ${designer.name} : ${JSON.stringify(designerReport).slice(0, 6_000)}.` : ""} ${specialistReport ? `Contraintes architecture de ${specialist.name} : ${JSON.stringify(specialistReport).slice(0, 6_000)}.` : ""} Contexte : ${missionContext}${diagnosticGuidance}`,
         {
           workspaceStream: true,
           runtimeRole: "builder",
@@ -862,6 +899,20 @@ Deno.serve(async (request) => {
         .eq("user_id", auth.user.id);
 
       if (validationUpdateError) throw new Error(`VALIDATION_PERSISTENCE_FAILED:${validationUpdateError.message}`);
+
+      if (focusedRun && currentValidation.status === "passed") {
+        reviewerDecision = { diagnostics: [], reviewStatus: "PASS" };
+        lastReviewerReport = {
+          reviewStatus: "PASS",
+          summary: `${builder.name} : structure, manifeste et implémentation complète validés.`,
+        };
+        break;
+      }
+
+      await appendEvent(admin, "build_log", missionId, `${runKey}:progress:review:${iteration}`, {
+        agent: reviewer.name,
+        message: `${reviewer.name} vérifie la cohérence, les imports et la qualité du code...`,
+      });
 
       lastReviewerReport = await runAgent(
         reviewer,

@@ -3,12 +3,12 @@ export type SupportedLanguage = "fr" | "en" | "es";
 export const welcomeTranslations = {
   en: {
     estimator: {
-      businessPlan: "Business Team (49 € / mo - 4,000 pts)",
+      businessPlan: "Business Team ($49 / mo - 4,000 pts)",
       estimatedNeed: "Total estimated need:",
-      freePlan: "Discovery (0 € / 200 pts)",
+      freePlan: "Discovery ($0 / 200 pts)",
       perMonth: "pts / month",
-      proBoostPlan: "Pro (19 € / mo - 2,500 pts)",
-      proStandardPlan: "Pro (19 € / mo - 2,500 pts)",
+      proBoostPlan: "Pro ($19 / mo - 2,500 pts)",
+      proStandardPlan: "Pro ($19 / mo - 2,500 pts)",
       recommendedFormula: "Recommended plan: ",
       simpleLabel: "Simple missions (tweaks, questions, components):",
       simpleUnit: "mo",
@@ -60,6 +60,7 @@ export const welcomeTranslations = {
     nav: {
       about: "About",
       docs: "Documentation",
+      faq: "FAQ",
       getStarted: "Create an account",
       language: "Language",
       pricing: "Pricing",
@@ -85,7 +86,7 @@ export const welcomeTranslations = {
           ],
           name: "Business",
           period: "per month",
-          price: "49 €",
+          price: "$49",
         },
         free: {
           badge: "To try out",
@@ -100,7 +101,7 @@ export const welcomeTranslations = {
           ],
           name: "Discovery",
           period: "Free during beta",
-          price: "0 €",
+          price: "$0",
         },
         pro: {
           badge: "Most Popular",
@@ -116,7 +117,7 @@ export const welcomeTranslations = {
           ],
           name: "Pro",
           period: "per month",
-          price: "19 €",
+          price: "$19",
         },
       },
       subtitle:
@@ -170,7 +171,7 @@ export const welcomeTranslations = {
       explanation:
         "Each Way sets a working priority for the squad: speed, exploration, analysis or robustness. Product capabilities remain the same, and you can change your choice at any time.",
       tag: "Working approaches",
-      title: "Choose the approach that fits your project",
+      title: "Choose the Way you want to follow",
       ways: {
         hunter: {
           desc: "Compare options, review dependencies and select technical approaches that fit the project's constraints.",
@@ -205,12 +206,12 @@ export const welcomeTranslations = {
   },
   es: {
     estimator: {
-      businessPlan: "Business Equipo (49 € / mes - 4 000 pts)",
+      businessPlan: "Business Equipo ($49 / mes - 4 000 pts)",
       estimatedNeed: "Necesidad total estimada:",
-      freePlan: "Descubrimiento (0 € / 200 pts)",
+      freePlan: "Descubrimiento ($0 / 200 pts)",
       perMonth: "pts / mes",
-      proBoostPlan: "Pro (19 € / mes - 2 500 pts)",
-      proStandardPlan: "Pro (19 € / mes - 2 500 pts)",
+      proBoostPlan: "Pro ($19 / mes - 2 500 pts)",
+      proStandardPlan: "Pro ($19 / mes - 2 500 pts)",
       recommendedFormula: "Fórmula recomendada: ",
       simpleLabel: "Misiones simples (retoques, preguntas, componentes):",
       simpleUnit: "mes",
@@ -263,6 +264,7 @@ export const welcomeTranslations = {
     nav: {
       about: "Acerca de",
       docs: "Documentación",
+      faq: "FAQ",
       getStarted: "Crear una cuenta",
       language: "Idioma",
       pricing: "Precios",
@@ -288,7 +290,7 @@ export const welcomeTranslations = {
           ],
           name: "Business",
           period: "por mes",
-          price: "49 €",
+          price: "$49",
         },
         free: {
           badge: "Para probar",
@@ -303,7 +305,7 @@ export const welcomeTranslations = {
           ],
           name: "Descubrimiento",
           period: "Gratis para siempre",
-          price: "0 €",
+          price: "$0",
         },
         pro: {
           badge: "Más Popular",
@@ -319,7 +321,7 @@ export const welcomeTranslations = {
           ],
           name: "Pro",
           period: "por mes",
-          price: "19 €",
+          price: "$19",
         },
       },
       subtitle:
@@ -374,7 +376,7 @@ export const welcomeTranslations = {
       explanation:
         "Cada Vía establece una prioridad de trabajo para el escuadrón: velocidad, exploración, análisis o solidez. Las capacidades del producto son las mismas y puedes cambiar tu elección cuando quieras.",
       tag: "Enfoques de trabajo",
-      title: "Elige el enfoque adecuado para tu proyecto",
+      title: "Elige el Camino que quieres seguir",
       ways: {
         hunter: {
           desc: "Compara opciones, revisa dependencias y elige soluciones técnicas acordes con los requisitos del proyecto.",
@@ -409,12 +411,12 @@ export const welcomeTranslations = {
   },
   fr: {
     estimator: {
-      businessPlan: "Business (4 000 Power / mois)",
+      businessPlan: "Business ($49 / mois - 4 000 Power)",
       estimatedNeed: "Besoin total estimé :",
-      freePlan: "Découverte (0 € / 200 pts)",
+      freePlan: "Découverte ($0 / 200 pts)",
       perMonth: "pts / mois",
-      proBoostPlan: "Pro (19 € / mois - 2 500 pts)",
-      proStandardPlan: "Pro (19 € / mois - 2 500 pts)",
+      proBoostPlan: "Pro ($19 / mois - 2 500 pts)",
+      proStandardPlan: "Pro ($19 / mois - 2 500 pts)",
       recommendedFormula: "Formule recommandée : ",
       simpleLabel: "Missions simples (retouches, questions, composants) :",
       simpleUnit: "mois",
@@ -467,6 +469,7 @@ export const welcomeTranslations = {
     nav: {
       about: "À propos",
       docs: "Documentation",
+      faq: "FAQ",
       getStarted: "Créer un compte",
       language: "Langue",
       pricing: "Tarifs",
@@ -492,7 +495,7 @@ export const welcomeTranslations = {
           ],
           name: "Business",
           period: "par mois",
-          price: "49 €",
+          price: "$49",
         },
         free: {
           badge: "Pour tester",
@@ -507,7 +510,7 @@ export const welcomeTranslations = {
           ],
           name: "Découverte",
           period: "Gratuit à vie",
-          price: "0 €",
+          price: "$0",
         },
         pro: {
           badge: "Le plus populaire",
@@ -523,7 +526,7 @@ export const welcomeTranslations = {
           ],
           name: "Pro",
           period: "par mois",
-          price: "19 €",
+          price: "$19",
         },
       },
       subtitle:
@@ -577,7 +580,7 @@ export const welcomeTranslations = {
       explanation:
         "Chaque Voie définit une priorité de travail pour l’escouade : rapidité, exploration, analyse ou robustesse. Les capacités du produit restent les mêmes, et vous pouvez modifier votre choix à tout moment.",
       tag: "Approches de travail",
-      title: "Choisissez l’approche adaptée à votre projet",
+      title: "Choisissez la voie que vous voulez suivre",
       ways: {
         hunter: {
           desc: "Pour comparer les options, examiner les dépendances et privilégier des choix techniques adaptés aux contraintes du projet.",

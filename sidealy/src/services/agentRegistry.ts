@@ -471,95 +471,18 @@ export function routeRun(
 
   const leader = wayAgents[0]; // Minato / Erza / Netero / Daniel
   const builder = wayAgents[1]; // Naruto / Natsu / Gon / Kevin
-  const architect = wayAgents[2]; // Sasuke / Lucie / Killua / Leslie
-  const qa = wayAgents[4]; // Shikamaru / Mirajane / Leolio / Maya
+  const qa = wayAgents[4]; // Shikamaru / Mirajane / Killua / Maya
 
-  // 2. Détection de question / explication simple -> Run SOLO
-  const isQuestion =
-    text.endsWith("?") ||
-    /^(comment|pourquoi|qu'est-ce|qu'est ce|quelle|quel|explique|peux-tu m'expliquer|peux tu m'expliquer|c'est quoi|dis-moi|dis moi|how|why|what|can you explain|explain|tell me|is it|what's|whats)/i.test(
+  // Continuité Lead unique : en conversation et sur une tâche ciblée,
+  // un seul Lead persistant reste aux commandes sans changer d'agent à chaque mot-clé,
+  // sauf mention explicite (@nom) ou réelle production d'envergure (mode produce).
+  const isFullSquadProduce =
+    options?.mode === "produce" &&
+    /(application complète|projet complet|site entier|saas|plateforme|mvp|full app|complete app|entire app|full application|web app|platform|dashboard|gestion de tâches)/i.test(
       lower
     );
 
-  const isShortOrGeneral =
-    text.length < 90 &&
-    !/(construis|crée|génère|développe|fais-moi une application|application complète|nouveau projet|refais tout|build|create|generate|develop|make|scaffold|code|implement|add|update|modify|change)/i.test(
-      lower
-    );
-
-  if (isQuestion || isShortOrGeneral || options?.mode === "chat") {
-    // Choix de l'agent solo selon la thématique
-    if (
-      /(style|css|couleur|color|theme|tailwind|ui|ux|bouton|button|design|charte|police|font|layout)/i.test(
-        lower
-      )
-    ) {
-      const designer =
-        wayAgents.find((a) => a.role.toLowerCase().includes("designer")) ||
-        wayAgents[3];
-      return {
-        agents: [designer],
-        mode: "solo",
-        reason: isEn
-          ? `Interface and design clarification entrusted to ${designer.name}.`
-          : `Explication ciblée sur l'interface et le design confiée à ${designer.name}.`,
-      };
-    }
-
-    if (
-      /(architecture|base de données|database|sql|supabase|sécurité|security|schéma|schema|api|modèle|model|table|backend)/i.test(
-        lower
-      )
-    ) {
-      return {
-        agents: [architect],
-        mode: "solo",
-        reason: isEn
-          ? `Architecture and data model inquiry handled by ${architect.name}.`
-          : `Question d'architecture et de modèle de données traitée par ${architect.name}.`,
-      };
-    }
-
-    if (
-      /(bug|erreur|error|faille|crash|test|pourquoi ça marche pas|why doesn't|broken|issue|régression|regression)/i.test(
-        lower
-      )
-    ) {
-      return {
-        agents: [qa],
-        mode: "solo",
-        reason: isEn
-          ? `Problem analysis and diagnostics entrusted to ${qa.name}.`
-          : `Analyse de problème et diagnostic confiés à ${qa.name}.`,
-      };
-    }
-
-    // Par défaut pour une question technique : l'ingénieur full-stack
-    return {
-      agents: [builder],
-      mode: "solo",
-      reason: isEn
-        ? `Direct targeted technical response taken by ${builder.name}.`
-        : `Réponse technique directe et ciblée prise en charge par ${builder.name}.`,
-    };
-  }
-
-  // 3. Dépendances réelles pour Run en Équipe
-  const needsDesignAndCode =
-    /(créer|faire|construis|génère|développe|build|create|make|generate|design)/i.test(
-      lower
-    ) &&
-    /(bouton|page|composant|interface|écran|modal|tableau de bord|navbar|button|component|sidebar|dashboard|screen|modal|header|card)/i.test(
-      lower
-    );
-
-  const needsFullApp =
-    /(application complète|projet complet|site entier|saas|plateforme|mvp|full app|complete app|entire app|full application|web app|platform|dashboard)/i.test(
-      lower
-    ) || options?.mode === "produce";
-
-  if (needsFullApp) {
-    // 3 agents max : Chef d'équipe pour cadrer -> Builder pour coder -> QA pour vérifier
+  if (isFullSquadProduce) {
     return {
       agents: [leader, builder, qa],
       leader,
@@ -570,25 +493,12 @@ export function routeRun(
     };
   }
 
-  if (needsDesignAndCode) {
-    // 2 agents : Architecte/Designer pour poser le contrat -> Builder pour réaliser
-    return {
-      agents: [leader, builder],
-      leader,
-      mode: "équipe",
-      reason: isEn
-        ? `Design and implementation dependency: coordination ${leader.name} → ${builder.name}.`
-        : `Dépendance conception puis implémentation : coordination ${leader.name} → ${builder.name}.`,
-    };
-  }
-
-  // Défaillance / Cas par défaut : Solo avec l'Ingénieur Full-Stack
   return {
     agents: [builder],
     mode: "solo",
     reason: isEn
-      ? `Direct ownership by ${builder.name} (${builder.role}).`
-      : `Prise en charge directe par ${builder.name} (${builder.role}).`,
+      ? `Persistent Lead agent: ${builder.name} (${builder.role}).`
+      : `Interlocuteur principal continu : ${builder.name} (${builder.role}).`,
   };
 }
 

@@ -12,7 +12,9 @@ export type IdealyRoute = {
   lane: RouteLane;
   depth: RouteDepth;
   /** Agents mobilisés (clés de rôle). Vide pour la discussion rapide. */
-  agents: ReadonlyArray<"chief" | "builder" | "designer" | "specialist" | "reviewer">;
+  agents: ReadonlyArray<
+    "chief" | "builder" | "designer" | "specialist" | "reviewer"
+  >;
   /** Points de Power facturés si la mission aboutit. 0 pour la discussion rapide. */
   powerPoints: 0 | 10 | 50;
   /** Score de complexité (0 à 10+), pour le diagnostic. */
@@ -23,22 +25,71 @@ export type IdealyRoute = {
 type Signal = { pattern: RegExp; weight: number; reason: string };
 
 const SIGNALS: Signal[] = [
-  { pattern: /\b(auth|authentification|login|connexion|inscription|oauth|sso|mot de passe)\b/i, weight: 2, reason: "authentification" },
-  { pattern: /\b(base de donn[ée]es|database|supabase|postgres|firebase|sql|backend|api|serveur)\b/i, weight: 2, reason: "données / backend" },
-  { pattern: /\b(paiement|payment|stripe|abonnement|subscription|checkout|facturation)\b/i, weight: 2, reason: "paiements" },
-  { pattern: /\b(temps r[ée]el|realtime|websocket|chat en direct|notifications?)\b/i, weight: 2, reason: "temps réel" },
-  { pattern: /\b(admin|dashboard|tableau de bord|back-?office|crm|erp|marketplace|saas|e-?commerce)\b/i, weight: 2, reason: "produit complet" },
-  { pattern: /\b(plusieurs pages|multi-?pages?|pages?|[ée]crans?|routes?|navigation)\b/i, weight: 1, reason: "plusieurs écrans" },
-  { pattern: /\b(mobile|ios|android|pwa|responsive)\b/i, weight: 1, reason: "multi-plateforme" },
-  { pattern: /\b(r[ôo]les?|permissions?|multi-?utilisateurs?|[ée]quipe|collaboration)\b/i, weight: 1, reason: "rôles et équipes" },
-  { pattern: /\b(upload|fichiers?|images?|pdf|export|import|csv)\b/i, weight: 1, reason: "fichiers" },
-  { pattern: /\b(ia|intelligence artificielle|chatbot|llm|openai|gemini|recommandation)\b/i, weight: 1, reason: "fonctions IA" },
+  {
+    pattern:
+      /\b(auth|authentification|login|connexion|inscription|oauth|sso|mot de passe)\b/i,
+    weight: 2,
+    reason: "authentification",
+  },
+  {
+    pattern:
+      /\b(base de donn[ée]es|database|supabase|postgres|firebase|sql|backend|api|serveur)\b/i,
+    weight: 2,
+    reason: "données / backend",
+  },
+  {
+    pattern:
+      /\b(paiement|payment|stripe|abonnement|subscription|checkout|facturation)\b/i,
+    weight: 2,
+    reason: "paiements",
+  },
+  {
+    pattern:
+      /\b(temps r[ée]el|realtime|websocket|chat en direct|notifications?)\b/i,
+    weight: 2,
+    reason: "temps réel",
+  },
+  {
+    pattern:
+      /\b(admin|dashboard|tableau de bord|back-?office|crm|erp|marketplace|saas|e-?commerce)\b/i,
+    weight: 2,
+    reason: "produit complet",
+  },
+  {
+    pattern:
+      /\b(plusieurs pages|multi-?pages?|pages?|[ée]crans?|routes?|navigation)\b/i,
+    weight: 1,
+    reason: "plusieurs écrans",
+  },
+  {
+    pattern: /\b(mobile|ios|android|pwa|responsive)\b/i,
+    weight: 1,
+    reason: "multi-plateforme",
+  },
+  {
+    pattern:
+      /\b(r[ôo]les?|permissions?|multi-?utilisateurs?|[ée]quipe|collaboration)\b/i,
+    weight: 1,
+    reason: "rôles et équipes",
+  },
+  {
+    pattern: /\b(upload|fichiers?|images?|pdf|export|import|csv)\b/i,
+    weight: 1,
+    reason: "fichiers",
+  },
+  {
+    pattern:
+      /\b(ia|intelligence artificielle|chatbot|llm|openai|gemini|recommandation)\b/i,
+    weight: 1,
+    reason: "fonctions IA",
+  },
 ];
 
-const SMALL_SIGNALS = /\b(landing|page d'accueil|portfolio|vitrine|une seule page|one[- ]page|compteur|todo|to-do|calculatrice|formulaire|bouton|composant|carte|prototype simple)\b/i;
+const SMALL_SIGNALS =
+  /\b(landing|page d'accueil|portfolio|vitrine|une seule page|one[- ]page|compteur|todo|to-do|calculatrice|formulaire|bouton|composant|carte|prototype simple)\b/i;
 
 const AGENT_SETS = {
-  focused: ["builder", "reviewer"],
+  focused: ["builder"],
   squad: ["chief", "builder", "designer", "specialist", "reviewer"],
 } as const;
 
@@ -51,7 +102,14 @@ export function routeIdealyRequest(input: {
 }): IdealyRoute {
   const { prompt, intent } = input;
   if (intent !== "EXECUTION") {
-    return { lane: "quick", depth: "direct", agents: [], powerPoints: 0, score: 0, reasons: ["discussion ou idée : réponse directe"] };
+    return {
+      lane: "quick",
+      depth: "direct",
+      agents: [],
+      powerPoints: 0,
+      score: 0,
+      reasons: ["discussion ou idée : réponse directe"],
+    };
   }
 
   const reasons: string[] = [];
@@ -81,7 +139,21 @@ export function routeIdealyRequest(input: {
   }
 
   if (score >= 4) {
-    return { lane: "build", depth: "squad", agents: AGENT_SETS.squad, powerPoints: 50, score, reasons };
+    return {
+      lane: "build",
+      depth: "squad",
+      agents: AGENT_SETS.squad,
+      powerPoints: 50,
+      score,
+      reasons,
+    };
   }
-  return { lane: "build", depth: "focused", agents: AGENT_SETS.focused, powerPoints: 10, score, reasons: reasons.length ? reasons : ["mission simple"] };
+  return {
+    lane: "build",
+    depth: "focused",
+    agents: AGENT_SETS.focused,
+    powerPoints: 10,
+    score,
+    reasons: reasons.length ? reasons : ["mission simple"],
+  };
 }

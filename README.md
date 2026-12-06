@@ -38,9 +38,10 @@ Power est l’unité de ressources suivie par le serveur. Chakra, Mana, Nen et �
 
 | Offre affichée | Tarif indicatif | Allocation mensuelle prévue | Plafond du portefeuille |
 |---|---:|---:|---:|
-| Découverte (Free) | 0 € | 200 Power Points | 250 |
-| Pro | 19 € / mois | 2 500 Power Points | 3 500 |
-| Business / Team | 49 € / mois | 4 000 Power Points | 7 000 |
+| Découverte (Free) | $0 | 200 Power Points | 250 |
+| Pro | $19 / mois | 2 500 Power Points | 3 500 |
+| Business / Team | $49 / mois | 4 000 Power Points | 7 000 |
+| Enterprise | Sur devis | Sur devis | Sur devis |
 
 Pendant la bêta, aucun paiement n’est demandé. Les tarifs sont indicatifs et la facturation n’est pas considérée comme ouverte tant que les modalités définitives ne sont pas communiquées et activées. La consommation Power dépend de l’action et du travail demandé ; les allocations ne sont pas une promesse de coût fixe par mission.
 

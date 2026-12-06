@@ -64,24 +64,24 @@ const DEFAULT_MESSAGES: Message[] = [];
 function migrateDemoContent(): void {
   try {
     const messages = JSON.parse(
-      safeGet(STORAGE_KEYS.MESSAGES) || "[]",
+      safeGet(STORAGE_KEYS.MESSAGES) || "[]"
     ) as Message[];
     const conversations = JSON.parse(
-      safeGet(STORAGE_KEYS.CONVERSATIONS) || "[]",
+      safeGet(STORAGE_KEYS.CONVERSATIONS) || "[]"
     ) as Conversation[];
     const artifacts = JSON.parse(
-      safeGet(STORAGE_KEYS.ARTIFACTS) || "[]",
+      safeGet(STORAGE_KEYS.ARTIFACTS) || "[]"
     ) as Artifact[];
     const cleanMessages = messages.filter(
-      (message) => !["msg-1", "msg-2"].includes(message.id),
+      (message) => !["msg-1", "msg-2"].includes(message.id)
     );
     const cleanArtifacts = artifacts.filter(
-      (artifact) => artifact.id !== "art-charter",
+      (artifact) => artifact.id !== "art-charter"
     );
     const cleanConversations = conversations.map((conversation) =>
       conversation.id === "conv-welcome"
         ? { ...conversation, isPinned: false, title: "Nouvelle conversation" }
-        : conversation,
+        : conversation
     );
     if (cleanMessages.length !== messages.length)
       safeSet(STORAGE_KEYS.MESSAGES, JSON.stringify(cleanMessages));
@@ -166,9 +166,7 @@ export const StorageService = {
 
   loadTheme(): Theme {
     const raw = safeGet(STORAGE_KEYS.THEME) as Theme;
-    return raw === "light" || raw === "dark" || raw === "system"
-      ? raw
-      : "dark";
+    return raw === "light" || raw === "dark" || raw === "system" ? raw : "dark";
   },
 
   saveActiveConversationId(conversationId: string): void {
@@ -194,10 +192,10 @@ export const StorageService = {
         messages.map((message) => ({
           ...message,
           attachments: message.attachments?.map(
-            ({ file: _file, ...attachment }) => attachment,
+            ({ file: _file, ...attachment }) => attachment
           ),
-        })),
-      ),
+        }))
+      )
     );
   },
 
@@ -207,5 +205,16 @@ export const StorageService = {
 
   saveTheme(theme: Theme): void {
     safeSet(STORAGE_KEYS.THEME, theme);
+  },
+
+  clearActiveSessionState(): void {
+    try {
+      if (typeof window !== "undefined" && window.localStorage) {
+        window.localStorage.removeItem(STORAGE_KEYS.ACTIVE_CONVERSATION);
+      }
+      delete memoryStore[STORAGE_KEYS.ACTIVE_CONVERSATION];
+    } catch {
+      delete memoryStore[STORAGE_KEYS.ACTIVE_CONVERSATION];
+    }
   },
 };

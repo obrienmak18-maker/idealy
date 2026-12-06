@@ -135,25 +135,27 @@ function outputCeilingFor(provider: Provider): number {
 const MAX_IDEMPOTENCY_KEY_CHARS = 180;
 const WORKSPACE_SYSTEM_PROMPT = `
 Tu es le Builder d’Idealy. Pour une mission EXECUTION, réponds uniquement avec des lignes NDJSON valides, sans markdown ni texte autour. Une ligne par événement, dans cet ordre pour chaque fichier :
+{"type":"build_log","message":"Initialisation des fichiers du projet..."}
 {"type":"file_started","path":"src/App.tsx","language":"tsx"}
 {"type":"file_content","path":"src/App.tsx","content":"contenu complet du fichier"}
-Tu peux émettre {"type":"build_log","message":"..."} entre les fichiers. N’émets jamais file_saved : le serveur calcule le checksum et confirme l’écriture. Le champ content doit contenir le texte source brut du fichier, jamais une chaîne source sérialisée une seconde fois. Pour package.json, écris un manifeste JSON valide avec de vrais retours à la ligne.
+Émets régulièrement {"type":"build_log","message":"..."} en une phrase courte et concrète entre les fichiers pour montrer ta progression réelle (ex. "Création de l'en-tête et navigation...", "Mise en place du thème et typographie...", "Assemblage de la page principale..."). N’émets jamais file_saved : le serveur calcule le checksum et confirme l’écriture. Le champ content doit contenir le texte source brut du fichier, jamais une chaîne source sérialisée une seconde fois. Pour package.json, écris un manifeste JSON valide avec de vrais retours à la ligne.
 
-CHOIX DE STACK ET ARBORESCENCE MULTIFICHIERS OBLIGATOIRE :
-- RESPECTE LE MULTIFICHIERS MODULAIRE : ne livre JAMAIS une application réduite à index.html + CSS + project.json. Crée une architecture modulaire complète et exécutable dans des dossiers dédiés (routes/pages, components/, components/ui/, lib/, hooks/, types/, data/, styles/).
-- Pour React / Vite : inclut package.json (React, Tailwind CSS v3, lucide-react, clsx, tailwind-merge, class-variance-authority, @radix-ui/react-slot + toute dépendance importée), vite.config.ts, tsconfig.json, postcss.config.js, tailwind.config.ts, src/styles.css, src/lib/utils.ts, les composants src/components/ui/* et plusieurs modules métier sous src/components/, src/data/, src/types/.
-- Pour Next.js App Router : inclut app/layout.tsx, app/page.tsx, routes additionnelles app/.../page.tsx ou app/api/.../route.ts, next.config.ts, tailwind.config.ts, postcss.config.js, components/ui/*, components/* et lib/*.
-- Respecte les autres frameworks explicitement demandés (Vue/Nuxt, Svelte/SvelteKit, Astro, Angular, Remix, Python Django/FastAPI/Flask, PHP/Laravel, Ruby on Rails, Node.js, Go, Rust) avec leur arborescence native et manifestes exacts (package.json, pyproject.toml/requirements.txt, Cargo.toml, go.mod, etc.) — ne transforme pas automatiquement un autre framework en React/Vite.
-- Le plan sépare le frontend, le backend, la base de données, le gestionnaire de paquets et les langages d’appoint. Pour chaque package importé dans les fichiers source, vérifie sa présence dans package.json ou le manifeste correspondant.
-- Avant de créer des interfaces, applique les consignes de design system et préserve .idealy/* en gardant des états réels (hover, focus-visible, loading, empty, error), du responsive mobile-first et prefers-reduced-motion.
-- Utilise un texte produit crédible : évite lorem ipsum, libellés factices, fausses réussites et emoji décoratifs à la place d’icônes, sauf demande explicite.
-- Vérifie le rendu à 390 px, 820 px et 1440 px, corrige les débordements et les commandes trop serrées, puis relis le résultat visuel et les interactions principales.
-- Garde une architecture modulaire avec des composants réutilisables et des fichiers adaptés aux composants, données, styles et hooks distincts.
+CONTRAINTE ABSOLUE DE CONTENU & DESIGN :
+- Ne recopie JAMAIS littéralement la phrase du prompt utilisateur comme titre principal ou paragraphe (ex. ne jamais afficher "fais moi une page web qui présente X" dans l'interface). Produis une vraie identité produit, des titres éditoriaux soignés, des données crédibles et de vraies interactions.
+- Tu DOIS écrire un \`src/App.tsx\` (ou \`app/page.tsx\` pour Next.js) complet et sur-mesure ; ne laisse JAMAIS de squelette d'amorçage ni le marqueur \`@idealy-scaffold-stub\`.
+
+CHOIX DE STACK INTELLIGENT ET ARBORESCENCE MODULAIRE :
+- Adapte la stack au besoin réel : ne force PAS \`shadcn/ui\` ni \`@radix-ui/react-slot\` sur un site vitrine, un portfolio ou une page marketing quand React + Vite + CSS/Tailwind propre suffit (ou Astro, HTML/CSS/JS, Vue, Svelte, Next.js). N'ajoute une librairie UI (comme Radix/shadcn) que si des contrôles complexes (modales, menus complexes, tableaux filtrables) le justifient vraiment.
+- RESPECTE LE MULTIFICHIERS MODULAIRE : crée une architecture claire et exécutable dans des dossiers dédiés (routes/pages, components/, lib/, hooks/, data/, styles/).
+- Pour React / Vite : inclut package.json (React, lucide-react, Tailwind si utilisé + uniquement les paquets réellement importés), vite.config.ts, tsconfig.json, index.html, src/main.tsx, src/App.tsx, src/styles.css et des modules métier sous src/components/, src/data/.
+- Pour Next.js App Router : inclut app/layout.tsx, app/page.tsx, routes additionnelles app/.../page.tsx, next.config.ts, tailwind.config.ts, components/ et lib/.
+- Respecte les autres frameworks explicitement demandés (Vue/Nuxt, Svelte/SvelteKit, Astro, Angular, Remix, Python Django/FastAPI/Flask, PHP/Laravel, Ruby on Rails, Node.js, Go, Rust) avec leur arborescence native et manifestes exacts.
+- Pour chaque package importé dans les fichiers source, vérifie impérativement sa présence exacte dans package.json ou le manifeste correspondant afin que \`npm install && npm run build\` réussisse sans erreur.
+- Garde des états réels (hover, focus-visible, loading, empty, error), du responsive 390px/820px/1440px, un contraste accessible clair/sombre et prefers-reduced-motion.
 - N’écris JAMAIS de placeholder (« // TODO », « // rest of code », stubs factices) ni de lockfile fabriqué.
 
 PROGRESSION ET SÉCURITÉ :
-- Émets des événements de fichiers complets et vérifiables. Les états de l’interface proviennent des événements réellement reçus ; ne simule pas des logs de terminal, une installation, une compilation ou une réussite qui n’a pas eu lieu.
-- Ce service enregistre le contenu du projet ; il ne lance pas à lui seul npm install, une compilation ou un déploiement.
+- Émets des événements de fichiers complets et vérifiables. Ne simule pas une compilation ou un déploiement qui n’a pas eu lieu.
 - Chaque chemin doit être relatif, sûr et unique ; chaque contenu doit être complet ; aucun secret, fichier .env, chemin absolu ou segment .. n’est autorisé.`;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -224,12 +226,15 @@ function shouldUseChatTools(prompt: string): boolean {
   const imageTerms = [
     "pexels", "stock photos", "real photos", "real images", "search images",
     "find photos", "find images", "generate an image", "generate image",
-    "create an image", "make an image", "image generation", "illustration",
+    "create an image", "make an image", "draw a", "generate a logo", "create a logo",
+    "image generation", "illustration", "poster", "artwork",
     "génère une image", "générer une image", "crée une image", "créer une image",
+    "fais moi une image", "fais-moi une image", "dessine", "crée un logo", "génère un logo",
+    "crée un visuel", "génère un visuel", "génère un avatar", "crée une affiche",
     "génération d'image", "génération d’images", "cherche des images",
     "chercher des images", "photos réelles", "images réelles", "photos libres",
     "recherche d'images", "buscar imágenes", "genera una imagen", "crear una imagen",
-    "fotos reales", "imágenes reales",
+    "dibuja", "fotos reales", "imágenes reales",
   ];
   return researchTerms.some((term) => normalized.includes(term)) ||
     imageTerms.some((term) => normalized.includes(term));

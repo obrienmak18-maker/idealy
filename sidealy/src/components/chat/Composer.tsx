@@ -1546,14 +1546,34 @@ export const Composer: React.FC<ComposerProps> = ({
           <div
             aria-busy={dictationCancelable}
             aria-live="polite"
-            className="flex min-h-8 items-center justify-between gap-2 px-3 pb-1 text-xs text-[var(--dsw-alias-label-secondary)]"
+            className="mx-3 mb-1.5 flex min-h-9 items-center justify-between gap-3 rounded-xl border border-[var(--idealy-teal-petrol)]/25 bg-[var(--idealy-teal-petrol)]/8 px-3 py-1.5 text-xs text-[var(--dsw-alias-label-primary)]"
             role="status"
           >
-            <span className="min-w-0 truncate">{dictationStatus}</span>
+            <div className="flex min-w-0 items-center gap-2.5">
+              {dictationActive && (
+                <div
+                  aria-hidden="true"
+                  className="flex h-4 items-center gap-0.5"
+                >
+                  {[0.45, 0.85, 1, 0.72, 0.5].map((scale, idx) => (
+                    <span
+                      className="w-0.5 rounded-full bg-[var(--idealy-teal-petrol)] transition-[height] duration-75"
+                      key={idx}
+                      style={{
+                        height: `${Math.max(4, Math.round(4 + dictationLevel * 12 * scale))}px`,
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
+              <span className="min-w-0 truncate font-medium">
+                {dictationStatus}
+              </span>
+            </div>
             {dictationCancelable && (
               <button
                 aria-label={t("voice.cancel")}
-                className="shrink-0 rounded-md px-2 py-1 text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--idealy-teal-petrol)]"
+                className="shrink-0 rounded-lg border border-border-subtle/70 bg-surface-card/70 px-2.5 py-1 text-[11px] font-medium text-[var(--dsw-alias-label-secondary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--idealy-teal-petrol)]"
                 onClick={cancelDictation}
                 type="button"
               >
@@ -1684,6 +1704,10 @@ export const Composer: React.FC<ComposerProps> = ({
                             const isVerified = verifiedConnectorIds.has(
                               connector.id
                             );
+                            const needsOAuthConnect =
+                              connector.auth === "oauth2" &&
+                              !isVerified &&
+                              connectorStatusState === "ready";
                             return (
                               <button
                                 className={`flex w-full items-center justify-between py-1.5 px-2 rounded-lg text-xs transition-colors ${
@@ -1692,15 +1716,31 @@ export const Composer: React.FC<ComposerProps> = ({
                                     : "bg-[var(--dsw-alias-bg-layer-1)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] text-text-main"
                                 }`}
                                 key={connector.id}
-                                onClick={() => toggleConnector(connector.id)}
+                                onClick={() => {
+                                  if (needsOAuthConnect) {
+                                    setAddMenuOpen(false);
+                                    setConnectorsSubmenuOpen(false);
+                                    const startUrl = `/api/idealy/connectors/start?provider=${encodeURIComponent(connector.id)}&returnTo=${encodeURIComponent(window.location.pathname || "/studio")}`;
+                                    window.location.assign(startUrl);
+                                    return;
+                                  }
+                                  toggleConnector(connector.id);
+                                }}
                                 type="button"
                               >
                                 <div className="flex items-center gap-2">
-                                  <div className="grid h-4 w-4 place-items-center">
+                                  <div className="relative grid h-4 w-4 place-items-center">
                                     {getConnectorBrandLogo(
                                       connector.id,
                                       "h-3.5 w-3.5",
                                       14
+                                    )}
+                                    {(isVerified ||
+                                      connector.auth !== "oauth2") && (
+                                      <span
+                                        aria-hidden="true"
+                                        className="absolute -bottom-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-emerald-400 ring-1 ring-[var(--dsw-alias-bg-layer-2)]"
+                                      />
                                     )}
                                   </div>
                                   <span className="font-medium">
@@ -1711,7 +1751,11 @@ export const Composer: React.FC<ComposerProps> = ({
                                   className={`text-[10px] font-semibold flex items-center gap-1 ${
                                     isAttached
                                       ? "text-emerald-400"
-                                      : "text-text-muted"
+                                      : needsOAuthConnect
+                                        ? "text-amber-400"
+                                        : isVerified
+                                          ? "text-emerald-400/90"
+                                          : "text-text-muted"
                                   }`}
                                 >
                                   {getConnectorStatusLabel(

@@ -79,6 +79,7 @@ interface AppContextValue {
 
   // Modals & Navigation
   isCommandPaletteOpen: boolean;
+  isLoadingActiveMessages: boolean;
   isLoadingConversations: boolean;
   isMobileDrawerOpen: boolean;
   isSettingsOpen: boolean;
@@ -521,10 +522,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   const abortControllerRef = useRef<AbortController | null>(null);
   const missionStartsRef = useRef<Set<string>>(new Set());
   const historyLoadsRef = useRef<Set<string>>(new Set());
+  const remoteConversationIdsRef = useRef<Set<string>>(new Set());
   const [historyReady, setHistoryReady] = useState(false);
   const [historyCursor, setHistoryCursor] = useState<string | null>(null);
   const [conversationsHasMore, setConversationsHasMore] = useState(false);
   const [isLoadingConversations, setIsLoadingConversations] = useState(false);
+  const [isLoadingActiveMessages, setIsLoadingActiveMessages] = useState(false);
 
   // Active items resolution
   const activeSpace = spaces.find((s) => s.id === activeSpaceId) || spaces[0];
@@ -618,6 +621,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         setHistoryCursor(page.cursor);
         setConversationsHasMore(page.hasMore);
         if (page.conversations.length) {
+          for (const conversation of page.conversations) {
+            remoteConversationIdsRef.current.add(conversation.id);
+          }
           setConversations((current) => {
             const currentIds = new Set(
               current.map((conversation) => conversation.id)
@@ -656,6 +662,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       setHistoryCursor(page.cursor);
       setConversationsHasMore(page.hasMore);
       if (page.conversations.length) {
+        for (const conversation of page.conversations) {
+          remoteConversationIdsRef.current.add(conversation.id);
+        }
         setConversations((current) => {
           const currentIds = new Set(
             current.map((conversation) => conversation.id)
@@ -683,9 +692,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       !activeConversation?.id ||
       historyLoadsRef.current.has(activeConversation.id)
     ) {
+      setIsLoadingActiveMessages(false);
       return;
     }
     historyLoadsRef.current.add(activeConversation.id);
+    const hasLocalForConv = messages.some(
+      (message) => message.conversationId === activeConversation.id
+    );
+    const isRemoteConversation = remoteConversationIdsRef.current.has(
+      activeConversation.id
+    );
+    if (isRemoteConversation && !hasLocalForConv) {
+      setIsLoadingActiveMessages(true);
+    }
     let cancelled = false;
     BackendHistoryService.loadMessages(activeConversation.id)
       .then((remoteMessages) => {
@@ -741,6 +760,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       .catch((error) => {
         historyLoadsRef.current.delete(activeConversation.id);
         console.warn("Conversation history sync failed", error);
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoadingActiveMessages(false);
+        }
       });
     return () => {
       cancelled = true;
@@ -1741,6 +1765,173 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
 
     updateMission({ error: undefined, idempotencyKey, status: "building" });
 
+    // Live incremental sync during squad execution so files and 1-line steps
+    // appear progressively in Chat and Code as the backend persists them.
+    let lastSyncedSeq = 0;
+    let pollClosed = false;
+    let pollInFlight = false;
+    const liveStreamedArtifacts = new Map<string, string>();
+    const syncLiveEvents = async () => {
+      if (pollClosed || pollInFlight) {
+        return;
+      }
+      pollInFlight = true;
+      try {
+        const replayRes = await authenticatedFetch(
+          `/api/idealy/missions/${encodeURIComponent(missionId)}/events?afterSequence=${lastSyncedSeq}`,
+          { cache: "no-store", credentials: "same-origin" }
+        );
+        if (!replayRes.ok || pollClosed) {
+          return;
+        }
+        const replay = (await replayRes.json().catch(() => null)) as {
+          events?: Array<{
+            event_type?: string;
+            file_version?: number | null;
+            mission_id?: string;
+            path?: string | null;
+            payload?: Record<string, unknown> | null;
+            sequence?: number;
+          }>;
+          files?: Array<{
+            checksum?: string | null;
+            content?: string;
+            language?: string | null;
+            path?: string;
+            status?: string;
+            version?: number;
+          }>;
+          lastSequence?: number;
+        } | null;
+        if (!replay || pollClosed) {
+          return;
+        }
+        if (
+          typeof replay.lastSequence === "number" &&
+          replay.lastSequence > lastSyncedSeq
+        ) {
+          lastSyncedSeq = replay.lastSequence;
+        }
+        const validFiles = (replay.files ?? []).filter(
+          (f): f is MissionWorkspaceFile =>
+            Boolean(
+              f && typeof f.path === "string" && typeof f.content === "string"
+            )
+        );
+        const mappedEvents: MissionFileActivity[] = (replay.events ?? [])
+          .filter(
+            (
+              ev
+            ): ev is NonNullable<typeof replay.events>[number] & {
+              sequence: number;
+              event_type: string;
+            } =>
+              Boolean(
+                ev &&
+                  typeof ev.sequence === "number" &&
+                  typeof ev.event_type === "string"
+              )
+          )
+          .map((ev) => ({
+            eventType: ev.event_type,
+            missionId: ev.mission_id || missionId,
+            path: ev.path ?? undefined,
+            payload: ev.payload ?? undefined,
+            sequence: ev.sequence,
+          }));
+
+        if (validFiles.length > 0) {
+          const now = Date.now();
+          const nextArtifacts: Artifact[] = validFiles.map((file, index) => {
+            const normPath = file.path
+              .replaceAll("\\", "/")
+              .replace(/^\/+/, "");
+            const id =
+              liveStreamedArtifacts.get(normPath) ??
+              `mission-${missionId}-${normPath}`;
+            liveStreamedArtifacts.set(normPath, id);
+            return {
+              content: file.content,
+              conversationId: sourceMessage.conversationId,
+              createdAt: now + index,
+              id,
+              language: file.language || normPath.split(".").pop() || "text",
+              title: normPath,
+              type: "code",
+            };
+          });
+          const nextArtifactIds = nextArtifacts.map((a) => a.id);
+          setArtifacts((prev) => {
+            const updated = [
+              ...nextArtifacts,
+              ...prev.filter((a) => !nextArtifactIds.includes(a.id)),
+            ];
+            StorageService.saveArtifacts(updated);
+            return updated;
+          });
+          setMessages((prev) => {
+            const updated = prev.map((message) => {
+              if (message.id !== assistantMessageId) return message;
+              const existingEvents = message.fileEvents ?? [];
+              const mergedEvents = [...existingEvents];
+              for (const ev of mappedEvents) {
+                if (
+                  !mergedEvents.some(
+                    (e) =>
+                      e.missionId === ev.missionId && e.sequence === ev.sequence
+                  )
+                ) {
+                  mergedEvents.push(ev);
+                }
+              }
+              return {
+                ...message,
+                artifactIds: [
+                  ...new Set([
+                    ...(message.artifactIds || []),
+                    ...nextArtifactIds,
+                  ]),
+                ],
+                fileEvents: mergedEvents.slice(-24),
+                mission: message.mission
+                  ? { ...message.mission, files: validFiles }
+                  : message.mission,
+              };
+            });
+            StorageService.saveMessages(updated);
+            return updated;
+          });
+        } else if (mappedEvents.length > 0) {
+          setMessages((prev) =>
+            prev.map((message) => {
+              if (message.id !== assistantMessageId) return message;
+              const existingEvents = message.fileEvents ?? [];
+              const mergedEvents = [...existingEvents];
+              for (const ev of mappedEvents) {
+                if (
+                  !mergedEvents.some(
+                    (e) =>
+                      e.missionId === ev.missionId && e.sequence === ev.sequence
+                  )
+                ) {
+                  mergedEvents.push(ev);
+                }
+              }
+              return { ...message, fileEvents: mergedEvents.slice(-24) };
+            })
+          );
+        }
+      } catch {
+        // Non-fatal live replay poll failure
+      } finally {
+        pollInFlight = false;
+      }
+    };
+    const pollTimer = window.setInterval(() => {
+      void syncLiveEvents();
+    }, 1100);
+    void syncLiveEvents();
+
     try {
       const response = await authenticatedFetch(
         `/api/idealy/missions/${encodeURIComponent(missionId)}/squad`,
@@ -1845,15 +2036,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
 
       if (files.length > 0) {
         const createdAt = Date.now();
-        const generatedArtifacts: Artifact[] = files.map((file, index) => ({
-          content: file.content,
-          conversationId: sourceMessage.conversationId,
-          createdAt: createdAt + index,
-          id: `mission-${missionId}-${index}`,
-          language: file.language || file.path.split(".").pop() || "text",
-          title: file.path,
-          type: "code",
-        }));
+        const generatedArtifacts: Artifact[] = files.map((file, index) => {
+          const normPath = file.path.replaceAll("\\", "/").replace(/^\/+/, "");
+          return {
+            content: file.content,
+            conversationId: sourceMessage.conversationId,
+            createdAt: createdAt + index,
+            id: `mission-${missionId}-${normPath}`,
+            language: file.language || normPath.split(".").pop() || "text",
+            title: normPath,
+            type: "code",
+          };
+        });
         const artifactIds = generatedArtifacts.map((artifact) => artifact.id);
         setArtifacts((prev) => {
           const updated = [
@@ -1894,6 +2088,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         status: "planned",
       });
     } finally {
+      pollClosed = true;
+      window.clearInterval(pollTimer);
       missionStartsRef.current.delete(missionId);
       refreshPower();
     }
@@ -1970,6 +2166,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         exportConversation,
         generationStatus,
         isCommandPaletteOpen,
+        isLoadingActiveMessages,
         isLoadingConversations,
         isMobileDrawerOpen,
         isSettingsOpen,

@@ -114,7 +114,7 @@ const plans = [
     id: "free",
     note: "Pour découvrir le workspace et lancer vos premières missions.",
     points: powerPlanPolicy.free.monthlyAllocation,
-    price: PRICING_DISPLAY.free.monthlyEur,
+    price: PRICING_DISPLAY.free.monthlyUsd,
   },
   {
     features: [
@@ -126,7 +126,7 @@ const plans = [
     id: "pro",
     note: "Pour construire, tester et faire évoluer des applications.",
     points: powerPlanPolicy.pro.monthlyAllocation,
-    price: PRICING_DISPLAY.pro.monthlyEur,
+    price: PRICING_DISPLAY.pro.monthlyUsd,
   },
   {
     features: [
@@ -138,7 +138,7 @@ const plans = [
     id: "business",
     note: "Pour les équipes qui développent plusieurs projets en parallèle.",
     points: powerPlanPolicy.business.monthlyAllocation,
-    price: PRICING_DISPLAY.business.monthlyEur,
+    price: PRICING_DISPLAY.business.monthlyUsd,
   },
   {
     features: [
@@ -341,9 +341,9 @@ export function PricingExperience({
           const price = basePrice;
           const annualPrice =
             id === "pro"
-              ? PRICING_DISPLAY.pro.annualEur
+              ? PRICING_DISPLAY.pro.annualUsd
               : id === "business"
-                ? PRICING_DISPLAY.business.annualEur
+                ? PRICING_DISPLAY.business.annualUsd
                 : null;
           const shownPrice =
             price === null
@@ -357,7 +357,7 @@ export function PricingExperience({
               ? id === "enterprise"
                 ? text.quote
                 : text.pendingPrice
-              : `${shownPrice.toFixed(2)} € ${text.perMonth}`;
+              : `$${shownPrice.toFixed(2)} ${text.perMonth}`;
           const billingPlan = id === "business" ? "business" : "pro";
           const params = new URLSearchParams({
             cycle: annual ? "yearly" : "monthly",
@@ -432,14 +432,14 @@ export function PricingExperience({
                         isDialog ? "text-2xl sm:text-3xl" : "text-3xl"
                       )}
                     >
-                      {shownPrice.toFixed(2)} €
+                      ${shownPrice.toFixed(2)}
                     </span>
                     <span className="ml-1 text-xs text-white/45">
                       {text.perMonth}
                     </span>
                     {annual && shownPrice > 0 ? (
                       <span className="mt-1 block text-[11px] leading-4 text-orange-200/80">
-                        {annualPrice?.toFixed(2) ?? "—"} € /{" "}
+                        ${annualPrice?.toFixed(2) ?? "—"} /{" "}
                         {locale === "fr"
                           ? "an"
                           : locale === "es"

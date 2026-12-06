@@ -54,13 +54,25 @@ export function buildNotificationEntries(
   messages: Message[],
   artifacts: Artifact[]
 ): NotificationEntry[] {
-  const entries: NotificationEntry[] = artifacts.map((artifact) => ({
-    artifactId: artifact.id,
-    conversationId: artifact.conversationId,
-    createdAt: artifact.createdAt,
-    id: `artifact:${artifact.id}`,
-    kind: "deliverable",
-  }));
+  // Group build deliverables by conversation so a 35-file app does not spam
+  // 35+ separate deliverable notifications.
+  const deliverableByConversation = new Map<string, NotificationEntry>();
+  for (const artifact of artifacts) {
+    if (!Number.isFinite(artifact.createdAt) || !artifact.conversationId) {
+      continue;
+    }
+    const existing = deliverableByConversation.get(artifact.conversationId);
+    if (!existing || artifact.createdAt >= existing.createdAt) {
+      deliverableByConversation.set(artifact.conversationId, {
+        artifactId: artifact.id,
+        conversationId: artifact.conversationId,
+        createdAt: artifact.createdAt,
+        id: `deliverable-bundle:${artifact.conversationId}`,
+        kind: "deliverable",
+      });
+    }
+  }
+  const entries: NotificationEntry[] = [...deliverableByConversation.values()];
 
   for (const message of messages) {
     if (message.role !== "assistant" || !message.mission) {

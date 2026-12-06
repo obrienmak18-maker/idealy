@@ -4,7 +4,7 @@ import { getMyIdealyOnboardingStatus } from "@/lib/idealy/backend-adapter";
 import type { IdealyWay } from "@/lib/idealy/product-contract";
 import { checkIpRateLimit } from "@/lib/ratelimit";
 
-const LIVE_MODEL = "gemini-3.8-live";
+const LIVE_MODEL = "gemini-4-live";
 const LIVE_SESSION_TOKEN_TTL_MS = 15 * 60 * 1000;
 const LIVE_WEBSOCKET_BASE =
   "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";

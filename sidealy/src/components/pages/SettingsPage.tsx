@@ -28,7 +28,6 @@ import { authenticatedFetch, signOutFirebase } from "../../services/firebase";
 import { usePower } from "../credits/CreditsPill";
 import { useTranslation } from "../../services/i18n";
 import {
-  GEMINI_LIVE_VOICES,
   type GeminiLiveVoiceId,
   getStoredAutoInsertTranscript,
   getStoredVoicePreference,
@@ -39,6 +38,7 @@ import {
   setStoredAutoInsertTranscript,
   setStoredVoicePreference,
   setStoredVoiceStyle,
+  WAY_SIGNATURE_VOICES,
 } from "../../services/liveVoices";
 import {
   type IdealyServiceState,
@@ -544,47 +544,23 @@ export const SettingsPage: React.FC = () => {
   ];
 
   return (
-    <main className="h-full w-full overflow-y-auto px-5 py-8 sm:px-8 lg:px-10 xl:px-12">
-      <div className="mx-auto w-full max-w-[1280px] pb-12">
-        <h1 className="text-3xl font-semibold tracking-tight text-text-main">
-          {t("settings.settingsTitle")}
-        </h1>
-        <p className="mt-2 text-sm leading-6 text-text-muted">
-          {t("settings.subtitle")}
-        </p>
+    <main className="h-full w-full overflow-y-auto px-4 py-6 sm:px-8 lg:px-10 xl:px-12 pb-20">
+      <div className="mx-auto w-full max-w-[1160px] pb-12">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-text-main">
+              {t("settings.settingsTitle")}
+            </h1>
+            <p className="mt-1.5 text-xs sm:text-sm leading-6 text-text-muted">
+              {t("settings.subtitle")}
+            </p>
+          </div>
+        </div>
 
-        <label className="sr-only" htmlFor="settings-section-select">
-          {t("settings.title")}
-        </label>
-        <select
-          className="mt-6 min-h-11 w-full rounded-xl border border-border-subtle bg-bg-surface px-3 text-sm text-text-main focus-ring sm:hidden"
-          id="settings-section-select"
-          onChange={(event) =>
-            openSection(event.target.value as SettingsSection)
-          }
-          value={section}
-        >
-          {(
-            [
-              ["general", t("settings.general")],
-              ["account", t("settings.account")],
-              ["appearance", t("settings.appearance")],
-              ["voice", t("voice.voiceSettings")],
-              ["billing", t("settings.billing")],
-              ["notifications", t("settings.notifications")],
-              ["privacy", t("settings.privacy")],
-              ["data", t("settings.data")],
-              ["shortcuts", t("settings.shortcuts")],
-            ] as const
-          ).map(([id, label]) => (
-            <option key={id} value={id}>
-              {label}
-            </option>
-          ))}
-        </select>
+        {/* Mobile scrollable horizontal pills (replaces cramped select dropdown!) */}
         <nav
           aria-label={t("settings.title")}
-          className="mt-6 hidden gap-1 overflow-x-auto rounded-xl border border-border-subtle bg-bg-surface p-1 scrollbar-none sm:flex"
+          className="mt-5 flex gap-1.5 overflow-x-auto rounded-2xl border border-border-subtle bg-bg-surface p-1.5 scrollbar-none"
         >
           {(
             [
@@ -1126,41 +1102,41 @@ export const SettingsPage: React.FC = () => {
                             way: activeWayKey ?? t("settings.noWay"),
                           })}
                         </p>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                          <div className="p-2 rounded-lg bg-bg-surface border border-border-subtle">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+                          <div className="p-2.5 rounded-xl bg-bg-surface border border-border-subtle">
                             <p className="font-semibold text-text-main truncate">
                               {tiers.free}
                             </p>
-                            <p className="text-[11px] text-text-muted">
-                              0 € {t("settings.month")} · 200
+                            <p className="text-[11px] text-text-muted mt-0.5">
+                              $0 {t("settings.month")} · 200
                             </p>
                           </div>
-                          <div className="p-2 rounded-lg bg-bg-surface border border-border-subtle">
+                          <div className="p-2.5 rounded-xl bg-bg-surface border border-border-subtle">
                             <p className="font-semibold text-text-main truncate">
                               {tiers.pro}
                             </p>
-                            <p className="text-[11px] text-text-muted">
-                              19 € {t("settings.month")} · 2 500
+                            <p className="text-[11px] text-text-muted mt-0.5">
+                              $19 {t("settings.month")} · 2,500
                             </p>
                           </div>
-                          <div className="p-2 rounded-lg bg-bg-surface border border-border-subtle">
+                          <div className="p-2.5 rounded-xl bg-bg-surface border border-border-subtle">
                             <p className="font-semibold text-text-main truncate">
                               {tiers.business}
                             </p>
-                            <p className="text-[11px] text-text-muted">
-                              49 € {t("settings.month")} · 4 000
+                            <p className="text-[11px] text-text-muted mt-0.5">
+                              $49 {t("settings.month")} · 4,000
                             </p>
                           </div>
-                          <div className="p-2 rounded-lg bg-bg-surface border border-border-subtle">
+                          <div className="p-2.5 rounded-xl bg-bg-surface border border-[var(--idealy-teal-petrol)]/35">
                             <p className="font-semibold text-text-main truncate">
                               {tiers.max}
                             </p>
-                            <p className="text-[11px] text-text-muted">
+                            <p className="text-[11px] text-[var(--idealy-teal-petrol)] font-medium mt-0.5">
                               {language === "fr"
-                                ? "Sur devis"
+                                ? "Sur devis · Illimité"
                                 : language === "es"
-                                  ? "A medida"
-                                  : "On quote"}
+                                  ? "A medida · Ilimitado"
+                                  : "Custom quote · Unlimited"}
                             </p>
                           </div>
                         </div>
@@ -1479,7 +1455,7 @@ export const SettingsPage: React.FC = () => {
               </button>
 
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                {GEMINI_LIVE_VOICES.map((voice) => {
+                {WAY_SIGNATURE_VOICES.map((voice) => {
                   const selected =
                     voicePref === voice.id ||
                     (voicePref === "auto" &&

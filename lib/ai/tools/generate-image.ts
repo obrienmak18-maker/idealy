@@ -1,6 +1,9 @@
 import { tool } from "ai";
 import { z } from "zod";
-import { generateFluxImage, type FalImageSize } from "@/lib/idealy/connectors/fal";
+import {
+  generateFluxImage,
+  type FalImageSize,
+} from "@/lib/idealy/connectors/fal";
 
 type GenerateImageOptions = {
   modelId?: string;
@@ -28,51 +31,83 @@ export const generateImage = (options: GenerateImageOptions = {}) =>
       const cleanPrompt = prompt.trim();
       const ratio = aspectRatio || "landscape";
 
-      // 1. If active model is Gemini and GEMINI_API_KEY is configured
-      if (activeModel.includes("gemini") || activeModel.includes("google")) {
-        const geminiKey =
-          process.env.GEMINI_API_KEY?.trim() ||
-          process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim();
-        if (geminiKey) {
+      // 1. Prioritize Gemini Native Image for any agent whenever GEMINI_API_KEY is configured
+      const geminiKey =
+        process.env.GEMINI_API_KEY?.trim() ||
+        process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim();
+      if (geminiKey) {
+        const configuredModel = process.env.GEMINI_IMAGE_MODEL?.trim();
+        const geminiModels = configuredModel
+          ? [
+              configuredModel,
+              "gemini-3.1-flash-image",
+              "gemini-nano-banana-2.1",
+              "gemini-2.5-flash-image",
+            ].filter((item, idx, arr) => arr.indexOf(item) === idx)
+          : [
+              "gemini-3.1-flash-image",
+              "gemini-nano-banana-2.1",
+              "gemini-2.5-flash-image",
+            ];
+        const geminiAspect =
+          ratio === "square" ? "1:1" : ratio === "portrait" ? "3:4" : "16:9";
+        const dims =
+          ratio === "square"
+            ? "1024x1024"
+            : ratio === "portrait"
+              ? "896x1152"
+              : "1344x768";
+
+        for (const modelName of geminiModels) {
           try {
-            const imagenRatio =
-              ratio === "square" ? "1:1" : ratio === "portrait" ? "3:4" : "4:3";
             const res = await fetch(
-              `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=${geminiKey}`,
+              `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
               {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: {
+                  "Content-Type": "application/json",
+                  "x-goog-api-key": geminiKey,
+                },
                 body: JSON.stringify({
-                  instances: [{ prompt: cleanPrompt }],
-                  parameters: {
-                    sampleCount: 1,
-                    aspectRatio: imagenRatio,
-                    outputMimeType: "image/jpeg",
+                  contents: [{ role: "user", parts: [{ text: cleanPrompt }] }],
+                  generationConfig: {
+                    responseModalities: ["TEXT", "IMAGE"],
+                    imageConfig: { aspectRatio: geminiAspect },
                   },
                 }),
                 cache: "no-store",
+                signal: AbortSignal.timeout(28_000),
               }
             );
-            if (res.ok) {
-              const data = await res.json();
-              const b64 = data?.predictions?.[0]?.bytesBase64Encoded;
-              if (b64) {
-                return {
-                  status: "success",
-                  provider: "Gemini / Imagen 3",
-                  prompt: cleanPrompt,
-                  powerCost: 3,
-                  images: [
-                    {
-                      url: `data:image/jpeg;base64,${b64}`,
-                      dimensions: ratio === "square" ? "1024x1024" : "1280x960",
-                    },
-                  ],
+            if (!res.ok) continue;
+            const data = (await res.json()) as {
+              candidates?: Array<{
+                content?: {
+                  parts?: Array<{
+                    inlineData?: { data?: string; mimeType?: string };
+                  }>;
                 };
-              }
+              }>;
+            };
+            const inline = data?.candidates?.[0]?.content?.parts?.find(
+              (part) => part.inlineData?.data
+            )?.inlineData;
+            if (inline?.data) {
+              return {
+                status: "success",
+                provider: `Gemini Native (${modelName})`,
+                prompt: cleanPrompt,
+                powerCost: 3,
+                images: [
+                  {
+                    url: `data:${inline.mimeType || "image/png"};base64,${inline.data}`,
+                    dimensions: dims,
+                  },
+                ],
+              };
             }
           } catch {
-            // Fallback to Fal.ai Flux
+            // Try next Gemini Native Image model or fall back to OpenAI/Fal.ai
           }
         }
       }
@@ -93,21 +128,24 @@ export const generateImage = (options: GenerateImageOptions = {}) =>
                 : ratio === "portrait"
                   ? "1024x1792"
                   : "1792x1024";
-            const res = await fetch("https://api.openai.com/v1/images/generations", {
-              method: "POST",
-              headers: {
-                Authorization: `Bearer ${openaiKey}`,
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({
-                model: "dall-e-3",
-                prompt: cleanPrompt,
-                n: 1,
-                size,
-                quality: "standard",
-              }),
-              cache: "no-store",
-            });
+            const res = await fetch(
+              "https://api.openai.com/v1/images/generations",
+              {
+                method: "POST",
+                headers: {
+                  Authorization: `Bearer ${openaiKey}`,
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  model: "dall-e-3",
+                  prompt: cleanPrompt,
+                  n: 1,
+                  size,
+                  quality: "standard",
+                }),
+                cache: "no-store",
+              }
+            );
             if (res.ok) {
               const data = await res.json();
               const url = data?.data?.[0]?.url;

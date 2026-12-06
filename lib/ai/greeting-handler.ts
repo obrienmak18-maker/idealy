@@ -86,51 +86,43 @@ export function getGreetingReply({
   way?: string | null;
 }): string {
   const nameGreeting = displayName ? ` ${displayName}` : "";
-  const selectedAgent = agentName?.trim();
   const lang = (language ?? "en").toLowerCase().slice(0, 2);
-  const agentIntro = selectedAgent
-    ? lang === "fr"
-      ? `${selectedAgent} prend la parole. `
-      : lang === "es"
-        ? `${selectedAgent} toma la palabra. `
-        : `${selectedAgent} is taking the lead. `
-    : "";
 
   if (lang === "fr") {
     switch (way) {
       case "ninja":
-        return `${agentIntro}Salut${nameGreeting} ! Prêt à avancer à vitesse maximale ? Décrivez l’application ou la fonctionnalité que vous voulez construire.`;
+        return `Salut${nameGreeting} ! Droit au but — décris ce que tu veux construire et on s’y met tout de suite.`;
       case "mage":
-        return `${agentIntro}Bonjour${nameGreeting} ! Quelle idée fascinante ou quel prototype allons-nous concevoir et explorer aujourd’hui ?`;
+        return `Bonjour${nameGreeting} ! Quelle idée ou interface veux-tu façonner aujourd’hui ?`;
       case "hunter":
-        return `${agentIntro}Salut${nameGreeting} ! Prêt à traquer la meilleure solution technique ? Dites-moi ce que vous souhaitez concevoir.`;
+        return `Salut${nameGreeting} ! Quelle piste ou application veut-on explorer et mettre au point aujourd’hui ?`;
       default:
-        return `${agentIntro}Bonjour${nameGreeting} ! Comment puis-je vous aider aujourd'hui ? Décrivez votre idée d'application ou d'outil, et préparons les fondations ensemble.`;
+        return `Bonjour${nameGreeting} ! Décris ton projet ou ta question technique, et avançons étape par étape.`;
     }
   }
 
   if (lang === "es") {
     switch (way) {
       case "ninja":
-        return `${agentIntro}¡Hola${nameGreeting}! ¿Listo para avanzar a toda velocidad? Cuéntame qué aplicación o idea quieres construir hoy.`;
+        return `¡Hola${nameGreeting}! Directo al grano: cuéntame qué quieres construir y nos ponemos ya.`;
       case "mage":
-        return `${agentIntro}¡Hola${nameGreeting}! ¿Qué idea innovadora o prototipo vamos a explorar y diseñar juntos hoy?`;
+        return `¡Hola${nameGreeting}! ¿Qué idea o experiencia visual quieres dar forma hoy?`;
       case "hunter":
-        return `${agentIntro}¡Hola${nameGreeting}! ¿Listo para analizar y construir la mejor solución técnica? Describe tu proyecto.`;
+        return `¡Hola${nameGreeting}! ¿Qué reto técnico o aplicación vamos a explorar hoy?`;
       default:
-        return `${agentIntro}¡Hola${nameGreeting}! ¿En qué puedo ayudarte hoy? Describe tu idea y la transformaremos en una misión clara y código funcional.`;
+        return `¡Hola${nameGreeting}! Cuéntame qué quieres crear o resolver y avancemos paso a paso.`;
     }
   }
 
   // English (default)
   switch (way) {
     case "ninja":
-      return `${agentIntro}Hey${nameGreeting}! Ready to build with speed and laser focus? Tell me what you'd like to create today.`;
+      return `Hey${nameGreeting}! Ready to ship cleanly at full speed — tell me what you'd like to create today.`;
     case "mage":
-      return `${agentIntro}Hello${nameGreeting}! What creative idea or prototype shall we design and explore today?`;
+      return `Hello${nameGreeting}! What creative idea or interface shall we design and build today?`;
     case "hunter":
-      return `${agentIntro}Hello${nameGreeting}! Ready to track down the best architecture and build something solid? What's your project idea?`;
+      return `Hello${nameGreeting}! Ready to track down the sharpest architecture and build something solid? What's your idea?`;
     default:
-      return `${agentIntro}Hello${nameGreeting}! How can I help you today? Describe your idea, and we will turn it into a clear plan and code.`;
+      return `Hello${nameGreeting}! Describe what you'd like to create or refine, and we'll move step by step.`;
   }
 }

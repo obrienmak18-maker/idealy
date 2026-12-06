@@ -2,24 +2,37 @@ import {
   Check,
   Code2,
   Copy,
+  Download,
+  ExternalLink,
+  FolderGit2,
+  Image as ImageIcon,
+  Layers,
   MessageSquare,
   Pin,
   Plus,
   Search,
-  Sparkles,
   Trash2,
   X,
   Zap,
-  Layers,
 } from "lucide-react";
 import type React from "react";
 import { useMemo, useState } from "react";
 import { useApp } from "../../context/AppContext";
-import { useTranslation } from "../../services/i18n";
 import { hasConversationActivity } from "../../services/conversationVisibility";
+import { useTranslation } from "../../services/i18n";
 import { PageFrame } from "../layout/PageFrame";
 
-type LibraryFilter = "all" | "chats" | "artifacts" | "pinned";
+type LibraryFilter = "all" | "media" | "projects" | "chats" | "pinned";
+
+interface MediaGalleryItem {
+  id: string;
+  conversationId: string;
+  conversationTitle: string;
+  url: string;
+  label: string;
+  source: string;
+  createdAt: number;
+}
 
 export const LibraryPage: React.FC = () => {
   const { t, ti } = useTranslation();
@@ -47,69 +60,175 @@ export const LibraryPage: React.FC = () => {
 
   const normalizedQuery = query.trim().toLocaleLowerCase();
 
-  const activeConversationsCount = useMemo(
-    () =>
-      conversations
-        .filter((c) => !c.isArchived)
-        .filter((c) => hasConversationActivity(c, messages)).length,
-    [conversations, messages]
-  );
+  const conversationTitleMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of conversations) {
+      map.set(c.id, c.title);
+    }
+    return map;
+  }, [conversations]);
 
-  const matchingConversations = useMemo(
+  const activeConversations = useMemo(
     () =>
       conversations
         .filter((c) => !c.isArchived)
         .filter((c) => hasConversationActivity(c, messages))
+        .sort((a, b) => b.updatedAt - a.updatedAt),
+    [conversations, messages]
+  );
+
+  // Extract visual media generated via Gemini Native Image, Fal.ai, Pexels, or Markdown images
+  const mediaItems = useMemo<MediaGalleryItem[]>(() => {
+    const seenUrls = new Set<string>();
+    const items: MediaGalleryItem[] = [];
+
+    for (const msg of messages) {
+      const convTitle =
+        conversationTitleMap.get(msg.conversationId) || "Studio";
+      for (const act of msg.activities ?? []) {
+        if (act.state !== "output-available" || !act.output) continue;
+        const output = act.output as Record<string, unknown>;
+        if (act.kind === "generateImage" && Array.isArray(output.images)) {
+          for (const [idx, rawImg] of (
+            output.images as Array<{ url?: string; dimensions?: string }>
+          ).entries()) {
+            if (!rawImg?.url || seenUrls.has(rawImg.url)) continue;
+            seenUrls.add(rawImg.url);
+            items.push({
+              id: `${msg.id}-${act.toolCallId}-${idx}`,
+              conversationId: msg.conversationId,
+              conversationTitle: convTitle,
+              url: rawImg.url,
+              label:
+                typeof output.prompt === "string"
+                  ? output.prompt
+                  : "Image générée",
+              source:
+                typeof output.provider === "string"
+                  ? output.provider
+                  : "Gemini Image",
+              createdAt: msg.createdAt,
+            });
+          }
+        }
+        if (act.kind === "searchImages" && Array.isArray(output.photos)) {
+          for (const [idx, photo] of (
+            output.photos as Array<{
+              url?: string;
+              previewUrl?: string;
+              src?: string;
+              alt?: string;
+              photographer?: string;
+            }>
+          ).entries()) {
+            const url = photo.previewUrl || photo.src || photo.url;
+            if (!url || seenUrls.has(url)) continue;
+            seenUrls.add(url);
+            items.push({
+              id: `${msg.id}-${act.toolCallId}-px-${idx}`,
+              conversationId: msg.conversationId,
+              conversationTitle: convTitle,
+              url,
+              label: photo.alt || photo.photographer || "Photo Pexels",
+              source: "Pexels",
+              createdAt: msg.createdAt,
+            });
+          }
+        }
+      }
+
+      const mdImageRegex =
+        /!\[([^\]]*)\]\(((?:https?:\/\/|data:image\/)[^)]+)\)/g;
+      for (const match of msg.content.matchAll(mdImageRegex)) {
+        const [, alt, url] = match;
+        if (!url || seenUrls.has(url)) continue;
+        seenUrls.add(url);
+        items.push({
+          id: `${msg.id}-md-${items.length}`,
+          conversationId: msg.conversationId,
+          conversationTitle: convTitle,
+          url,
+          label: alt || convTitle,
+          source: "Visuel",
+          createdAt: msg.createdAt,
+        });
+      }
+    }
+
+    return items
+      .filter(
+        (item) =>
+          !normalizedQuery ||
+          item.label.toLocaleLowerCase().includes(normalizedQuery) ||
+          item.conversationTitle.toLocaleLowerCase().includes(normalizedQuery)
+      )
+      .sort((a, b) => b.createdAt - a.createdAt);
+  }, [messages, conversationTitleMap, normalizedQuery]);
+
+  // Group artifacts by project/conversation so 35 generated files appear as crisp Project Cards!
+  const projectBundles = useMemo(() => {
+    const groups = new Map<
+      string,
+      {
+        conversationId: string;
+        title: string;
+        fileCount: number;
+        totalBytes: number;
+        primaryArtifactId: string;
+        updatedAt: number;
+        languages: Set<string>;
+      }
+    >();
+
+    for (const art of artifacts) {
+      if (
+        normalizedQuery &&
+        !art.title.toLocaleLowerCase().includes(normalizedQuery) &&
+        !(conversationTitleMap.get(art.conversationId) || "")
+          .toLocaleLowerCase()
+          .includes(normalizedQuery)
+      ) {
+        continue;
+      }
+      const existing = groups.get(art.conversationId);
+      const convTitle =
+        conversationTitleMap.get(art.conversationId) || art.title;
+      if (!existing) {
+        groups.set(art.conversationId, {
+          conversationId: art.conversationId,
+          title: convTitle,
+          fileCount: 1,
+          totalBytes: art.content.length,
+          primaryArtifactId: art.id,
+          updatedAt: art.createdAt,
+          languages: new Set([art.language || art.type]),
+        });
+      } else {
+        existing.fileCount += 1;
+        existing.totalBytes += art.content.length;
+        if (art.createdAt > existing.updatedAt) {
+          existing.updatedAt = art.createdAt;
+        }
+        if (art.title.endsWith("App.tsx") || art.title.endsWith("index.html")) {
+          existing.primaryArtifactId = art.id;
+        }
+        existing.languages.add(art.language || art.type);
+      }
+    }
+
+    return [...groups.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+  }, [artifacts, conversationTitleMap, normalizedQuery]);
+
+  const matchingConversations = useMemo(
+    () =>
+      activeConversations
         .filter(
           (c) =>
             !normalizedQuery ||
             c.title.toLocaleLowerCase().includes(normalizedQuery)
         )
-        .filter((c) => (filter === "pinned" ? c.isPinned : true))
-        .sort((a, b) => b.updatedAt - a.updatedAt),
-    [conversations, messages, normalizedQuery, filter]
-  );
-
-  const groupedConversations = useMemo(() => {
-    const now = new Date();
-    const startOfToday = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate()
-    ).getTime();
-    const startOfYesterday = startOfToday - 86400000;
-    const startOfLastWeek = startOfToday - 7 * 86400000;
-
-    const today: typeof matchingConversations = [];
-    const yesterday: typeof matchingConversations = [];
-    const lastWeek: typeof matchingConversations = [];
-    const older: typeof matchingConversations = [];
-
-    for (const conv of matchingConversations) {
-      const time = conv.updatedAt || conv.createdAt;
-      if (time >= startOfToday) {
-        today.push(conv);
-      } else if (time >= startOfYesterday) {
-        yesterday.push(conv);
-      } else if (time >= startOfLastWeek) {
-        lastWeek.push(conv);
-      } else {
-        older.push(conv);
-      }
-    }
-
-    return { today, yesterday, lastWeek, older };
-  }, [matchingConversations]);
-
-  const matchingArtifacts = useMemo(
-    () =>
-      artifacts.filter(
-        (a) =>
-          !normalizedQuery ||
-          a.title.toLocaleLowerCase().includes(normalizedQuery) ||
-          a.type.toLocaleLowerCase().includes(normalizedQuery)
-      ),
-    [artifacts, normalizedQuery]
+        .filter((c) => (filter === "pinned" ? c.isPinned : true)),
+    [activeConversations, normalizedQuery, filter]
   );
 
   const handleCopyArtifactContent = async (
@@ -146,15 +265,13 @@ export const LibraryPage: React.FC = () => {
     new Date(ts).toLocaleDateString(localeTag, {
       day: "numeric",
       month: "short",
-      hour: "2-digit",
-      minute: "2-digit",
     });
 
   return (
     <PageFrame label={t("library.title")}>
-      <div className="idealy-page-enter mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8 pb-16">
-        {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-5">
+      <div className="idealy-page-enter mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8 pb-20 space-y-6">
+        {/* Gemini My Stuff / ChatGPT Library Header */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--dsw-alias-label-primary)]">
               {t("library.title")}
@@ -164,7 +281,7 @@ export const LibraryPage: React.FC = () => {
             </p>
           </div>
           <button
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--idealy-teal-petrol)] px-3.5 text-xs font-semibold text-white shadow-sm hover:brightness-110 active:scale-95 transition-all focus-ring"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-gradient-to-r from-[var(--idealy-teal-petrol)] to-[var(--idealy-indigo)] px-4 text-xs font-semibold text-white shadow-sm hover:opacity-95 active:scale-95 transition-all focus-ring"
             onClick={() => {
               createConversation();
               setActivePage("chat");
@@ -176,9 +293,9 @@ export const LibraryPage: React.FC = () => {
           </button>
         </div>
 
-        {/* Search & filters bar */}
+        {/* Search + Filter Pills */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="relative flex h-10 flex-1 items-center rounded-xl bg-[var(--dsw-alias-bg-layer-2)] border border-[var(--dsw-alias-border-l2)] px-3 focus-within:border-[var(--idealy-teal-petrol)]/60 transition-colors">
+          <div className="relative flex h-10 flex-1 items-center rounded-full bg-[var(--dsw-alias-bg-layer-2)] border border-[var(--dsw-alias-border-l2)] px-3.5 focus-within:border-[var(--idealy-teal-petrol)]/60 transition-colors">
             <Search className="h-4 w-4 shrink-0 text-[var(--dsw-alias-label-tertiary)] mr-2.5" />
             <input
               aria-label={t("library.searchPlaceholder")}
@@ -214,6 +331,36 @@ export const LibraryPage: React.FC = () => {
               {t("library.filterAll")}
             </button>
             <button
+              aria-selected={filter === "media"}
+              className={filterPillClass(filter === "media")}
+              onClick={() => setFilter("media")}
+              role="tab"
+              type="button"
+            >
+              <ImageIcon className="h-3.5 w-3.5" />
+              {language === "fr"
+                ? "Médias"
+                : language === "es"
+                  ? "Medios"
+                  : "Media"}{" "}
+              ({mediaItems.length})
+            </button>
+            <button
+              aria-selected={filter === "projects"}
+              className={filterPillClass(filter === "projects")}
+              onClick={() => setFilter("projects")}
+              role="tab"
+              type="button"
+            >
+              <FolderGit2 className="h-3.5 w-3.5" />
+              {language === "fr"
+                ? "Projets"
+                : language === "es"
+                  ? "Proyectos"
+                  : "Projects"}{" "}
+              ({projectBundles.length})
+            </button>
+            <button
               aria-selected={filter === "chats"}
               className={filterPillClass(filter === "chats")}
               onClick={() => setFilter("chats")}
@@ -221,17 +368,7 @@ export const LibraryPage: React.FC = () => {
               type="button"
             >
               <MessageSquare className="h-3.5 w-3.5" />
-              {t("library.filterChats")} ({activeConversationsCount})
-            </button>
-            <button
-              aria-selected={filter === "artifacts"}
-              className={filterPillClass(filter === "artifacts")}
-              onClick={() => setFilter("artifacts")}
-              role="tab"
-              type="button"
-            >
-              <Code2 className="h-3.5 w-3.5" />
-              {t("library.filterArtifacts")} ({artifacts.length})
+              {t("library.filterChats")} ({activeConversations.length})
             </button>
             <button
               aria-selected={filter === "pinned"}
@@ -246,171 +383,161 @@ export const LibraryPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Summary stats strip */}
-        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:flex sm:items-center sm:gap-4 text-xs text-[var(--dsw-alias-label-secondary)]">
-          <div className="flex items-center gap-2 rounded-xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)]/60 px-3 py-2">
-            <MessageSquare className="h-3.5 w-3.5 shrink-0 text-[var(--idealy-teal-petrol)]" />
-            <span className="truncate font-medium">
-              {ti("library.statChats", { count: activeConversationsCount })}
-            </span>
-          </div>
-          <div className="flex items-center gap-2 rounded-xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)]/60 px-3 py-2">
-            <Code2 className="h-3.5 w-3.5 shrink-0 text-[var(--idealy-indigo)]" />
-            <span className="truncate font-medium">
-              {ti("library.statArtifacts", { count: artifacts.length })}
-            </span>
-          </div>
-        </div>
-
-        {/* Conversations list */}
-        {(filter === "all" || filter === "chats" || filter === "pinned") && (
-          <section className="mt-6">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--dsw-alias-label-tertiary)] mb-2.5 flex items-center gap-1.5">
-              <MessageSquare className="h-3.5 w-3.5 text-[var(--idealy-teal-petrol)]" />
-              {t("library.sectionChats")}
+        {/* Media & Images Strip (Gemini My-Stuff Visual Wall) */}
+        {(filter === "all" || filter === "media") && mediaItems.length > 0 && (
+          <section className="space-y-3">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--dsw-alias-label-tertiary)] flex items-center gap-1.5">
+              <ImageIcon className="h-3.5 w-3.5 text-[var(--idealy-teal-petrol)]" />
+              {language === "fr"
+                ? "Images & Médias créés"
+                : language === "es"
+                  ? "Imágenes y Medios"
+                  : "Images & Media"}
             </h2>
-
-            {matchingConversations.length > 0 ? (
-              <div className="space-y-6">
-                {[
-                  [t("library.groupToday"), groupedConversations.today],
-                  [t("library.groupYesterday"), groupedConversations.yesterday],
-                  [t("library.groupLastWeek"), groupedConversations.lastWeek],
-                  [t("library.groupOlder"), groupedConversations.older],
-                ].map(([label, items]) => {
-                  const list = items as typeof matchingConversations;
-                  if (list.length === 0) return null;
-                  return (
-                    <div className="space-y-1.5" key={label as string}>
-                      <h3 className="text-[11px] font-semibold text-[var(--dsw-alias-label-tertiary)] uppercase tracking-wider px-2">
-                        {label as string}
-                      </h3>
-                      <div className="divide-y divide-[var(--dsw-alias-border-l1)]/60 rounded-2xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)]/70 overflow-hidden">
-                        {list.map((conv) => (
-                          <div
-                            className="group flex items-center justify-between gap-3 px-3.5 py-3 hover:bg-[var(--dsw-alias-interactive-bg-hover)] cursor-pointer transition-colors"
-                            key={conv.id}
-                            onClick={() => {
-                              setActiveConversationId(conv.id);
-                              setActivePage("chat");
-                            }}
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <MessageSquare className="h-3.5 w-3.5 shrink-0 text-[var(--dsw-alias-label-tertiary)] group-hover:text-[var(--idealy-teal-petrol)] transition-colors" />
-                              <span className="text-xs sm:text-sm font-medium text-[var(--dsw-alias-label-primary)] group-hover:text-[var(--idealy-teal-petrol)] transition-colors truncate">
-                                {conv.title}
-                              </span>
-                              {conv.isPinned && (
-                                <Pin className="h-3 w-3 text-[var(--idealy-teal-petrol)] fill-current shrink-0" />
-                              )}
-                            </div>
-                            <div className="flex items-center gap-1.5 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity shrink-0">
-                              <span className="text-[11px] text-[var(--dsw-alias-label-tertiary)] hidden sm:inline mr-1 tabular-nums">
-                                {formatDate(conv.updatedAt)}
-                              </span>
-                              <button
-                                aria-label={
-                                  conv.isPinned
-                                    ? t("library.unpin")
-                                    : t("library.pin")
-                                }
-                                className="grid h-8 w-8 place-items-center rounded-lg hover:text-[var(--idealy-teal-petrol)] hover:bg-[var(--dsw-alias-bg-base)] transition-colors focus-ring"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  togglePinConversation(conv.id);
-                                }}
-                                title={
-                                  conv.isPinned
-                                    ? t("library.unpin")
-                                    : t("library.pin")
-                                }
-                                type="button"
-                              >
-                                <Pin className="h-3.5 w-3.5" />
-                              </button>
-                              <button
-                                aria-label={t("library.deleteConfirm")}
-                                className="grid h-8 w-8 place-items-center rounded-lg hover:text-red-500 hover:bg-red-500/10 transition-colors focus-ring"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openConfirmModal({
-                                    title: t("library.deleteTitle"),
-                                    confirmLabel: t("library.deleteConfirm"),
-                                    isDestructive: true,
-                                    message: ti("library.deleteMessage", {
-                                      title: conv.title,
-                                    }),
-                                    onConfirm: () =>
-                                      deleteConversation(conv.id),
-                                  });
-                                }}
-                                title={t("library.deleteConfirm")}
-                                type="button"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+              {(filter === "all" ? mediaItems.slice(0, 8) : mediaItems).map(
+                (item) => (
+                  <div
+                    className="group relative overflow-hidden rounded-2xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)] transition-all hover:border-[var(--idealy-teal-petrol)]/50 hover:-translate-y-0.5"
+                    key={item.id}
+                  >
+                    <a
+                      className="block aspect-[4/3] overflow-hidden bg-[var(--dsw-alias-bg-base)]"
+                      href={item.url}
+                      rel="noopener noreferrer"
+                      target="_blank"
+                    >
+                      <img
+                        alt={item.label}
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        loading="lazy"
+                        src={item.url}
+                      />
+                    </a>
+                    <div className="flex items-center justify-between gap-2 p-2.5">
+                      <button
+                        className="min-w-0 flex-1 text-left"
+                        onClick={() => {
+                          setActiveConversationId(item.conversationId);
+                          setActivePage("chat");
+                        }}
+                        type="button"
+                      >
+                        <p className="truncate text-xs font-medium text-[var(--dsw-alias-label-primary)] group-hover:text-[var(--idealy-teal-petrol)]">
+                          {item.label}
+                        </p>
+                        <p className="truncate text-[10px] text-[var(--dsw-alias-label-tertiary)]">
+                          {item.source} · {formatDate(item.createdAt)}
+                        </p>
+                      </button>
+                      <a
+                        aria-label="Ouvrir"
+                        className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[var(--dsw-alias-label-tertiary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)]"
+                        download={`idealy-${item.id}.png`}
+                        href={item.url}
+                        rel="noopener noreferrer"
+                        target="_blank"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                      </a>
                     </div>
-                  );
-                })}
-              </div>
-            ) : filter === "chats" || filter === "pinned" ? (
-              <div className="rounded-2xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)]/40 p-6 text-center text-xs text-[var(--dsw-alias-label-secondary)]">
-                {t("library.emptyChats")}
-              </div>
-            ) : null}
+                  </div>
+                )
+              )}
+            </div>
           </section>
         )}
 
-        {/* Deliverables grid */}
-        {(filter === "all" || filter === "artifacts") && (
-          <section className="mt-7">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--dsw-alias-label-tertiary)] mb-2.5 flex items-center gap-1.5">
-              <Code2 className="h-3.5 w-3.5 text-[var(--idealy-indigo)]" />
-              {t("library.sectionArtifacts")}
+        {/* Projects Grid (Grouped Studio Apps) */}
+        {(filter === "all" || filter === "projects") && (
+          <section className="space-y-3">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--dsw-alias-label-tertiary)] flex items-center gap-1.5">
+              <FolderGit2 className="h-3.5 w-3.5 text-[var(--idealy-indigo)]" />
+              {language === "fr"
+                ? "Applications & Projets"
+                : language === "es"
+                  ? "Aplicaciones y Proyectos"
+                  : "Apps & Projects"}
             </h2>
-
-            {matchingArtifacts.length > 0 ? (
-              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                {matchingArtifacts.map((art) => (
+            {projectBundles.length > 0 ? (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {projectBundles.map((proj) => (
                   <div
-                    className="group flex items-start gap-2.5 p-3.5 rounded-2xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)] hover:border-[var(--idealy-indigo)]/50 hover:bg-[var(--dsw-alias-interactive-bg-hover)]/40 cursor-pointer transition-all"
-                    key={art.id}
-                    onClick={() => openArtifact(art.id)}
+                    className="group flex flex-col justify-between rounded-2xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)]/85 p-4 transition-all hover:border-[var(--idealy-indigo)]/50 hover:bg-[var(--dsw-alias-bg-layer-2)]"
+                    key={proj.conversationId}
                   >
-                    <span className="rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase bg-[var(--idealy-indigo-bg)] text-[var(--idealy-indigo)] shrink-0 mt-0.5">
-                      {art.language || art.type}
-                    </span>
-                    <div className="flex-1 min-w-0">
-                      <h3 className="text-xs sm:text-sm font-medium text-[var(--dsw-alias-label-primary)] truncate">
-                        {art.title}
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--idealy-indigo)]/15 text-[var(--idealy-indigo)]">
+                          <Code2 className="h-4.5 w-4.5" />
+                        </div>
+                        <span className="rounded-full bg-[var(--dsw-alias-bg-base)] border border-[var(--dsw-alias-border-l1)] px-2 py-0.5 text-[10px] font-semibold text-[var(--dsw-alias-label-secondary)] tabular-nums">
+                          {proj.fileCount}{" "}
+                          {proj.fileCount > 1 ? "fichiers" : "fichier"}
+                        </span>
+                      </div>
+                      <h3 className="mt-3 text-sm font-semibold text-[var(--dsw-alias-label-primary)] truncate">
+                        {proj.title}
                       </h3>
-                      <p className="text-[11px] text-[var(--dsw-alias-label-tertiary)] mt-0.5 tabular-nums">
-                        {(art.content.length / 1024).toFixed(1)} KB
+                      <p className="mt-1 text-[11px] text-[var(--dsw-alias-label-tertiary)]">
+                        {[...proj.languages].slice(0, 3).join(" · ")} ·{" "}
+                        {(proj.totalBytes / 1024).toFixed(1)} KB
                       </p>
                     </div>
-                    <button
-                      aria-label={t("library.copy")}
-                      className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[var(--dsw-alias-label-tertiary)] hover:text-[var(--dsw-alias-label-primary)] sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity focus-ring"
-                      onClick={(e) =>
-                        handleCopyArtifactContent(e, art.id, art.content)
-                      }
-                      title={t("library.copy")}
-                      type="button"
-                    >
-                      {copiedId === art.id ? (
-                        <Check className="h-3.5 w-3.5 text-emerald-500" />
-                      ) : (
-                        <Copy className="h-3.5 w-3.5" />
-                      )}
-                    </button>
+                    <div className="mt-4 flex items-center gap-2 pt-3 border-t border-[var(--dsw-alias-border-l1)]/70">
+                      <button
+                        className="flex-1 inline-flex h-8 items-center justify-center gap-1.5 rounded-xl bg-[var(--idealy-indigo)]/15 px-3 text-xs font-semibold text-[var(--idealy-indigo)] hover:bg-[var(--idealy-indigo)]/25 transition-colors"
+                        onClick={() => {
+                          setActiveConversationId(proj.conversationId);
+                          setActivePage("chat");
+                        }}
+                        type="button"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        {language === "fr"
+                          ? "Ouvrir le studio"
+                          : language === "es"
+                            ? "Abrir estudio"
+                            : "Open Studio"}
+                      </button>
+                      <button
+                        aria-label={t("library.copy")}
+                        className="grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-[var(--dsw-alias-border-l2)] text-[var(--dsw-alias-label-secondary)] hover:text-[var(--dsw-alias-label-primary)] transition-colors"
+                        onClick={(e) => {
+                          const art = artifacts.find(
+                            (item) => item.id === proj.primaryArtifactId
+                          );
+                          if (art) {
+                            void handleCopyArtifactContent(
+                              e,
+                              art.id,
+                              art.content
+                            );
+                          }
+                        }}
+                        title={t("library.copy")}
+                        type="button"
+                      >
+                        {copiedId === proj.primaryArtifactId ? (
+                          <Check className="h-3.5 w-3.5 text-emerald-500" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                      <button
+                        aria-label="Inspect file"
+                        className="grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-[var(--dsw-alias-border-l2)] text-[var(--dsw-alias-label-secondary)] hover:text-[var(--dsw-alias-label-primary)] transition-colors"
+                        onClick={() => openArtifact(proj.primaryArtifactId)}
+                        title="Code"
+                        type="button"
+                      >
+                        <Code2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
-            ) : filter === "artifacts" ? (
+            ) : filter === "projects" ? (
               <div className="rounded-2xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)]/40 p-6 text-center text-xs text-[var(--dsw-alias-label-secondary)]">
                 {t("library.emptyArtifacts")}
               </div>
@@ -418,11 +545,86 @@ export const LibraryPage: React.FC = () => {
           </section>
         )}
 
+        {/* Recent Discussions */}
+        {(filter === "all" || filter === "chats" || filter === "pinned") && (
+          <section className="space-y-3">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--dsw-alias-label-tertiary)] flex items-center gap-1.5">
+              <MessageSquare className="h-3.5 w-3.5 text-[var(--idealy-teal-petrol)]" />
+              {t("library.sectionChats")}
+            </h2>
+            {matchingConversations.length > 0 ? (
+              <div className="divide-y divide-[var(--dsw-alias-border-l1)]/60 rounded-2xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)]/70 overflow-hidden">
+                {matchingConversations.map((conv) => (
+                  <div
+                    className="group flex items-center justify-between gap-3 px-4 py-3 hover:bg-[var(--dsw-alias-interactive-bg-hover)] cursor-pointer transition-colors"
+                    key={conv.id}
+                    onClick={() => {
+                      setActiveConversationId(conv.id);
+                      setActivePage("chat");
+                    }}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <MessageSquare className="h-3.5 w-3.5 shrink-0 text-[var(--dsw-alias-label-tertiary)] group-hover:text-[var(--idealy-teal-petrol)] transition-colors" />
+                      <span className="text-xs sm:text-sm font-medium text-[var(--dsw-alias-label-primary)] group-hover:text-[var(--idealy-teal-petrol)] transition-colors truncate">
+                        {conv.title}
+                      </span>
+                      {conv.isPinned && (
+                        <Pin className="h-3 w-3 text-[var(--idealy-teal-petrol)] fill-current shrink-0" />
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-[11px] text-[var(--dsw-alias-label-tertiary)] hidden sm:inline mr-1 tabular-nums">
+                        {formatDate(conv.updatedAt)}
+                      </span>
+                      <button
+                        aria-label={
+                          conv.isPinned ? t("library.unpin") : t("library.pin")
+                        }
+                        className="grid h-8 w-8 place-items-center rounded-lg hover:text-[var(--idealy-teal-petrol)] hover:bg-[var(--dsw-alias-bg-base)] transition-colors focus-ring"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          togglePinConversation(conv.id);
+                        }}
+                        type="button"
+                      >
+                        <Pin className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        aria-label={t("library.deleteConfirm")}
+                        className="grid h-8 w-8 place-items-center rounded-lg hover:text-red-500 hover:bg-red-500/10 transition-colors focus-ring"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openConfirmModal({
+                            title: t("library.deleteTitle"),
+                            confirmLabel: t("library.deleteConfirm"),
+                            isDestructive: true,
+                            message: ti("library.deleteMessage", {
+                              title: conv.title,
+                            }),
+                            onConfirm: () => deleteConversation(conv.id),
+                          });
+                        }}
+                        type="button"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)]/40 p-6 text-center text-xs text-[var(--dsw-alias-label-secondary)]">
+                {t("library.emptyChats")}
+              </div>
+            )}
+          </section>
+        )}
+
         {/* Starter suggestions when empty */}
-        {conversations.length === 0 && artifacts.length === 0 && (
-          <div className="mt-8 rounded-2xl border border-[var(--idealy-teal-petrol)]/25 bg-[var(--idealy-teal-bg)]/10 p-5">
+        {activeConversations.length === 0 && artifacts.length === 0 && (
+          <div className="rounded-2xl border border-[var(--idealy-teal-petrol)]/25 bg-[var(--idealy-teal-bg)]/10 p-5">
             <h2 className="text-xs sm:text-sm font-bold text-[var(--dsw-alias-label-primary)] flex items-center gap-1.5">
-              <Sparkles className="h-4 w-4 text-[var(--idealy-teal-petrol)]" />
+              <Zap className="h-4 w-4 text-[var(--idealy-teal-petrol)]" />
               {t("library.suggestedTitle")}
             </h2>
             <div className="mt-3 grid gap-2.5 sm:grid-cols-2">

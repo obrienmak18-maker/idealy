@@ -5,8 +5,8 @@ import {
   CheckCheck,
   ChevronRight,
   FileCheck2,
+  Layers,
   Rocket,
-  Sparkles,
   Volume2,
 } from "lucide-react";
 import type React from "react";
@@ -38,7 +38,7 @@ const UPDATES = [
   },
   {
     descriptionKey: "notifications.newStudioDescription",
-    icon: Sparkles,
+    icon: Layers,
     id: "shared-notifications",
     titleKey: "notifications.newStudioTitle",
   },
@@ -238,7 +238,7 @@ export const NotificationCenterPage: React.FC = () => {
             role="tab"
             type="button"
           >
-            <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
+            <Layers aria-hidden="true" className="h-3.5 w-3.5" />
             {t("notifications.whatsNew")}
           </button>
         </div>

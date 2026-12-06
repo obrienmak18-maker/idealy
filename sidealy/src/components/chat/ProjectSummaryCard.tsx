@@ -41,22 +41,37 @@ export const ProjectSummaryCard: React.FC<ProjectSummaryCardProps> = ({
   const techStack = useMemo(() => {
     const tags: string[] = [];
     const paths = codeArtifacts.map((a) => a.title.toLowerCase());
-    const packageFile = codeArtifacts.find((artifact) => artifact.title.replaceAll("\\", "/").endsWith("package.json"));
+    const packageFile = codeArtifacts.find((artifact) =>
+      artifact.title.replaceAll("\\", "/").endsWith("package.json")
+    );
     let dependencies: Record<string, string> = {};
     if (packageFile?.content) {
       try {
-        const pkg = JSON.parse(packageFile.content) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+        const pkg = JSON.parse(packageFile.content) as {
+          dependencies?: Record<string, string>;
+          devDependencies?: Record<string, string>;
+        };
         dependencies = { ...pkg.dependencies, ...pkg.devDependencies };
       } catch {
         // A malformed or partial package manifest is not technology evidence.
       }
     }
     const hasTs = paths.some((p) => p.endsWith(".ts") || p.endsWith(".tsx"));
-    const hasReact = Boolean(dependencies.react) || paths.some((p) => p.endsWith(".tsx") || p.endsWith(".jsx"));
-    const hasVite = Boolean(dependencies.vite) || paths.some((p) => p.endsWith("vite.config.ts") || p.endsWith("vite.config.js"));
-    const hasTailwind = Boolean(dependencies.tailwindcss) || paths.some((p) => p.includes("tailwind.config"));
+    const hasReact =
+      Boolean(dependencies.react) ||
+      paths.some((p) => p.endsWith(".tsx") || p.endsWith(".jsx"));
+    const hasVite =
+      Boolean(dependencies.vite) ||
+      paths.some(
+        (p) => p.endsWith("vite.config.ts") || p.endsWith("vite.config.js")
+      );
+    const hasTailwind =
+      Boolean(dependencies.tailwindcss) ||
+      paths.some((p) => p.includes("tailwind.config"));
     const hasHtml = paths.some((p) => p.endsWith(".html"));
-    const hasNext = Boolean(dependencies.next) || paths.some((p) => p.includes("next.config."));
+    const hasNext =
+      Boolean(dependencies.next) ||
+      paths.some((p) => p.includes("next.config."));
 
     if (hasNext) tags.push("Next.js");
     else if (hasReact) tags.push("React");
@@ -90,16 +105,35 @@ export const ProjectSummaryCard: React.FC<ProjectSummaryCardProps> = ({
     return list.slice(0, 3);
   }, [codeArtifacts]);
 
-  const projectLogo = codeArtifacts.find((artifact) =>
-    artifact.title.replaceAll("\\", "/").replace(/^\/+/, "") === "public/brand/logo.svg"
+  const projectLogo = codeArtifacts.find(
+    (artifact) =>
+      artifact.title.replaceAll("\\", "/").replace(/^\/+/, "") ===
+      "public/brand/logo.svg"
   )?.content;
-  const buildLabel = buildVerification?.status === "passed"
-    ? language === "fr" ? `Build ${buildVerification.runtime ? `${buildVerification.runtime} vérifié` : "vérifié"}` : language === "es" ? `Build ${buildVerification.runtime ? `${buildVerification.runtime} verificado` : "verificado"}` : `Build ${buildVerification.runtime ? `${buildVerification.runtime} verified` : "verified"}`
-    : buildVerification?.status === "failed"
-      ? language === "fr" ? "Build en échec" : language === "es" ? "Build fallido" : "Build failed"
-      : buildVerification?.status === "unsupported"
-        ? language === "fr" ? "Runtime à configurer" : language === "es" ? "Runtime por configurar" : "Runtime unavailable"
-        : language === "fr" ? "Fichiers générés" : language === "es" ? "Archivos generados" : "Files generated";
+  const buildLabel =
+    buildVerification?.status === "passed"
+      ? language === "fr"
+        ? `Build ${buildVerification.runtime ? `${buildVerification.runtime} vérifié` : "vérifié"}`
+        : language === "es"
+          ? `Build ${buildVerification.runtime ? `${buildVerification.runtime} verificado` : "verificado"}`
+          : `Build ${buildVerification.runtime ? `${buildVerification.runtime} verified` : "verified"}`
+      : buildVerification?.status === "failed"
+        ? language === "fr"
+          ? "Build en échec"
+          : language === "es"
+            ? "Build fallido"
+            : "Build failed"
+        : buildVerification?.status === "unsupported"
+          ? language === "fr"
+            ? "Runtime à configurer"
+            : language === "es"
+              ? "Runtime por configurar"
+              : "Runtime unavailable"
+          : language === "fr"
+            ? "Fichiers générés"
+            : language === "es"
+              ? "Archivos generados"
+              : "Files generated";
 
   const handleOpenPreview = () => {
     // Notify Studio workspace to switch to preview tab
@@ -149,12 +183,16 @@ export const ProjectSummaryCard: React.FC<ProjectSummaryCardProps> = ({
   };
 
   return (
-    <div className="my-3 w-full rounded-2xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-1)] p-4 shadow-sm transition-all">
+    <div className="my-3 w-full rounded-2xl border border-[var(--dsw-alias-border-l2)] bg-gradient-to-br from-[var(--dsw-alias-bg-layer-1)] to-[var(--dsw-alias-bg-layer-2)] p-4 shadow-[0_10px_30px_rgba(0,0,0,0.14)] transition-all">
       {/* Header */}
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           {projectLogo ? (
-            <img alt="" className="h-10 w-10 shrink-0 rounded-xl border border-[var(--dsw-alias-border-l1)] object-cover" src={`data:image/svg+xml,${encodeURIComponent(projectLogo)}`} />
+            <img
+              alt=""
+              className="h-10 w-10 shrink-0 rounded-xl border border-[var(--dsw-alias-border-l1)] object-cover"
+              src={`data:image/svg+xml,${encodeURIComponent(projectLogo)}`}
+            />
           ) : (
             <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[var(--dsw-alias-border-l1)] bg-[var(--dsw-alias-bg-layer-2)] text-[var(--dsw-alias-label-secondary)]">
               <FileCode className="h-5 w-5" />
@@ -165,11 +203,15 @@ export const ProjectSummaryCard: React.FC<ProjectSummaryCardProps> = ({
               {projectTitle}
             </h4>
             <div className="flex items-center gap-2 mt-0.5 text-xs text-[var(--dsw-alias-label-secondary)]">
-              <span className={`flex items-center gap-1 font-medium text-[11px] ${buildVerification?.status === "passed" ? "text-emerald-500" : buildVerification?.status === "failed" ? "text-rose-400" : "text-[var(--dsw-alias-label-secondary)]"}`}>
-                {buildVerification?.status === "passed" ? <CheckCircle2 className="h-3 w-3" /> : <FileCode className="h-3 w-3" />}
-                <span>
-                  {buildLabel}
-                </span>
+              <span
+                className={`flex items-center gap-1 font-medium text-[11px] ${buildVerification?.status === "passed" ? "text-emerald-500" : buildVerification?.status === "failed" ? "text-rose-400" : "text-[var(--dsw-alias-label-secondary)]"}`}
+              >
+                {buildVerification?.status === "passed" ? (
+                  <CheckCircle2 className="h-3 w-3" />
+                ) : (
+                  <FileCode className="h-3 w-3" />
+                )}
+                <span>{buildLabel}</span>
               </span>
               <span>•</span>
               <span className="text-[11px]">
@@ -203,89 +245,107 @@ export const ProjectSummaryCard: React.FC<ProjectSummaryCardProps> = ({
         </div>
         <button
           aria-expanded={!collapsed}
-          aria-label={collapsed ? "Reopen project summary" : "Collapse project summary"}
+          aria-label={
+            collapsed ? "Reopen project summary" : "Collapse project summary"
+          }
           className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[var(--dsw-alias-label-tertiary)] transition-colors hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)]"
           onClick={() => setCollapsed((value) => !value)}
           type="button"
         >
-          {collapsed ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
-        </button>
-      </div>
-
-      {!collapsed && <>
-      {/* Key files row */}
-      {keyFiles.length > 0 && (
-        <div className="mt-3 flex flex-wrap items-center gap-1.5 pt-2 border-t border-[var(--dsw-alias-border-l1)]/60 text-[11px] text-[var(--dsw-alias-label-tertiary)] font-mono">
-          <span className="text-[10px] font-sans text-[var(--dsw-alias-label-caption)] uppercase tracking-wider mr-1">
-            {language === "fr" ? "Sources :" : language === "es" ? "Fuentes :" : "Sources :"}
-          </span>
-          {keyFiles.map((file) => (
-            <span
-              className="inline-flex items-center gap-1 rounded bg-[var(--dsw-alias-interactive-bg-hover)] px-1.5 py-0.5 text-[var(--dsw-alias-label-secondary)]"
-              key={file}
-            >
-              <FileCode className="h-3 w-3 opacity-60" />
-              <span>{file}</span>
-            </span>
-          ))}
-          {fileCount > keyFiles.length && (
-            <span className="text-[10px] text-[var(--dsw-alias-label-caption)]">
-              +{fileCount - keyFiles.length}{" "}
-              {language === "fr" ? "autres" : language === "es" ? "más" : "more"}
-            </span>
+          {collapsed ? (
+            <ChevronDown className="h-4 w-4" />
+          ) : (
+            <ChevronUp className="h-4 w-4" />
           )}
-        </div>
-      )}
-
-      {/* Actions */}
-      <div className="mt-3 flex flex-wrap items-center gap-2 pt-2">
-        <button
-          className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[var(--idealy-teal-petrol)] to-[var(--idealy-indigo)] px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:opacity-95 active:scale-98 transition-all"
-          onClick={handleOpenPreview}
-          type="button"
-        >
-          <Play className="h-3.5 w-3.5 fill-current" />
-          <span>
-            {language === "fr"
-              ? "Ouvrir l'Aperçu"
-              : language === "es"
-                ? "Abrir Vista Previa"
-                : "Open Preview"}
-          </span>
-        </button>
-
-        <button
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)] px-3 py-1.5 text-xs font-medium text-[var(--dsw-alias-label-primary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] active:scale-98 transition-colors"
-          onClick={handleOpenCode}
-          type="button"
-        >
-          <Code2 className="h-3.5 w-3.5 text-[var(--idealy-teal-petrol)]" />
-          <span>
-            {language === "fr"
-              ? "Explorer le Code"
-              : language === "es"
-                ? "Explorar Código"
-                : "Explore Code"}
-          </span>
-        </button>
-
-        <button
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--dsw-alias-border-l1)] bg-transparent px-3 py-1.5 text-xs font-medium text-[var(--dsw-alias-label-secondary)] hover:text-[var(--dsw-alias-label-primary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] active:scale-98 transition-colors ml-auto"
-          disabled={downloading}
-          onClick={() => { void handleDownloadZip(); }}
-          type="button"
-        >
-          <Download className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">
-            {language === "fr"
-              ? "Télécharger ZIP"
-              : language === "es"
-                ? "Descargar ZIP"
-                : "Download ZIP"}
-          </span>
         </button>
       </div>
-      </>}
+
+      {!collapsed && (
+        <>
+          {/* Key files row */}
+          {keyFiles.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5 pt-2 border-t border-[var(--dsw-alias-border-l1)]/60 text-[11px] text-[var(--dsw-alias-label-tertiary)] font-mono">
+              <span className="text-[10px] font-sans text-[var(--dsw-alias-label-caption)] uppercase tracking-wider mr-1">
+                {language === "fr"
+                  ? "Sources :"
+                  : language === "es"
+                    ? "Fuentes :"
+                    : "Sources :"}
+              </span>
+              {keyFiles.map((file) => (
+                <span
+                  className="inline-flex items-center gap-1 rounded bg-[var(--dsw-alias-interactive-bg-hover)] px-1.5 py-0.5 text-[var(--dsw-alias-label-secondary)]"
+                  key={file}
+                >
+                  <FileCode className="h-3 w-3 opacity-60" />
+                  <span>{file}</span>
+                </span>
+              ))}
+              {fileCount > keyFiles.length && (
+                <span className="text-[10px] text-[var(--dsw-alias-label-caption)]">
+                  +{fileCount - keyFiles.length}{" "}
+                  {language === "fr"
+                    ? "autres"
+                    : language === "es"
+                      ? "más"
+                      : "more"}
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* Actions */}
+          <div className="mt-3 flex flex-wrap items-center gap-2 pt-2">
+            <button
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[var(--idealy-teal-petrol)] to-[var(--idealy-indigo)] px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:opacity-95 active:scale-98 transition-all"
+              onClick={handleOpenPreview}
+              type="button"
+            >
+              <Play className="h-3.5 w-3.5 fill-current" />
+              <span>
+                {language === "fr"
+                  ? "Ouvrir l'Aperçu"
+                  : language === "es"
+                    ? "Abrir Vista Previa"
+                    : "Open Preview"}
+              </span>
+            </button>
+
+            <button
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)] px-3 py-1.5 text-xs font-medium text-[var(--dsw-alias-label-primary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] active:scale-98 transition-colors"
+              onClick={handleOpenCode}
+              type="button"
+            >
+              <Code2 className="h-3.5 w-3.5 text-[var(--idealy-teal-petrol)]" />
+              <span>
+                {language === "fr"
+                  ? "Explorer le Code"
+                  : language === "es"
+                    ? "Explorar Código"
+                    : "Explore Code"}
+              </span>
+            </button>
+
+            <button
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--dsw-alias-border-l1)] bg-transparent px-3 py-1.5 text-xs font-medium text-[var(--dsw-alias-label-secondary)] hover:text-[var(--dsw-alias-label-primary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] active:scale-98 transition-colors ml-auto"
+              disabled={downloading}
+              onClick={() => {
+                void handleDownloadZip();
+              }}
+              type="button"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">
+                {language === "fr"
+                  ? "Télécharger ZIP"
+                  : language === "es"
+                    ? "Descargar ZIP"
+                    : "Download ZIP"}
+              </span>
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 };

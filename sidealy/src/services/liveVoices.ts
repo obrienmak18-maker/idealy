@@ -242,63 +242,121 @@ export function resolveEffectiveVoice(
   return null;
 }
 
+export const WAY_SIGNATURE_VOICES: readonly GeminiVoiceOption[] =
+  GEMINI_LIVE_VOICES.filter((voice) => voice.pairedWay !== "all");
+
+let activePreviewAudio: HTMLAudioElement | null = null;
+let activePreviewObjectUrl: string | null = null;
+let activePreviewAbort: AbortController | null = null;
+
+export function stopVoicePreview(): void {
+  activePreviewAbort?.abort();
+  activePreviewAbort = null;
+  if (activePreviewAudio) {
+    try {
+      activePreviewAudio.pause();
+      activePreviewAudio.currentTime = 0;
+    } catch {
+      // ignore pause failure
+    }
+    activePreviewAudio = null;
+  }
+  if (activePreviewObjectUrl) {
+    try {
+      URL.revokeObjectURL(activePreviewObjectUrl);
+    } catch {
+      // ignore revoke failure
+    }
+    activePreviewObjectUrl = null;
+  }
+}
+
+export async function speakWithGeminiVoice({
+  voiceId,
+  lang,
+  wayLabel,
+  text,
+  onEnded,
+  onError,
+}: {
+  voiceId: Exclude<GeminiLiveVoiceId, "auto">;
+  lang: "en" | "fr" | "es";
+  wayLabel: string;
+  text?: string;
+  onEnded?: () => void;
+  onError?: () => void;
+}): Promise<boolean> {
+  if (typeof window === "undefined") {
+    return false;
+  }
+  stopVoicePreview();
+  const controller = new AbortController();
+  activePreviewAbort = controller;
+
+  try {
+    const { authenticatedFetch } = await import("./firebase");
+    const response = await authenticatedFetch("/api/voice/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        voice: voiceId,
+        lang,
+        wayLabel,
+        ...(text ? { text } : {}),
+      }),
+      signal: controller.signal,
+    });
+
+    if (controller.signal.aborted) {
+      return false;
+    }
+    if (!response.ok) {
+      onError?.();
+      return false;
+    }
+
+    const blob = await response.blob();
+    if (controller.signal.aborted || blob.size === 0) {
+      onError?.();
+      return false;
+    }
+
+    const objectUrl = URL.createObjectURL(blob);
+    const audio = new Audio(objectUrl);
+    activePreviewObjectUrl = objectUrl;
+    activePreviewAudio = audio;
+
+    audio.onended = () => {
+      if (activePreviewAudio === audio) {
+        stopVoicePreview();
+      }
+      onEnded?.();
+    };
+    audio.onerror = () => {
+      if (activePreviewAudio === audio) {
+        stopVoicePreview();
+      }
+      onError?.();
+    };
+
+    await audio.play();
+    return true;
+  } catch {
+    if (!controller.signal.aborted) {
+      onError?.();
+    }
+    return false;
+  }
+}
+
 export function previewVoiceSample(
   voiceId: Exclude<GeminiLiveVoiceId, "auto">,
   lang: "en" | "fr" | "es",
   wayLabel: string
 ): void {
-  const voice =
-    GEMINI_LIVE_VOICES.find((entry) => entry.id === voiceId) ??
-    GEMINI_LIVE_VOICES[0];
-
-  if (typeof window !== "undefined" && "AudioContext" in window) {
-    try {
-      const Ctx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext })
-          .webkitAudioContext;
-      const ctx = new Ctx();
-      const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(voice.pitchHz, now);
-      osc.frequency.exponentialRampToValueAtTime(
-        voice.pitchHz * 1.25,
-        now + 0.14
-      );
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.08, now + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.25);
-      osc.onended = () => {
-        void ctx.close().catch(() => undefined);
-      };
-    } catch {
-      // Ignore AudioContext restriction if headless
-    }
-  }
-
-  if (typeof window !== "undefined" && "speechSynthesis" in window) {
-    try {
-      window.speechSynthesis.cancel();
-      const text =
-        lang === "fr"
-          ? `Voix ${voice.id}, active pour ${wayLabel}. Prêt pour le studio vocal Idealy.`
-          : lang === "es"
-            ? `Voz ${voice.id}, lista para ${wayLabel} en Idealy.`
-            : `${voice.id} voice calibrated for ${wayLabel} in Idealy Live Studio.`;
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang =
-        lang === "fr" ? "fr-FR" : lang === "es" ? "es-ES" : "en-US";
-      utterance.rate = voice.speechRate;
-      utterance.pitch = voice.speechPitch;
-      window.speechSynthesis.speak(utterance);
-    } catch {
-      // Speech synthesis is progressive enhancement only
-    }
-  }
+  void speakWithGeminiVoice({
+    voiceId,
+    lang,
+    wayLabel,
+  });
 }

@@ -28,11 +28,11 @@ export const MissionPlanCard: React.FC<{
   return (
     <section
       aria-label={t("missionPlan.ariaLabel")}
-      className="my-4 overflow-hidden rounded-2xl border border-border-subtle bg-bg-surface shadow-subtle"
+      className="my-4 overflow-hidden rounded-2xl border border-border-subtle/80 bg-[var(--dsw-alias-bg-layer-2)]/75 shadow-[0_12px_32px_rgba(0,0,0,0.16)] backdrop-blur-sm"
     >
-      <div className="flex items-start justify-between gap-4 border-b border-border-subtle px-4 py-3.5 md:px-5">
-        <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-text-muted">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border-subtle/80 bg-[var(--dsw-alias-bg-layer-1)]/60 px-4 py-3.5 md:px-5">
+        <div className="min-w-0 flex-1">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--idealy-teal-petrol)]">
             {t("missionPlan.title")}
           </p>
           <h3 className="mt-1 truncate text-[15px] font-semibold text-text-main">
@@ -98,15 +98,19 @@ export const MissionPlanCard: React.FC<{
         {mission.plan.agents.length > 0 && (
           <div>
             <p className="mb-2 text-[11px] font-medium text-text-muted">
-              Équipe prévue
+              {mission.plan.agents.length === 1
+                ? "Agent responsable"
+                : "Équipe mobilisée"}
             </p>
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div
+              className={`grid gap-2 ${mission.plan.agents.length === 1 ? "grid-cols-1" : "sm:grid-cols-2"}`}
+            >
               {mission.plan.agents.map((agent, index) => (
                 <div
-                  className="rounded-xl bg-bg-base px-3 py-2.5"
+                  className="rounded-xl border border-border-subtle/70 bg-bg-base px-3 py-2.5"
                   key={`${agent.name}-${index}`}
                 >
-                  <p className="text-[12px] font-medium text-text-main">
+                  <p className="text-[12px] font-semibold text-text-main">
                     {agent.name}
                   </p>
                   <p className="mt-0.5 text-[11px] leading-4 text-text-muted">

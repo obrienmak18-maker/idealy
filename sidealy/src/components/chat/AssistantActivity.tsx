@@ -1,7 +1,10 @@
 import {
   AlertCircle,
   Check,
+  Download,
+  ExternalLink,
   FileCode2,
+  Globe,
   Image,
   LoaderCircle,
   Plug,
@@ -241,27 +244,49 @@ export const AssistantActivity: React.FC<{
           };
 
   const steps: Step[] = [
-    ...[...latestActivities].reverse().map<Step>((activity) => ({
-      key: activity.toolCallId,
-      state:
-        activity.state === "output-error"
-          ? "failed"
-          : activity.state === "output-available"
-            ? "done"
-            : "running",
-      label: toolLabels[activity.kind] ?? defaultToolFallback,
-      icon: <ToolIcon kind={activity.kind} />,
-    })),
+    ...[...latestActivities].reverse().map<Step>((activity) => {
+      const inputRecord =
+        activity.input && typeof activity.input === "object"
+          ? (activity.input as Record<string, unknown>)
+          : null;
+      const queryOrPrompt =
+        typeof inputRecord?.query === "string"
+          ? inputRecord.query
+          : typeof inputRecord?.prompt === "string"
+            ? inputRecord.prompt
+            : typeof activity.connectorId === "string"
+              ? activity.connectorId
+              : undefined;
+      return {
+        key: activity.toolCallId,
+        state:
+          activity.state === "output-error"
+            ? "failed"
+            : activity.state === "output-available"
+              ? "done"
+              : "running",
+        label: toolLabels[activity.kind] ?? defaultToolFallback,
+        detail: queryOrPrompt ? queryOrPrompt.slice(0, 72) : undefined,
+        icon: <ToolIcon kind={activity.kind} />,
+      };
+    }),
     ...[...latestFileEvents].reverse().map<Step>((event) => {
       const failed = event.eventType === "mission_error";
+      const payloadMsg =
+        typeof event.payload?.message === "string" &&
+        event.payload.message.trim()
+          ? event.payload.message.trim()
+          : null;
       const done =
         event.eventType === "file_saved" ||
         event.eventType === "mission_completed" ||
-        event.eventType === "validation_result";
+        event.eventType === "validation_result" ||
+        (event.eventType === "build_log" && Boolean(payloadMsg));
       return {
         key: `${event.missionId}-${event.sequence}`,
         state: failed ? "failed" : done ? "done" : "running",
-        label: eventLabels[event.eventType] ?? defaultEventFallback,
+        label:
+          payloadMsg || eventLabels[event.eventType] || defaultEventFallback,
         detail: event.path || event.file?.path,
         icon: <FileCode2 aria-hidden="true" className="h-3.5 w-3.5" />,
       };
@@ -506,6 +531,165 @@ export const AssistantActivity: React.FC<{
           ))}
         </ol>
       )}
+
+      {activities
+        .filter(
+          (act) =>
+            act.state === "output-available" &&
+            (act.kind === "generateImage" ||
+              act.kind === "searchImages" ||
+              act.kind === "webSearch") &&
+            act.output
+        )
+        .map((act) => {
+          const output = act.output as Record<string, unknown>;
+          if (act.kind === "generateImage" && Array.isArray(output.images)) {
+            const imgs = output.images as Array<{
+              url?: string;
+              dimensions?: string;
+            }>;
+            if (!imgs.some((img) => typeof img.url === "string")) return null;
+            return (
+              <div
+                className="grid gap-2 sm:grid-cols-2 max-w-xl"
+                key={`${act.toolCallId}-gen-imgs`}
+              >
+                {imgs.map((img, idx) =>
+                  img.url ? (
+                    <figure
+                      className="overflow-hidden rounded-2xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)] shadow-sm"
+                      key={idx}
+                    >
+                      <img
+                        alt={
+                          typeof output.prompt === "string"
+                            ? output.prompt
+                            : "Image générée"
+                        }
+                        className="w-full max-h-72 object-cover"
+                        loading="lazy"
+                        src={img.url}
+                      />
+                      <figcaption className="flex items-center justify-between gap-2 px-3 py-1.5 text-[11px] text-[var(--dsw-alias-label-secondary)] border-t border-[var(--dsw-alias-border-l1)]">
+                        <span className="truncate">
+                          {typeof output.provider === "string"
+                            ? output.provider
+                            : img.dimensions || "Image IA"}
+                        </span>
+                        <a
+                          className="inline-flex items-center gap-1 font-medium text-[var(--idealy-teal-petrol)] hover:underline shrink-0"
+                          download={`idealy-image-${idx + 1}.png`}
+                          href={img.url}
+                          rel="noopener noreferrer"
+                          target="_blank"
+                        >
+                          <Download aria-hidden="true" className="h-3 w-3" />
+                          <span>Ouvrir</span>
+                        </a>
+                      </figcaption>
+                    </figure>
+                  ) : null
+                )}
+              </div>
+            );
+          }
+
+          if (act.kind === "searchImages" && Array.isArray(output.photos)) {
+            const photos = (
+              output.photos as Array<{
+                url?: string;
+                src?: string;
+                previewUrl?: string;
+                alt?: string;
+                photographer?: string;
+              }>
+            ).slice(0, 6);
+            if (!photos.length) return null;
+            return (
+              <div
+                className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-w-2xl"
+                key={`${act.toolCallId}-pexels`}
+              >
+                {photos.map((photo, idx) => {
+                  const imgSrc = photo.previewUrl || photo.src || photo.url;
+                  if (!imgSrc) return null;
+                  return (
+                    <a
+                      className="group overflow-hidden rounded-xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)] transition-transform hover:-translate-y-0.5"
+                      href={photo.url || imgSrc}
+                      key={idx}
+                      rel="noopener noreferrer"
+                      target="_blank"
+                    >
+                      <img
+                        alt={photo.alt || "Photo Pexels"}
+                        className="aspect-[4/3] w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        loading="lazy"
+                        src={imgSrc}
+                      />
+                      {photo.photographer && (
+                        <div className="flex items-center justify-between gap-1 px-2 py-1 text-[10px] text-[var(--dsw-alias-label-tertiary)] truncate">
+                          <span className="truncate">{photo.photographer}</span>
+                          <ExternalLink className="h-2.5 w-2.5 shrink-0 opacity-70" />
+                        </div>
+                      )}
+                    </a>
+                  );
+                })}
+              </div>
+            );
+          }
+
+          if (act.kind === "webSearch" && Array.isArray(output.results)) {
+            const results = (
+              output.results as Array<{
+                title?: string;
+                url?: string;
+                snippet?: string;
+              }>
+            )
+              .filter((r) => typeof r.url === "string")
+              .slice(0, 5);
+            if (!results.length) return null;
+            return (
+              <div
+                className="flex flex-wrap gap-1.5"
+                key={`${act.toolCallId}-sources`}
+              >
+                {results.map((item, idx) => {
+                  let host = item.url || "";
+                  try {
+                    host = new URL(host).hostname.replace(/^www\./, "");
+                  } catch {
+                    // keep fallback
+                  }
+                  return (
+                    <a
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)]/80 px-2.5 py-1 text-[11px] font-medium text-[var(--dsw-alias-label-secondary)] hover:border-[var(--idealy-teal-petrol)]/50 hover:text-[var(--dsw-alias-label-primary)] transition-colors max-w-[240px]"
+                      href={item.url}
+                      key={idx}
+                      rel="noopener noreferrer"
+                      target="_blank"
+                      title={item.title || item.url}
+                    >
+                      <Globe
+                        aria-hidden="true"
+                        className="h-3 w-3 shrink-0 text-[var(--idealy-teal-petrol)]"
+                      />
+                      <span className="truncate">{item.title || host}</span>
+                      <ExternalLink
+                        aria-hidden="true"
+                        className="h-2.5 w-2.5 shrink-0 opacity-60"
+                      />
+                    </a>
+                  );
+                })}
+              </div>
+            );
+          }
+
+          return null;
+        })}
 
       {activities
         .filter(

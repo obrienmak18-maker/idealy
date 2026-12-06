@@ -80,6 +80,7 @@ import {
 import type { DBMessage } from "@/lib/db/schema";
 import { ChatbotError } from "@/lib/errors";
 import {
+  buildAgentPersonaSystemInstruction,
   getMissionAgentRoster,
   normalizeMissionWay,
 } from "@/lib/idealy/agent-personas";
@@ -454,10 +455,16 @@ function getChatWaitingMessage(
 
 function selectedAgentsInstruction(
   agentNames: string[],
-  language: string | null | undefined
+  language: string | null | undefined,
+  way?: string | null
 ) {
+  const personaRules = buildAgentPersonaSystemInstruction({
+    agentIds: agentNames,
+    includeCoreRules: true,
+    way,
+  });
   if (!agentNames.length) {
-    return "";
+    return personaRules ? `\n\n${personaRules}` : "";
   }
   const selected = agentNames.map((name) => `@${name}`).join(", ");
   const locale = language?.toLowerCase().startsWith("fr")
@@ -466,19 +473,20 @@ function selectedAgentsInstruction(
       ? "es"
       : "en";
 
-  if (locale === "fr") {
-    return agentNames.length === 1
-      ? `\n\nL’utilisateur a désigné ${selected} comme spécialiste principal. Tiens compte de son expertise. Ne prétends pas qu’un autre agent a travaillé sans résultat réel de l’orchestration.`
-      : `\n\nL’utilisateur a choisi ces spécialistes pour cette demande : ${selected}. Pour un travail complexe, répartis leur travail dans un seul appel réel à dispatchSubAgents et attribue une tâche distincte à chacun. Pour une demande simple, réponds directement en tenant compte de leurs spécialités. N’annonce que les tâches, progrès et résultats réellement renvoyés par les outils. N’expose pas de raisonnement privé ; montre plutôt un plan bref, les actions vérifiables et le résultat.`;
-  }
-  if (locale === "es") {
-    return agentNames.length === 1
-      ? `\n\nEl usuario eligió a ${selected} como especialista principal. Ten en cuenta su especialidad y no afirmes que otro agente trabajó sin un resultado real de la orquestación.`
-      : `\n\nEl usuario eligió a estos especialistas para esta solicitud: ${selected}. En una tarea compleja, reparte su trabajo en una sola llamada real a dispatchSubAgents y asigna una tarea distinta a cada uno. Para una solicitud sencilla, responde directamente teniendo en cuenta sus especialidades. Comunica solo tareas, avances y resultados que hayan devuelto las herramientas. No reveles razonamiento privado; muestra un plan breve, acciones verificables y el resultado.`;
-  }
-  return agentNames.length === 1
-    ? `\n\nThe user selected ${selected} as the primary specialist. Use that expertise. Do not claim another agent worked without a real orchestration result.`
-    : `\n\nThe user selected these specialists for this request: ${selected}. For complex work, assign each selected specialist a distinct task in one real dispatchSubAgents call. For a simple request, answer directly while respecting their specialties. Report only tasks, progress, and results returned by tools. Do not reveal private chain-of-thought; show a concise plan, verifiable actions, and the result.`;
+  const leadGuidance =
+    locale === "fr"
+      ? agentNames.length === 1
+        ? `\n\nTu agis en tant que ${selected} (Lead persistant). Réponds naturellement dans ta voix sans phrase robotique d'introduction du type « ${agentNames[0]} prend la parole ». Ne prétends pas qu'un autre agent a travaillé sans résultat réel.`
+        : `\n\nL'utilisateur a sollicité ${selected}. Pour un travail complexe, répartis leur travail dans un seul appel réel à dispatchSubAgents ; pour une question simple, réponds directement avec un propos fluide et structuré. Montre les étapes en cours sur une ligne concise sans exposer de brouillon privé.`
+      : locale === "es"
+        ? agentNames.length === 1
+          ? `\n\nActúas como ${selected} (Lead persistente). Responde con naturalidad en tu estilo sin frases mecánicas como «${agentNames[0]} toma la palabra».`
+          : `\n\nEl usuario eligió a ${selected}. En tareas complejas, reparte el trabajo en una sola llamada real a dispatchSubAgents; si es sencillo, responde directamente de forma natural y clara.`
+        : agentNames.length === 1
+          ? `\n\nAct directly as ${selected} (persistent Lead agent). Respond naturally in character without stiff announcements like "${agentNames[0]} takes the floor".`
+          : `\n\nThe user selected ${selected}. For multi-part tasks, coordinate cleanly via one dispatchSubAgents call; otherwise respond directly in natural voice with brief single-line step clarity.`;
+
+  return `${leadGuidance}${personaRules ? `\n\n${personaRules}` : ""}`;
 }
 
 async function streamIdealyEdgeResponse({
@@ -550,7 +558,7 @@ async function streamIdealyEdgeResponse({
         userDisplayName,
         userTone,
         userWay,
-      })}${designSpecification ? `\n\n${designSpecificationToPrompt(designSpecification)}` : ""}${selectedAgentsInstruction(requestedAgents ?? (requestedAgent ? [requestedAgent] : []), language)}`,
+      })}${designSpecification ? `\n\n${designSpecificationToPrompt(designSpecification)}` : ""}${selectedAgentsInstruction(requestedAgents ?? (requestedAgent ? [requestedAgent] : []), language, userWay)}`,
     }),
     headers: {
       Authorization: `Bearer ${supabaseAccessToken}`,
@@ -1472,6 +1480,7 @@ export async function POST(request: Request) {
                 missionId,
                 prompt: idealyPrompt,
                 request,
+                route: missionRoute,
                 requestedAgent,
                 requestedAgents,
                 way: activeWay,
@@ -1630,7 +1639,7 @@ export async function POST(request: Request) {
                             userDisplayName,
                             userTone,
                             userWay,
-                          })}\n\n[DSH/IDEALY ENGINEERING STANDARDS]\nHandle errors explicitly with recovery states, maintain 390px+ responsive layouts without overflow, support accessible dark/light themes, keep strings localized, and build complete interactive files via createDocument without placeholders. Use believable product copy, avoid lorem ipsum and decorative emoji icons, split substantial interfaces into reusable modules, and review the design at 390px, 820px, and 1440px before finishing.${selectedConnectorFallbackInstruction}${hasSelectedServerConnectors ? "" : selectedAgentsInstruction(requestedAgents, userLanguage)}`,
+                          })}\n\n[DSH/IDEALY ENGINEERING STANDARDS]\nHandle errors explicitly with recovery states, maintain 390px+ responsive layouts without overflow, support accessible dark/light themes, keep strings localized, and build complete interactive files via createDocument without placeholders. Use believable product copy, avoid lorem ipsum and decorative emoji icons, split substantial interfaces into reusable modules, and review the design at 390px, 820px, and 1440px before finishing.${selectedConnectorFallbackInstruction}${hasSelectedServerConnectors ? "" : selectedAgentsInstruction(requestedAgents, userLanguage, userWay)}`,
                           messages: modelMessages,
                           model: getLanguageModel(activeModelId),
                           onAbort() {
@@ -1757,7 +1766,7 @@ export async function POST(request: Request) {
                     userDisplayName,
                     userTone,
                     userWay,
-                  })}\n\n[DSH/IDEALY ENGINEERING STANDARDS]\nHandle errors explicitly with recovery states, maintain 390px+ responsive layouts without overflow, support accessible dark/light themes, keep strings localized, and build complete interactive files via createDocument without placeholders. Use believable product copy, avoid lorem ipsum and decorative emoji icons, split substantial interfaces into reusable modules, and review the design at 390px, 820px, and 1440px before finishing.${selectedConnectorFallbackInstruction}${hasSelectedServerConnectors ? "" : selectedAgentsInstruction(requestedAgents, userLanguage)}`,
+                  })}\n\n[DSH/IDEALY ENGINEERING STANDARDS]\nHandle errors explicitly with recovery states, maintain 390px+ responsive layouts without overflow, support accessible dark/light themes, keep strings localized, and build complete interactive files via createDocument without placeholders. Use believable product copy, avoid lorem ipsum and decorative emoji icons, split substantial interfaces into reusable modules, and review the design at 390px, 820px, and 1440px before finishing.${selectedConnectorFallbackInstruction}${hasSelectedServerConnectors ? "" : selectedAgentsInstruction(requestedAgents, userLanguage, userWay)}`,
                   messages: modelMessages,
                   model: getLanguageModel(activeModelId),
                   onAbort() {

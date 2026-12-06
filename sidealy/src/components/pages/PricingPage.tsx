@@ -20,7 +20,7 @@ const COPY = {
     continueFree: "Continue for free",
     customQuote: "On quote",
     customSubtitle: "Tailored billing and governance",
-    footerLine1: "Prices in EUR. Subscriptions apply once checkout opens.",
+    footerLine1: "Prices in USD ($). Subscriptions apply once checkout opens.",
     footerLine2:
       "Monthly Power Points renew automatically up to each plan's wallet cap.",
     freeNote: "Free access, no card required",
@@ -93,7 +93,7 @@ const COPY = {
     customQuote: "A medida",
     customSubtitle: "Facturación y gobernanza personalizadas",
     footerLine1:
-      "Precios en EUR. Las suscripciones se activarán al abrir el pago.",
+      "Precios en USD ($). Las suscripciones se activarán al abrir el pago.",
     footerLine2:
       "Los Power Points mensuales se renuevan automáticamente hasta el tope de la cartera.",
     freeNote: "Sin coste ni tarjeta bancaria",
@@ -167,7 +167,7 @@ const COPY = {
     customQuote: "Sur devis",
     customSubtitle: "Tarification & gouvernance sur mesure",
     footerLine1:
-      "Tarifs affichés en EUR. Paiement sécurisé Stripe dès l'ouverture.",
+      "Tarifs affichés en USD ($). Paiement sécurisé Stripe dès l'ouverture.",
     footerLine2:
       "Les quotas mensuels se rechargent automatiquement dans la limite du plafond.",
     freeNote: "Sans frais et sans engagement",
@@ -241,12 +241,12 @@ export const PricingPage: React.FC = () => {
   const copy = COPY[locale];
   const numberLocale =
     locale === "en" ? "en-US" : locale === "es" ? "es-ES" : "fr-FR";
-  const euro = (n: number) =>
+  const usd = (n: number) =>
     n === 0
-      ? "0 €"
-      : `${n.toLocaleString(numberLocale, {
+      ? "$0"
+      : `$${n.toLocaleString(numberLocale, {
           minimumFractionDigits: n % 1 ? 2 : 0,
-        })} €`;
+        })}`;
   const fmt = (template: string, vars: Record<string, string | number>) =>
     template.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
 
@@ -287,14 +287,7 @@ export const PricingPage: React.FC = () => {
   };
   const wayDetails = userWay
     ? wayDetailsByWay[userWay]
-    : {
-        chunin: "Pro",
-        jonin: "Business",
-        kage: "Enterprise",
-        resource: "Power Points",
-        rgb: "139,92,246",
-        starter: "Discovery",
-      };
+    : wayDetailsByWay.professional;
 
   const plans = [
     {
@@ -308,11 +301,11 @@ export const PricingPage: React.FC = () => {
         })
       ),
       id: "free" as const,
-      monthly: PRICING_DISPLAY.free.monthlyEur,
+      monthly: PRICING_DISPLAY.free.monthlyUsd,
       name: wayDetails.starter,
       rgb: "45,212,191",
       yearly: 0,
-      yearlyTotal: PRICING_DISPLAY.free.annualEur,
+      yearlyTotal: PRICING_DISPLAY.free.annualUsd,
     },
     {
       description: copy.plans.pro.desc,
@@ -326,11 +319,11 @@ export const PricingPage: React.FC = () => {
       ),
       highlighted: true,
       id: "pro" as const,
-      monthly: PRICING_DISPLAY.pro.monthlyEur,
+      monthly: PRICING_DISPLAY.pro.monthlyUsd,
       name: wayDetails.chunin,
       rgb: wayDetails.rgb,
-      yearly: Number((PRICING_DISPLAY.pro.annualEur / 12).toFixed(2)),
-      yearlyTotal: PRICING_DISPLAY.pro.annualEur,
+      yearly: Number((PRICING_DISPLAY.pro.annualUsd / 12).toFixed(2)),
+      yearlyTotal: PRICING_DISPLAY.pro.annualUsd,
     },
     {
       description: copy.plans.business.desc,
@@ -345,11 +338,11 @@ export const PricingPage: React.FC = () => {
         })
       ),
       id: "business" as const,
-      monthly: PRICING_DISPLAY.business.monthlyEur,
+      monthly: PRICING_DISPLAY.business.monthlyUsd,
       name: wayDetails.jonin,
       rgb: "217,70,239",
-      yearly: Number((PRICING_DISPLAY.business.annualEur / 12).toFixed(2)),
-      yearlyTotal: PRICING_DISPLAY.business.annualEur,
+      yearly: Number((PRICING_DISPLAY.business.annualUsd / 12).toFixed(2)),
+      yearlyTotal: PRICING_DISPLAY.business.annualUsd,
     },
     {
       description: copy.plans.enterprise.desc,
@@ -519,7 +512,7 @@ export const PricingPage: React.FC = () => {
 
                 <div className="mt-6 flex items-baseline gap-1.5">
                   <span className="text-3xl font-extrabold tracking-tight text-white">
-                    {price === null ? copy.customQuote : euro(price)}
+                    {price === null ? copy.customQuote : usd(price)}
                   </span>
                   {price !== null && (
                     <span className="text-xs text-zinc-400">
@@ -533,7 +526,7 @@ export const PricingPage: React.FC = () => {
                     ? copy.customSubtitle
                     : plan.id !== "free" && yearly && plan.yearlyTotal !== null
                       ? fmt(copy.annualBilling, {
-                          total: euro(plan.yearlyTotal),
+                          total: usd(plan.yearlyTotal),
                         })
                       : plan.id === "free"
                         ? copy.freeNote

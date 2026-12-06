@@ -5,7 +5,7 @@ function getDefaultModelId(): string {
   if (getEnv("GROQ_API_KEY")) return "groq/openai/gpt-oss-120b";
   if (getEnv("OPENROUTER_API_KEY")) return "openrouter/openrouter/free";
   if (getEnv("GOOGLE_GENERATIVE_AI_API_KEY") || getEnv("GEMINI_API_KEY"))
-    return "google/gemini-3.8-flash";
+    return "google/gemini-4-hydrogen";
   if (getEnv("DEEPSEEK_API_KEY")) return "deepseek/deepseek-v3.2";
   if (getEnv("OPENAI_API_KEY")) return "openai/gpt-oss-120b";
   return "groq/openai/gpt-oss-120b";
@@ -15,8 +15,8 @@ export const DEFAULT_CHAT_MODEL = getDefaultModelId();
 
 export const DEFAULT_FALLBACK_MODEL_IDS = [
   "groq/openai/gpt-oss-120b",
-  "google/gemini-3.8-flash",
   "google/gemini-4-hydrogen",
+  "google/gemini-3.8-flash",
   "openrouter/openrouter/free",
   "deepseek/deepseek-v3.2",
   "openai/gpt-oss-120b",
@@ -78,20 +78,21 @@ const gatewayChatModels: ChatModel[] = [
     provider: "openrouter",
   },
   {
-    capabilities: { reasoning: false, tools: true, vision: true },
-    description: "Fast Google Gemini model for chat and tool execution",
-    id: "google/gemini-3.8-flash",
-    name: "Gemini 3.8 Flash",
-    edgeModel: "gemini-3.8-flash",
+    capabilities: { reasoning: true, tools: true, vision: true },
+    description:
+      "Google Gemini 4 Hydrogen for multimodal chat, coding, and agent work",
+    id: "google/gemini-4-hydrogen",
+    name: "Gemini 4 Hydrogen",
+    edgeModel: "gemini-4-hydrogen",
     edgeProvider: "gemini",
     provider: "google",
   },
   {
     capabilities: { reasoning: false, tools: true, vision: true },
-    description: "Google Gemini Hydrogen for multimodal chat and agent work",
-    id: "google/gemini-4-hydrogen",
-    name: "Gemini 4 Hydrogen",
-    edgeModel: "gemini-4-hydrogen",
+    description: "Fast Google Gemini model for legacy chat and tool execution",
+    id: "google/gemini-3.8-flash",
+    name: "Gemini 3.8 Flash",
+    edgeModel: "gemini-3.8-flash",
     edgeProvider: "gemini",
     provider: "google",
   },
@@ -149,7 +150,8 @@ const directChatModels: ChatModel[] = [
   },
   {
     capabilities: { reasoning: true, tools: true, vision: true },
-    description: "Gemini Hydrogen multimodal pour les interfaces et les fichiers",
+    description:
+      "Gemini Hydrogen multimodal pour les interfaces et les fichiers",
     edgeModel: "gemini-4-hydrogen",
     edgeProvider: "gemini",
     id: "gemini/gemini-4-hydrogen",

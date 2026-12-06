@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  ExternalLink,
   Paperclip,
   Pencil,
   RotateCcw,
@@ -22,6 +23,12 @@ import { ArtifactCard } from "./ArtifactCard";
 import { CodeBlock } from "./CodeBlock";
 import { getConnectorBrandLogo } from "../connectors/brand-logos";
 import { DEFAULT_CONNECTORS_CATALOG } from "../connectors/default-connectors";
+import {
+  getStoredVoicePreference,
+  resolveEffectiveVoice,
+  speakWithGeminiVoice,
+  stopVoicePreview,
+} from "../../services/liveVoices";
 import { MissionPlanCard } from "./MissionPlanCard";
 import { ProjectSummaryCard } from "./ProjectSummaryCard";
 import { RunStage } from "./RunStage";
@@ -136,25 +143,38 @@ export const MessageItem: React.FC<{ message: Message }> = ({ message }) => {
     message.content = variants[nextIndex].content;
   };
 
-  const toggleSpeech = () => {
-    const synth =
-      typeof window === "undefined" ? undefined : window.speechSynthesis;
-    if (!synth) {
-      return;
-    }
+  const toggleSpeech = async () => {
     if (speaking) {
-      synth.cancel();
+      stopVoicePreview();
       setSpeaking(false);
       return;
     }
-    const utterance = new SpeechSynthesisUtterance(
-      message.content.replace(/```[\s\S]*?```/g, " ")
-    );
-    utterance.lang = localeTag;
-    utterance.onend = () => setSpeaking(false);
-    utterance.onerror = () => setSpeaking(false);
+    const cleanText = message.content
+      .replace(/```[\s\S]*?```/g, " ")
+      .replace(/!\[[^\]]*\]\([^)]+\)/g, " ")
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+      .trim();
+    if (!cleanText) {
+      return;
+    }
+    const voiceId =
+      resolveEffectiveVoice(userWay, getStoredVoicePreference()) ?? "Charon";
     setSpeaking(true);
-    synth.speak(utterance);
+    const started = await speakWithGeminiVoice({
+      voiceId,
+      lang: localeTag.startsWith("fr")
+        ? "fr"
+        : localeTag.startsWith("es")
+          ? "es"
+          : "en",
+      wayLabel: userWay || "Idealy Studio",
+      text: cleanText,
+      onEnded: () => setSpeaking(false),
+      onError: () => setSpeaking(false),
+    });
+    if (!started) {
+      setSpeaking(false);
+    }
   };
 
   const isUser = message.role === "user";
@@ -194,12 +214,96 @@ export const MessageItem: React.FC<{ message: Message }> = ({ message }) => {
     (activity) => activity.kind === "connectorAction"
   );
 
-  // Parse inline elements (bold, code)
+  // Parse inline elements (images, markdown links, bare URLs, bold, code)
   const parseInline = (text: string) => {
-    const regex = /(\*\*.*?\*\*|`.*?`)/g;
+    const regex =
+      /(!\[[^\]]*\]\((?:https?:\/\/|data:image\/)[^)]+\)|\[[^\]]+\]\(https?:\/\/[^)]+\)|\*\*[^*]+\*\*|`[^`]+`|https?:\/\/[^\s<)]+)/g;
     const parts = text.split(regex);
 
     return parts.map((chunk, i) => {
+      if (!chunk) {
+        return null;
+      }
+      const imageMatch = chunk.match(
+        /^!\[([^\]]*)\]\(((?:https?:\/\/|data:image\/)[^)]+)\)$/
+      );
+      if (imageMatch) {
+        const [, altText, imageUrl] = imageMatch;
+        return (
+          <span
+            className="my-2 block overflow-hidden rounded-xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-1)] shadow-sm max-w-md"
+            key={i}
+          >
+            <img
+              alt={altText || "Generated illustration"}
+              className="w-full max-h-[340px] object-cover"
+              loading="lazy"
+              src={imageUrl}
+            />
+            {altText && (
+              <span className="block px-3 py-1.5 text-[11px] text-[var(--dsw-alias-label-secondary)] border-t border-[var(--dsw-alias-border-l1)] truncate">
+                {altText}
+              </span>
+            )}
+          </span>
+        );
+      }
+
+      const linkMatch = chunk.match(/^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/);
+      if (linkMatch) {
+        const [, label, href] = linkMatch;
+        let host = href;
+        try {
+          host = new URL(href).hostname.replace(/^www\./, "");
+        } catch {
+          // keep fallback
+        }
+        return (
+          <a
+            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[13px] font-medium text-[var(--idealy-teal-petrol)] underline decoration-[var(--idealy-teal-petrol)]/40 underline-offset-2 hover:bg-[var(--idealy-teal-petrol)]/10 transition-colors"
+            href={href}
+            key={i}
+            rel="noopener noreferrer"
+            target="_blank"
+            title={`${label} · ${host}`}
+          >
+            <span>{label}</span>
+            <ExternalLink
+              aria-hidden="true"
+              className="h-3 w-3 shrink-0 opacity-75"
+            />
+          </a>
+        );
+      }
+
+      if (/^https?:\/\/[^\s<)]+$/.test(chunk)) {
+        const cleanedUrl = chunk.replace(/[.,;!?]+$/, "");
+        const trailing = chunk.slice(cleanedUrl.length);
+        let host = cleanedUrl;
+        try {
+          host = new URL(cleanedUrl).hostname.replace(/^www\./, "");
+        } catch {
+          // fallback
+        }
+        return (
+          <span key={i}>
+            <a
+              className="inline-flex items-center gap-1 rounded-full border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-1)] px-2 py-0.5 text-xs font-medium text-[var(--idealy-teal-petrol)] hover:border-[var(--idealy-teal-petrol)]/50 hover:bg-[var(--idealy-teal-petrol)]/10 transition-colors"
+              href={cleanedUrl}
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              <span className="truncate max-w-[220px]">{host}</span>
+              <ExternalLink
+                aria-hidden="true"
+                className="h-3 w-3 shrink-0 opacity-80"
+              />
+            </a>
+            {trailing}
+          </span>
+        );
+      }
+
       if (chunk.startsWith("**") && chunk.endsWith("**")) {
         return (
           <strong
@@ -314,6 +418,26 @@ export const MessageItem: React.FC<{ message: Message }> = ({ message }) => {
               return <div className="h-1.5" key={lIdx} />;
             }
 
+            if (trimmed.startsWith("# ")) {
+              return (
+                <h2
+                  className="text-lg font-bold text-[var(--dsw-alias-label-primary)] mt-4 mb-1.5"
+                  key={lIdx}
+                >
+                  {parseInline(trimmed.slice(2))}
+                </h2>
+              );
+            }
+            if (trimmed.startsWith("## ")) {
+              return (
+                <h3
+                  className="text-base font-semibold text-[var(--dsw-alias-label-primary)] mt-4 mb-1"
+                  key={lIdx}
+                >
+                  {parseInline(trimmed.slice(3))}
+                </h3>
+              );
+            }
             if (trimmed.startsWith("### ")) {
               return (
                 <h4
@@ -334,14 +458,35 @@ export const MessageItem: React.FC<{ message: Message }> = ({ message }) => {
                 </h5>
               );
             }
-            if (trimmed.startsWith("- ")) {
+            if (/^[-*]\s+/.test(trimmed)) {
               return (
                 <div className="flex items-start gap-2 ml-2 my-0.5" key={lIdx}>
                   <span className="text-[var(--idealy-teal-petrol)] font-bold mt-1 text-xs">
                     •
                   </span>
-                  <span>{parseInline(trimmed.replace("- ", ""))}</span>
+                  <span>{parseInline(trimmed.replace(/^[-*]\s+/, ""))}</span>
                 </div>
+              );
+            }
+            const numberedMatch = trimmed.match(/^(\d+\.)\s+(.*)$/);
+            if (numberedMatch) {
+              return (
+                <div className="flex items-start gap-2 ml-2 my-0.5" key={lIdx}>
+                  <span className="text-[var(--idealy-teal-petrol)] font-semibold text-xs mt-0.5 min-w-[16px]">
+                    {numberedMatch[1]}
+                  </span>
+                  <span>{parseInline(numberedMatch[2])}</span>
+                </div>
+              );
+            }
+            if (trimmed.startsWith("> ")) {
+              return (
+                <blockquote
+                  className="border-l-2 border-[var(--idealy-teal-petrol)]/60 pl-3 py-0.5 text-[var(--dsw-alias-label-secondary)] italic"
+                  key={lIdx}
+                >
+                  {parseInline(trimmed.slice(2))}
+                </blockquote>
               );
             }
 
@@ -779,23 +924,23 @@ export const MessageItem: React.FC<{ message: Message }> = ({ message }) => {
                 <ThumbsDown className="w-3.5 h-3.5" />
               </button>
 
-              {typeof window !== "undefined" && "speechSynthesis" in window && (
-                <button
-                  aria-label={
-                    speaking ? "Arrêter la lecture" : "Lire à voix haute"
-                  }
-                  className="grid min-h-[34px] min-w-[34px] place-items-center rounded-lg hover:text-[var(--dsw-alias-label-primary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] transition-all duration-150 active:scale-95"
-                  onClick={toggleSpeech}
-                  title={speaking ? "Arrêter la lecture" : "Lire à voix haute"}
-                  type="button"
-                >
-                  {speaking ? (
-                    <VolumeX className="w-3.5 h-3.5" />
-                  ) : (
-                    <Volume2 className="w-3.5 h-3.5" />
-                  )}
-                </button>
-              )}
+              <button
+                aria-label={
+                  speaking ? "Arrêter la lecture" : "Lire avec la voix Google"
+                }
+                className="grid min-h-[34px] min-w-[34px] place-items-center rounded-lg hover:text-[var(--dsw-alias-label-primary)] hover:bg-[var(--dsw-alias-interactive-bg-hover)] transition-all duration-150 active:scale-95"
+                onClick={() => void toggleSpeech()}
+                title={
+                  speaking ? "Arrêter la lecture" : "Lire avec la voix Google"
+                }
+                type="button"
+              >
+                {speaking ? (
+                  <VolumeX className="w-3.5 h-3.5" />
+                ) : (
+                  <Volume2 className="w-3.5 h-3.5" />
+                )}
+              </button>
 
               <button
                 aria-label={t("chat.regenerate")}
