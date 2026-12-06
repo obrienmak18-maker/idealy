@@ -628,6 +628,12 @@ export async function POST(
     }
 
     if (payload.status !== "ready") {
+      // Failed or incomplete orchestration must not leave Power locked.
+      await settleMissionPower({
+        idempotencyKey: input.idempotencyKey,
+        missionId,
+        actualPoints: 0,
+      }).catch(() => undefined);
       await refundFreeGeneration({
         idempotencyKey: input.idempotencyKey,
         userId,
