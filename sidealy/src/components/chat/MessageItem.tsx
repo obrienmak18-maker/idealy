@@ -845,21 +845,20 @@ export const MessageItem: React.FC<{ message: Message }> = ({ message }) => {
           {message.mission && (
             <MissionPlanCard messageId={message.id} mission={message.mission} />
           )}
-          {message.mission &&
-            ((message.activities?.length ?? 0) > 0 ||
-              (message.fileEvents?.length ?? 0) > 0 ||
-              (message.subagents?.length ?? 0) > 0) && (
-              <div className="mt-3">
-                <AssistantActivity
-                  activities={message.activities}
-                  fileEvents={message.fileEvents}
-                  isStreaming={
-                    Boolean(message.isPartial) || message.mission.status === "building"
-                  }
-                  subagents={message.subagents}
-                />
-              </div>
-            )}
+          {((message.activities?.length ?? 0) > 0 ||
+            (message.fileEvents?.length ?? 0) > 0 ||
+            (message.subagents?.length ?? 0) > 0) && (
+            <div className="mt-3">
+              <AssistantActivity
+                activities={message.activities}
+                fileEvents={message.fileEvents}
+                isStreaming={
+                  Boolean(message.isPartial) || message.mission?.status === "building"
+                }
+                subagents={message.subagents}
+              />
+            </div>
+          )}
 
           {/* Interrupted status alert */}
           {message.status === "interrupted" && (
