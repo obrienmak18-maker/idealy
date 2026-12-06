@@ -59,6 +59,14 @@ assert(
   "Squad orchestration must settle reserved Power after execution."
 );
 assert(
+  orchestrator.includes("const actualPowerPoints = isPassed ? squadPowerPoints : 0"),
+  "Every completed mission must settle its reservation; failed validation releases the full hold."
+);
+assert(
+  orchestrator.includes("powerReservationHeld = false;"),
+  "A settled mission reservation must no longer be treated as held."
+);
+assert(
   orchestrator.includes('admin.rpc("release_power_reservation"'),
   "Squad orchestration must release reserved Power after failure."
 );
