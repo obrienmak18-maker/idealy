@@ -1251,6 +1251,12 @@ export const WelcomePage: React.FC = () => {
                     ? "Documentación"
                     : "Documentation"}
               </button>
+              <a
+                className="transition hover:text-white"
+                href="/faq"
+              >
+                FAQ
+              </a>
               <button
                 className="transition hover:text-white"
                 onClick={() => setActivePage("login")}
