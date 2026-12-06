@@ -460,7 +460,7 @@ export const MessageList: React.FC = () => {
           onClick={scrollToBottom}
           type="button"
           aria-label={t("home.scrollLatest")}
-          className="absolute bottom-5 right-5 z-20 inline-flex items-center gap-2 rounded-full idealy-glass px-3.5 py-2 text-xs font-medium text-[var(--dsw-alias-label-primary)] shadow-elevated transition-all duration-200 hover:bg-[var(--dsw-alias-interactive-bg-hover)] active:scale-95 focus-ring"
+          className="absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-2 rounded-full idealy-glass px-3.5 py-2 text-xs font-medium text-[var(--dsw-alias-label-primary)] shadow-elevated transition-all duration-200 hover:bg-[var(--dsw-alias-interactive-bg-hover)] active:scale-95 focus-ring"
         >
           <ArrowDown className="h-4 w-4" />
           <span>{t("home.latestMessages")}</span>
