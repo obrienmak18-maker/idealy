@@ -533,6 +533,58 @@ export const AssistantActivity: React.FC<{
       )}
 
       {activities
+        .filter((activity) => activity.kind === "generateImage" && activity.state === "input-available")
+        .map((activity) => {
+          const input = activity.input as Record<string, unknown>;
+          const prompt =
+            typeof input.prompt === "string"
+              ? input.prompt
+              : typeof input.query === "string"
+                ? input.query
+                : "";
+          const statusLabel =
+            currentLang === "en"
+              ? "Creating your image"
+              : currentLang === "es"
+                ? "Creando tu imagen"
+                : "Création de votre image";
+          const detailLabel =
+            currentLang === "en"
+              ? "Preparing the visual. The preview will appear here when it is ready."
+              : currentLang === "es"
+                ? "Préparando el visual. La vista previa aparecerá aquí cuando esté lista."
+                : "Préparation du visuel. L’aperçu apparaîtra ici dès qu’il sera prêt.";
+          return (
+            <section
+              aria-label={statusLabel}
+              className="max-w-xl overflow-hidden rounded-2xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-1)]"
+              key={`${activity.toolCallId}-image-progress`}
+              role="status"
+            >
+              <div className="relative flex aspect-[16/9] items-center justify-center overflow-hidden bg-[var(--dsw-alias-bg-layer-2)]">
+                <div className="absolute inset-0 animate-pulse bg-[linear-gradient(115deg,transparent_20%,rgba(255,255,255,0.055)_48%,transparent_72%)]" />
+                <div className="relative grid h-14 w-14 place-items-center rounded-2xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-1)] text-[var(--dsw-alias-label-secondary)] shadow-sm">
+                  <Image aria-hidden="true" className="h-6 w-6" />
+                  <LoaderCircle aria-hidden="true" className="absolute -right-1.5 -top-1.5 h-4 w-4 animate-spin text-[var(--idealy-teal-petrol)]" />
+                </div>
+              </div>
+              <div className="space-y-1.5 px-3.5 py-3">
+                <p className="flex items-center gap-2 text-[13px] font-medium text-[var(--dsw-alias-label-primary)]">
+                  {statusLabel}
+                  <LoaderCircle aria-hidden="true" className="h-3.5 w-3.5 animate-spin text-[var(--dsw-alias-label-tertiary)]" />
+                </p>
+                <p className="text-[12px] leading-5 text-[var(--dsw-alias-label-tertiary)]">{detailLabel}</p>
+                {prompt ? (
+                  <p className="truncate text-[11.5px] text-[var(--dsw-alias-label-secondary)]" title={prompt}>
+                    {prompt}
+                  </p>
+                ) : null}
+              </div>
+            </section>
+          );
+        })}
+
+      {activities
         .filter(
           (act) =>
             act.state === "output-available" &&
