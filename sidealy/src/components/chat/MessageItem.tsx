@@ -850,7 +850,7 @@ export const MessageItem: React.FC<{ message: Message }> = ({ message }) => {
             (message.subagents?.length ?? 0) > 0) && (
             <div className="mt-3">
               <AssistantActivity
-                activities={message.activities}
+                activities={message.activities?.filter((activity) => activity.kind !== "connectorAction")}
                 fileEvents={message.fileEvents}
                 isStreaming={
                   Boolean(message.isPartial) || message.mission?.status === "building"
