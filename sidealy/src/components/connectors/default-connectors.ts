@@ -19,6 +19,7 @@ export interface ConnectorDefinition {
   category: "dev" | "data" | "ai" | "productivity";
   categoryLabel: string;
   configurationRequired: boolean;
+  missingRequirements?: string[];
   description: string;
   docUrl?: string;
   id: string;
