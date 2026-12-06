@@ -130,7 +130,7 @@ export const ArtifactViewer: React.FC<ArtifactViewerProps> = ({
       window.open(url, "_blank", "noopener,noreferrer");
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     }
-  }, [artifact]);
+  }, [artifact, isHtml]);
 
   const renderViewerBody = () => {
     if (isPdf) {
