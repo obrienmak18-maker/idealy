@@ -46,9 +46,9 @@ const FAQ_COPY: Record<
       {
         category: "Power Points",
         question:
-          "Que coûte réellement une mission ou une image, et que se passe-t-il si ça plante ?",
+          "Comment le Power est-il géré pendant une mission, et que se passe-t-il si elle échoue ?",
         answer:
-          "Une mission ciblée coûte 10 Power Points (1 agent Lead) et une mission d’escouade complète coûte 50 Power Points. Une image générée coûte 3 points. En cas d’erreur technique ou de modèle indisponible, vos points sont automatiquement remboursés.",
+          "Le moteur Power vérifie le solde et réserve les ressources nécessaires avant l’exécution. La réservation est ensuite régularisée côté serveur selon le résultat de la mission. Le solde et son évolution restent consultables dans le Studio.",
       },
       {
         category: "Code & Création",
@@ -104,9 +104,9 @@ const FAQ_COPY: Record<
       {
         category: "Power Points",
         question:
-          "How much does a build or image cost — and what if a run fails?",
+          "How is Power handled during a build, and what happens if a run fails?",
         answer:
-          "A focused single-lead mission costs 10 Power Points, a full multi-agent squad costs 50 Power Points, and image generation costs 3 points. Any failed generation is automatically refunded.",
+          "The Power engine checks the available balance and reserves resources before execution. The reservation is then reconciled server-side according to the mission result. You can review your balance and its changes in Studio.",
       },
       {
         category: "Code & Builds",
