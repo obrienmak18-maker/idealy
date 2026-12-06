@@ -96,14 +96,13 @@ async function persistBuildVerification({
     };
   }
 
-  const sandboxBuildSucceededOrUnconfigured =
-    report.status === "passed" || report.status === "not-configured";
-  const finalStatus = sandboxBuildSucceededOrUnconfigured
-    ? "ready"
-    : "needs-fix";
+  // A missing runner is not a successful build. Only persisted, passing
+  // compilation may move a mission into the ready state.
+  const sandboxBuildPassed = report.status === "passed";
+  const finalStatus = sandboxBuildPassed ? "ready" : "needs-fix";
   const validationRecord = {
     ...validation,
-    ...(sandboxBuildSucceededOrUnconfigured
+    ...(sandboxBuildPassed
       ? {}
       : {
           errors: [
@@ -413,8 +412,7 @@ async function verifyMissionBuild({
     persisted: persisted.persisted,
     finalStatus:
       persisted.finalStatus ??
-      (persisted.persisted &&
-      (report.status === "passed" || report.status === "not-configured")
+      (persisted.persisted && report.status === "passed"
         ? "ready"
         : "needs-fix"),
     validation: combinedValidation,
@@ -682,9 +680,7 @@ export async function POST(
     });
 
     const finalStatus =
-      buildResult.persisted &&
-      (buildResult.report.status === "passed" ||
-        buildResult.report.status === "not-configured")
+      buildResult.persisted && buildResult.report.status === "passed"
         ? "ready"
         : "needs-fix";
     const resolvedPowerPoints =
