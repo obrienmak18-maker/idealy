@@ -48,7 +48,7 @@ export function ChristmasOverlay({ language = "fr", variant }: ChristmasOverlayP
 
   return (
     <div className={"idealy-noel-layer " + (isHome ? "idealy-noel-layer--home" : "idealy-noel-layer--conversation")}>
-      {isHome && (
+      {enabled && isHome && (
         <svg className="idealy-noel-illustration" viewBox="0 0 1600 940" preserveAspectRatio="none" aria-hidden="true">
           <defs>
             <linearGradient id="noel-pine" x1="0" y1="0" x2="1" y2="1">
