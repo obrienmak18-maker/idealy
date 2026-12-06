@@ -544,7 +544,6 @@ export function buildRunForMessage(
     };
 
     return {
-      creditsSpent: 10,
       id: runId,
       mode: "solo",
       reason: route.reason,
@@ -654,7 +653,6 @@ export function buildRunForMessage(
   }
 
   return {
-    creditsSpent: 50,
     id: runId,
     mode: "équipe",
     reason: route.reason,
