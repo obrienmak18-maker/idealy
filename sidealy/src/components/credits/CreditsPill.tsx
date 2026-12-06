@@ -83,12 +83,6 @@ export const CreditsPill: React.FC<{ compact?: boolean }> = ({ compact }) => {
     language === "en" ? "en-US" : language === "es" ? "es-ES" : "fr-FR";
   const text = `${Math.round(usable).toLocaleString(localeTag)} / ${Math.round(power.walletCap).toLocaleString(localeTag)}`;
 
-  const costs = power.actionCosts ?? {
-    image_generation: 3,
-    mission_simple: 10,
-    mission_squad: 50,
-  };
-
   return (
     <div
       className="credits-pill relative inline-flex"
@@ -206,12 +200,12 @@ export const CreditsPill: React.FC<{ compact?: boolean }> = ({ compact }) => {
           </div>
         </div>
 
-        <p className="mt-2.5 text-[10.5px] leading-snug text-[var(--dsw-alias-label-secondary)] border-t border-[var(--dsw-alias-border-l1)]/60 pt-2">
+        <p className="mt-2.5 border-t border-[var(--dsw-alias-border-l1)]/60 pt-2 text-[10.5px] leading-snug text-[var(--dsw-alias-label-secondary)]">
           {language === "en"
-            ? `Simple ${costs.mission_simple} · Squad ${costs.mission_squad} · Image ${costs.image_generation} — refunded on failure.`
+            ? "Power usage is managed by the server for each operation."
             : language === "es"
-              ? `Simple ${costs.mission_simple} · Escuadrón ${costs.mission_squad} · Imagen ${costs.image_generation} — reembolso si falla.`
-              : `Simple ${costs.mission_simple} · Escouade ${costs.mission_squad} · Image ${costs.image_generation} — remboursé si échec.`}
+              ? "El uso de Power se gestiona en el servidor para cada operación."
+              : "La consommation Power est gérée côté serveur pour chaque opération."}
         </p>
 
         {typeof power.freeGenerationsRemaining === "number" &&
