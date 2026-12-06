@@ -73,7 +73,7 @@ const WAY_AGENTS: Record<string, AgentDefinition[]> = {
     { key: "reviewer", name: "Killua", role: "Performance, QA et vérification finale" },
   ],
   professional: [
-    { key: "chief", name: "Daniel", role: "Chef de mission et coordination stratégique" },
+    { key: "chief", name: "Alvin", role: "Dispatcher universel, qualification et routage de mission" },
     { key: "builder", name: "Kevin", role: "Construction senior full-stack" },
     { key: "designer", name: "Leslie", role: "Produit, UI/UX et cohérence d’expérience" },
     { key: "specialist", name: "Bill", role: "Cloud, infrastructure et SRE" },
