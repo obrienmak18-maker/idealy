@@ -167,9 +167,10 @@ export const missionAgentRosters: Record<MissionWay, readonly MissionAgent[]> =
     professional: [
       {
         key: "chief",
-        name: "Daniel",
-        role: "Chef",
-        responsibility: "Coordonne la mission et cadre les décisions.",
+        name: "Alvin",
+        role: "Dispatcher",
+        responsibility:
+          "Réceptionne la demande, clarifie l’intention et route chaque tâche vers le spécialiste adapté.",
       },
       {
         key: "builder",
