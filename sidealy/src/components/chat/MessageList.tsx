@@ -256,16 +256,17 @@ export const MessageList: React.FC = () => {
   };
 
   return (
-    <div
-      ref={scrollContainerRef}
-      onScroll={handleScroll}
-      className="idealy-message-scroll idealy-scroll message-scroll-region flex-1 overflow-y-auto px-2 py-3 relative scroll-smooth sm:px-4 sm:py-4"
-      tabIndex={0}
-      aria-label={t("home.messageThread")}
-      aria-live="polite"
-      aria-relevant="additions"
-      role="log"
-    >
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={scrollContainerRef}
+        onScroll={handleScroll}
+        className="idealy-message-scroll idealy-scroll message-scroll-region min-h-0 flex-1 overflow-y-auto px-2 py-3 relative scroll-smooth sm:px-4 sm:py-4"
+        tabIndex={0}
+        aria-label={t("home.messageThread")}
+        aria-live="polite"
+        aria-relevant="additions"
+        role="log"
+      >
       <div className="mx-auto flex min-h-full w-full max-w-[840px] flex-col space-y-4">
         {activeMessages.length === 0 ? (
           isLoadingActiveMessages ? (
@@ -451,13 +452,15 @@ export const MessageList: React.FC = () => {
         <div ref={bottomAnchorRef} className="h-2" />
       </div>
 
-      {/* Bouton flottant pour revenir en bas */}
+      </div>
+
+      {/* Bouton attaché à la conversation, jamais à la fenêtre complète */}
       {showScrollBottom && (
         <button
           onClick={scrollToBottom}
           type="button"
           aria-label={t("home.scrollLatest")}
-          className="fixed bottom-24 right-8 md:right-16 z-20 flex items-center gap-2 px-3.5 py-2 rounded-full idealy-glass text-[var(--dsw-alias-label-primary)] shadow-elevated hover:bg-[var(--dsw-alias-interactive-bg-hover)] active:scale-95 transition-all duration-200 ease-spring focus-ring text-xs font-medium"
+          className="absolute bottom-5 right-5 z-20 inline-flex items-center gap-2 rounded-full idealy-glass px-3.5 py-2 text-xs font-medium text-[var(--dsw-alias-label-primary)] shadow-elevated transition-all duration-200 hover:bg-[var(--dsw-alias-interactive-bg-hover)] active:scale-95 focus-ring"
         >
           <ArrowDown className="h-4 w-4" />
           <span>{t("home.latestMessages")}</span>
