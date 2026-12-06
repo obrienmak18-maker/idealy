@@ -46,51 +46,78 @@ Deno.serve(async (request) => {
       return false;
     }
   };
-  const oauthStorageReady = () =>
-    Boolean(
-      Deno.env.get("SUPABASE_URL")?.trim() &&
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim()
-    ) && encryptionKeyReady();
-  const providerServerReady = (provider: string) => {
+  // Return missing variable NAMES only. Never expose environment values or credentials.
+  const missingRequirements = (provider: string): string[] => {
+    const missing: string[] = [];
+    const requireOneOf = (...names: string[]) => {
+      if (!hasEnv(...names)) missing.push(names.join(" or "));
+    };
+    const requireExact = (name: string) => {
+      if (!hasEnv(name)) missing.push(name);
+    };
+    const oauthProviders = new Set([
+      "github", "canva", "figma", "google", "google-drive", "notion", "slack", "vercel",
+    ]);
+
+    if (oauthProviders.has(provider)) {
+      requireExact("SUPABASE_URL");
+      requireExact("SUPABASE_SERVICE_ROLE_KEY");
+      if (!encryptionKeyReady()) missing.push("INTEGRATION_ENCRYPTION_KEY (base64/base64url, 32 bytes)");
+    }
+
     switch (provider) {
       case "github":
-        return oauthStorageReady() &&
-          hasEnv("GITHUB_OAUTH_CLIENT_ID", "GITHUB_CLIENT_ID") &&
-          hasEnv("GITHUB_OAUTH_CLIENT_SECRET", "GITHUB_CLIENT_SECRET");
+        requireOneOf("GITHUB_OAUTH_CLIENT_ID", "GITHUB_CLIENT_ID");
+        requireOneOf("GITHUB_OAUTH_CLIENT_SECRET", "GITHUB_CLIENT_SECRET");
+        break;
       case "canva":
-        return oauthStorageReady() && hasEnv("CANVA_CLIENT_ID") && hasEnv("CANVA_CLIENT_SECRET");
+        requireExact("CANVA_CLIENT_ID");
+        requireExact("CANVA_CLIENT_SECRET");
+        break;
       case "figma":
-        return oauthStorageReady() && hasEnv("FIGMA_CLIENT_ID") && hasEnv("FIGMA_CLIENT_SECRET");
+        requireExact("FIGMA_CLIENT_ID");
+        requireExact("FIGMA_CLIENT_SECRET");
+        break;
       case "google":
       case "google-drive":
-        return oauthStorageReady() &&
-          hasEnv("GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_CLIENT_ID", "GOOGLE_CLOUD_CLIENT_ID") &&
-          hasEnv("GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_CLIENT_SECRET", "GOOGLE_CLOUD_CLIENT_SECRET");
+        requireOneOf("GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_CLIENT_ID", "GOOGLE_CLOUD_CLIENT_ID");
+        requireOneOf("GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_CLIENT_SECRET", "GOOGLE_CLOUD_CLIENT_SECRET");
+        break;
       case "notion":
-        return oauthStorageReady() && hasEnv("NOTION_CLIENT_ID") && hasEnv("NOTION_CLIENT_SECRET");
+        requireExact("NOTION_CLIENT_ID");
+        requireExact("NOTION_CLIENT_SECRET");
+        break;
       case "slack":
-        return oauthStorageReady() && hasEnv("SLACK_CLIENT_ID") && hasEnv("SLACK_CLIENT_SECRET");
+        requireExact("SLACK_CLIENT_ID");
+        requireExact("SLACK_CLIENT_SECRET");
+        break;
       case "vercel":
-        return oauthStorageReady() &&
-          hasEnv("VERCEL_APP_CLIENT_ID", "NEXT_PUBLIC_VERCEL_APP_CLIENT_ID") &&
-          hasEnv("VERCEL_APP_CLIENT_SECRET");
+        requireOneOf("VERCEL_APP_CLIENT_ID", "NEXT_PUBLIC_VERCEL_APP_CLIENT_ID");
+        requireExact("VERCEL_APP_CLIENT_SECRET");
+        break;
       case "stripe":
-        return hasEnv("STRIPE_SECRET_KEY");
+        requireExact("STRIPE_SECRET_KEY");
+        break;
       case "supabase":
-        return Boolean(
-          Deno.env.get("SUPABASE_URL")?.trim() &&
-          Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim()
-        );
+        requireExact("SUPABASE_URL");
+        requireExact("SUPABASE_SERVICE_ROLE_KEY");
+        break;
       case "exa":
-        return hasEnv("EXA_API_KEY", "EXA_AI_API_KEY");
+        requireOneOf("EXA_API_KEY", "EXA_AI_API_KEY");
+        break;
       case "fal":
-        return hasEnv("FAL_KEY", "FAL_AI_API_KEY", "FAL_API_KEY");
+        requireOneOf("FAL_KEY", "FAL_AI_API_KEY", "FAL_API_KEY");
+        break;
       case "pexels":
-        return hasEnv("PEXELS_API_KEY");
+        requireExact("PEXELS_API_KEY");
+        break;
       default:
-        return false;
+        missing.push("Provider not enabled in integration-status");
     }
+    return [...new Set(missing)];
   };
+  const providerServerReady = (provider: string) =>
+    missingRequirements(provider).length === 0;
 
   const result = new Map<string, {
     displayName: string;
@@ -100,6 +127,7 @@ Deno.serve(async (request) => {
     expiresAt: string | null;
     metadata: Record<string, unknown>;
     serverReady: boolean;
+    missingRequirements: string[];
   }>();
 
   for (const integration of data ?? []) {
@@ -107,7 +135,8 @@ Deno.serve(async (request) => {
     // Results are ordered newest-first. Preserve the newest row when a user
     // has legacy duplicates for the same provider.
     if (result.has(canonical)) continue;
-    const serverReady = providerServerReady(canonical);
+    const missing = missingRequirements(canonical);
+    const serverReady = missing.length === 0;
     const expiresAt = integration.expires_at ?? null;
     const expired =
       Boolean(expiresAt) &&
@@ -122,6 +151,7 @@ Deno.serve(async (request) => {
       expiresAt,
       metadata: integration.metadata ?? {},
       serverReady,
+      missingRequirements: missing,
     });
   }
 
@@ -131,10 +161,12 @@ Deno.serve(async (request) => {
   ]) {
     const canonical = canonicalProvider(provider);
     if (result.has(canonical)) continue;
+    const missing = missingRequirements(canonical);
+    const serverReady = missing.length === 0;
     result.set(canonical, {
       displayName: canonical,
       connectionType: managedProviders.has(canonical) ? "managed" : "oauth",
-      status: providerServerReady(provider)
+      status: serverReady
         ? managedProviders.has(canonical)
           ? "available"
           : "disconnected"
@@ -142,7 +174,8 @@ Deno.serve(async (request) => {
       connectedAt: null,
       expiresAt: null,
       metadata: {},
-      serverReady: providerServerReady(provider),
+      serverReady,
+      missingRequirements: missing,
     });
   }
 
