@@ -188,6 +188,12 @@ export const WelcomePage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-3">
+            <a
+              className="inline-flex h-10 items-center justify-center rounded-xl px-3.5 text-[13px] font-medium text-white/65 transition hover:text-white"
+              href="/faq"
+            >
+              FAQ
+            </a>
             <button
               className="inline-flex h-10 items-center justify-center rounded-xl px-3.5 text-[13px] font-medium text-white/75 transition hover:text-white"
               onClick={() => setActivePage("login")}
