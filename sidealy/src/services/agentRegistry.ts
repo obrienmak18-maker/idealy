@@ -316,7 +316,7 @@ export function getAgentsForWay(wayId?: string | null): StaticAgent[] {
       ];
     case "professional":
       return [
-        STATIC_AGENT_REGISTRY.daniel,
+        STATIC_AGENT_REGISTRY.alvin,
         STATIC_AGENT_REGISTRY.kevin,
         STATIC_AGENT_REGISTRY.leslie,
         STATIC_AGENT_REGISTRY.maya,
@@ -469,9 +469,9 @@ export function routeRun(
     };
   }
 
-  const leader = wayAgents[0]; // Minato / Erza / Netero / Daniel
-  const builder = wayAgents[1]; // Naruto / Natsu / Gon / Kevin
-  const qa = wayAgents[4]; // Shikamaru / Mirajane / Killua / Maya
+  const leader = wayAgents[0]; // Alvin / Erza / Netero / Minato
+  const builder = wayAgents[1]; // Kevin / Natsu / Gon / Naruto
+  const qa = wayAgents[4]; // Bill / Mirajane / Leolio / Shikamaru
 
   // Continuité Lead unique : en conversation et sur une tâche ciblée,
   // un seul Lead persistant reste aux commandes sans changer d'agent à chaque mot-clé,
@@ -494,11 +494,11 @@ export function routeRun(
   }
 
   return {
-    agents: [builder],
+    agents: [leader],
     mode: "solo",
     reason: isEn
-      ? `Persistent Lead agent: ${builder.name} (${builder.role}).`
-      : `Interlocuteur principal continu : ${builder.name} (${builder.role}).`,
+      ? `Intake and routing handled by ${leader.name} (${leader.role}); specialists are engaged only when the task requires them.`
+      : `Accueil et orientation assurés par ${leader.name} (${leader.role}) ; les spécialistes interviennent seulement lorsque la tâche le demande.`,
   };
 }
 
