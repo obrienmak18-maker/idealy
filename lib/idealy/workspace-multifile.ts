@@ -183,6 +183,23 @@ export function resolveMultiFileStack(
     };
   }
 
+  const nextWasExplicitlyRequested =
+    /\bnext(?:\.js)?\b/i.test(explicitFramework ?? "") ||
+    /\b(?:use|using|build(?:\s+it)?\s+(?:in|with)|create|develop|make|choose|prefer|want|needs?|avec|utilise[rz]?)[\w\s-]{0,28}\bnext(?:\.js)?\b/i.test(
+      `${title} ${prompt}`,
+    );
+  const explicitlyAvoidsNext =
+    /\b(?:do not use|don't use|avoid|without|not|no|sans|n'utilise pas|ne pas utiliser|évite[rz]?)\s+(?:next(?:\.js)?|nextjs)\b/i.test(
+      combined,
+    );
+  const needsNextServerRuntime =
+    /\b(?:server[- ]side rendering|ssr|server routes?|api endpoints?|server actions|server components)\b/i.test(
+      combined,
+    );
+  const useNext =
+    !explicitlyAvoidsNext &&
+    (nextWasExplicitlyRequested || needsNextServerRuntime);
+
   const context = {
     plan: {
       framework: explicitFramework?.trim() || undefined,
@@ -194,7 +211,7 @@ export function resolveMultiFileStack(
     title: title || "Idealy App",
   };
 
-  if (/\bnext(?:\.js)?\b/i.test(combined) && !/\b(nuxt|vue|svelte|astro|angular)\b/i.test(combined)) {
+  if (useNext && !/\b(nuxt|vue|svelte|astro|angular)\b/i.test(combined)) {
     const starterFiles = createNextScaffold({
       ...context,
       plan: { ...context.plan, architecture: { frontend: "Next.js App Router", packageManager: "pnpm" } },
@@ -241,7 +258,11 @@ export function resolveMultiFileStack(
       projectKind: "web application",
     },
   });
-  const framework = decision.applicable ? decision.framework : "react-vite-typescript";
+  const framework =
+    decision.applicable &&
+    (decision.framework !== "nextjs-react-typescript" || useNext)
+      ? decision.framework
+      : "react-vite-typescript";
   const starterFiles =
     framework === "nextjs-react-typescript"
       ? createNextScaffold(context)

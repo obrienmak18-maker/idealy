@@ -38,7 +38,8 @@ export async function executeProjectCommand(
 
 export function startProjectPreview(
   files: MissionWorkspaceFile[],
-  callbacks: ProjectRuntimeCallbacks
+  callbacks: ProjectRuntimeCallbacks,
+  missionId: string
 ): Promise<string> {
   const sequence = ++startSequence;
 
@@ -83,7 +84,7 @@ export function startProjectPreview(
 
       try {
         // 1. Initialize session with generated mission ID
-        await adapter.createSession(`mission_legacy_${Date.now()}`);
+        await adapter.createSession(missionId);
         if (sequence !== startSequence) {
           throw new Error("Preview startup was superseded by a newer request.");
         }

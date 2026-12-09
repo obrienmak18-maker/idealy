@@ -57,6 +57,26 @@ function keepLatestFile(
   return [...byPath.values()].sort((a, b) => a.path.localeCompare(b.path));
 }
 
+function resolveArtifactPath(
+  artifact: Artifact,
+  untitledArtifactIndex: number,
+): string {
+  const title = artifact.title.trim().replaceAll("\\", "/").replace(/^\/+/, "");
+  if (title && /(?:^|\/)[^/]+\.[a-z0-9]{1,12}$/i.test(title)) return title;
+
+  const isHtml =
+    artifact.language === "html" ||
+    artifact.content.includes("<!DOCTYPE") ||
+    artifact.content.includes("<html");
+  if (title || untitledArtifactIndex === 0) {
+    return isHtml ? "index.html" : "src/App.tsx";
+  }
+
+  const safeId = artifact.id.replace(/[^a-z0-9_-]/gi, "-") || `${untitledArtifactIndex + 1}`;
+  const extension = isHtml ? "html" : artifact.language || "tsx";
+  return `src/generated/artifact-${safeId}.${extension}`;
+}
+
 export function getConversationWorkspaceFiles(
   messages: readonly Message[],
   artifacts: readonly Artifact[],
@@ -69,6 +89,7 @@ export function getConversationWorkspaceFiles(
     ? keepLatestFile(mission.files)
     : [];
 
+  let untitledArtifactIndex = 0;
   const artifactFiles = artifacts
     .filter((artifact) => {
       if (artifact.conversationId !== conversationId || artifact.type !== "code") {
@@ -77,15 +98,9 @@ export function getConversationWorkspaceFiles(
       return true;
     })
     .map((artifact) => {
-      let path = artifact.title.replaceAll("\\", "/").replace(/^\/+/, "");
-      if (!/(?:^|\/)[^/]+\.[a-z0-9]{1,12}$/i.test(path)) {
-        path =
-          artifact.language === "html" ||
-          artifact.content.includes("<!DOCTYPE") ||
-          artifact.content.includes("<html")
-            ? "index.html"
-            : "src/App.tsx";
-      }
+      const isUntitled = !artifact.title.trim();
+      const path = resolveArtifactPath(artifact, untitledArtifactIndex);
+      if (isUntitled) untitledArtifactIndex += 1;
       return {
         content: artifact.content,
         language: artifact.language ?? path.split(".").pop() ?? "text",
@@ -96,16 +111,12 @@ export function getConversationWorkspaceFiles(
     });
   if (!missionFiles.length) return keepLatestFile(artifactFiles);
 
-  // The mission snapshot keeps the backend optimistic-lock version. Locally
-  // saved artifact content overlays it so reopening a chat shows the latest edit.
-  const merged = new Map(missionFiles.map((file) => [file.path, file]));
-  for (const artifact of keepLatestFile(artifactFiles)) {
-    const previous = merged.get(artifact.path);
-    merged.set(artifact.path, {
-      ...artifact,
-      version: previous?.version ?? artifact.version,
-    });
-  }
+  // The backend mission snapshot is authoritative for its file paths. Local
+  // artifacts supplement missing paths but cannot replace server content.
+  const merged = new Map<string, MissionWorkspaceFile>(
+    artifactFiles.map((file) => [file.path, file]),
+  );
+  for (const file of missionFiles) merged.set(file.path, file);
   return [...merged.values()].sort((left, right) =>
     left.path.localeCompare(right.path)
   );
@@ -119,12 +130,18 @@ export function getPreviewRoutes(files: readonly MissionWorkspaceFile[]) {
     const pagesMatch = normalized.match(/^(?:src\/)?pages\/(.+)\.(?:tsx?|jsx?)$/);
     const match = appMatch ?? pagesMatch;
     if (!match) continue;
-    const route = match[1]
+    let route = match[1]
       .split("/")
       .filter((part) => part && !/^\([^)]*\)$/.test(part))
       .map((part) => part.replace(/^\[|\]$/g, ""))
       .join("/");
-    if (!route) continue;
+    if (pagesMatch && (route === "index" || route.endsWith("/index"))) {
+      route = route === "index" ? "" : route.slice(0, -"/index".length);
+    }
+    if (!route) {
+      if (pagesMatch && match[1] === "index") routes.set("/", "Accueil");
+      continue;
+    }
     routes.set(
       `/${route}`,
       route.split("/").at(-1)?.replace(/[-_]/g, " ") || "Page",

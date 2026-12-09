@@ -237,7 +237,8 @@ export const StudioWorkspace: React.FC = () => {
 
   // Start dev server via single runtime controller
   const startPreview = useCallback(async () => {
-    if (!hasProjectManifest || workspaceFiles.length === 0) {
+    const runtimeMissionId = missionId ?? conversationId;
+    if (!hasProjectManifest || workspaceFiles.length === 0 || !runtimeMissionId) {
       return;
     }
     setRuntimeError("");
@@ -261,7 +262,7 @@ export const StudioWorkspace: React.FC = () => {
       const url = await runtime.startProjectPreview(preparedFiles, {
         onOutput: (text) => setRuntimeOutput((c) => (c + text).slice(-18_000)),
         onState: setRuntimeState,
-      });
+      }, runtimeMissionId);
       setRuntimeUrl(url);
     } catch (cause) {
       if (generation !== previewGenerationRef.current) {
@@ -272,7 +273,7 @@ export const StudioWorkspace: React.FC = () => {
         cause instanceof Error ? cause.message : "Preview could not start."
       );
     }
-  }, [hasProjectManifest, workspaceFiles]);
+  }, [conversationId, hasProjectManifest, missionId, workspaceFiles]);
 
   // Reset per-conversation verification state on conversation switch
   useEffect(() => {

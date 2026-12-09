@@ -614,7 +614,7 @@ export const AssistantRemoteService = {
       ) {
         callbacks.onArtifact?.({
           content: code,
-          conversationId: "",
+          conversationId,
           language: "tsx",
           title,
           type: artifactType(kind),
