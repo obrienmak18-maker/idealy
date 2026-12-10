@@ -24,7 +24,10 @@ const baseURL = `http://localhost:${PORT}`;
  */
 export default defineConfig({
   expect: {
-    timeout: 10 * 1000,
+    // Cold WebKit tablet starts occasionally need longer to finish React's
+    // first client commit in CI. Keep a bounded wait so readiness checks do
+    // not report a false hydration failure while still failing a dead client.
+    timeout: 20 * 1000,
   },
   /* Fail the build on CI if you accidentally left test.only in the source code. */
   forbidOnly: !!process.env.CI,
