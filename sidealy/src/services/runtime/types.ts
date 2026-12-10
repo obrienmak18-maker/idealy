@@ -122,6 +122,7 @@ export interface ProjectRuntimeAdapter {
   /** Starts the project development server and waits for readiness */
   startDevServer: (opts?: {
     onOutput?: (chunk: string) => void;
+    signal?: AbortSignal;
   }) => Promise<{ url: string }>;
 
   /** Stops any currently running background process (dev server or command) */

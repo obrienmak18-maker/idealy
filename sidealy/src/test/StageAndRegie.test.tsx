@@ -38,7 +38,7 @@ describe("Stage & Régie Engine — Recette et Spécifications Produit", () => {
     });
     expect(route.mode).toBe("solo");
     expect(route.agents).toHaveLength(1);
-    expect(route.agents[0].id).toBe("naruto");
+    expect(route.agents[0].id).toBe("minato");
 
     const run = buildRunForMessage(
       "Comment fonctionne le hook useEffect en React ?",
@@ -47,7 +47,7 @@ describe("Stage & Régie Engine — Recette et Spécifications Produit", () => {
     );
     expect(run.mode).toBe("solo");
     expect(run.turns).toHaveLength(1);
-    expect(run.turns[0].agentId).toBe("naruto");
+    expect(run.turns[0].agentId).toBe("minato");
 
     const { container } = render(
       <RunStage
@@ -59,9 +59,9 @@ describe("Stage & Régie Engine — Recette et Spécifications Produit", () => {
     // Ne doit pas afficher de régie d'équipe
     expect(container.querySelector("[aria-label*='Régie de run']")).toBeNull();
     // Affiche le locuteur avec son nom épuré et son rôle en title
-    expect(screen.getByText("Naruto")).toBeDefined();
-    expect(screen.getByText("Naruto").getAttribute("title")).toContain(
-      "Ingénieur Full-Stack"
+    expect(screen.getByText("Minato")).toBeDefined();
+    expect(screen.getByText("Minato").getAttribute("title")).toContain(
+      "Chef d'équipe & Stratège"
     );
   });
 

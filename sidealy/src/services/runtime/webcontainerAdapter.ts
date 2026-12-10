@@ -34,6 +34,12 @@ import type {
   RuntimeSupportResult,
 } from "./types";
 
+function createRuntimeAbortError(): Error {
+  const error = new Error("Runtime operation was aborted.");
+  error.name = "AbortError";
+  return error;
+}
+
 export class WebcontainerAdapter implements ProjectRuntimeAdapter {
   readonly kind: RuntimeKind = "webcontainer";
 
@@ -330,6 +336,10 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
     }
     const sanitized = sanitizeWorkspacePath(path);
     const container = await this.getContainer();
+    const parentPath = sanitized.slice(0, sanitized.lastIndexOf("/"));
+    if (parentPath && parentPath !== "workspace") {
+      await container.fs.mkdir(parentPath, { recursive: true });
+    }
     await container.fs.writeFile(sanitized, content);
     return true;
   }
@@ -344,6 +354,9 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
     if (!this.activeSession) {
       throw new Error("Aucune session active pour exécuter une commande.");
     }
+    if (opts?.signal?.aborted) {
+      throw createRuntimeAbortError();
+    }
 
     const validation = validateAllowedCommand(cmd);
     if (!validation.valid) {
@@ -353,6 +366,9 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
     }
 
     const container = await this.getContainer();
+    if (opts?.signal?.aborted) {
+      throw createRuntimeAbortError();
+    }
     this.emitEvent("terminal.command", {
       command: `${validation.binary} ${validation.args.join(" ")}`,
       kind: cmd.kind,
@@ -362,6 +378,10 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
       cwd: "workspace",
       terminal: { cols: 84, rows: 20 },
     });
+    if (opts?.signal?.aborted) {
+      process.kill();
+      throw createRuntimeAbortError();
+    }
 
     this.commandProcesses.add(process);
     let combinedOutput = "";
@@ -401,6 +421,9 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
     try {
       const exitCode = await process.exit;
       await readPromise;
+      if (opts?.signal?.aborted) {
+        throw createRuntimeAbortError();
+      }
       return { exitCode, output: combinedOutput };
     } finally {
       opts?.signal?.removeEventListener("abort", stopOnAbort);
@@ -410,6 +433,7 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
 
   async startDevServer(opts?: {
     onOutput?: (chunk: string) => void;
+    signal?: AbortSignal;
   }): Promise<{ url: string }> {
     if (!this.activeSession) {
       throw new Error(
@@ -417,7 +441,15 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
       );
     }
 
+    const throwIfAborted = () => {
+      if (opts?.signal?.aborted) {
+        throw createRuntimeAbortError();
+      }
+    };
+    throwIfAborted();
+
     const container = await this.getContainer();
+    throwIfAborted();
 
     // Select the project's declared package manager, falling back to its lockfile.
     this.transitionState("installing");
@@ -431,6 +463,7 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
         readIfPresent("yarn.lock"),
         readIfPresent(".yarnrc.yml"),
       ]);
+    throwIfAborted();
     const manifest = packageJson
       ? (JSON.parse(packageJson) as {
           packageManager?: string;
@@ -504,7 +537,9 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
 
       const installResult = await this.executeCommand(installCmd, {
         onOutput: opts?.onOutput,
+        signal: opts?.signal,
       });
+      throwIfAborted();
 
       if (installResult.exitCode !== 0) {
         this.transitionState("error", {
@@ -553,37 +588,57 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
 
     const readyPromise = new Promise<string>((resolve, reject) => {
       let settled = false;
-      const failReady = (message: string) => {
+      let unsubscribe: () => void = () => undefined;
+      let cleanup: ((reason?: string) => void) | null = null;
+      let abortReady: () => void = () => undefined;
+      const failReady = (error: Error) => {
         if (settled) {
           return;
         }
         settled = true;
         window.clearTimeout(timeout);
+        opts?.signal?.removeEventListener("abort", abortReady);
         unsubscribe();
-        reject(new Error(message));
+        if (this.cleanupReadyWait === cleanup) {
+          this.cleanupReadyWait = null;
+        }
+        reject(error);
       };
 
       const timeout = window.setTimeout(() => {
         failReady(
-          "Dev server did not open a port within 120 seconds. Check terminal output for details."
+          new Error(
+            "Dev server did not open a port within 120 seconds. Check terminal output for details."
+          )
         );
       }, 120_000);
 
-      const unsubscribe = container.on("server-ready", (_port, url) => {
+      unsubscribe = container.on("server-ready", (_port, url) => {
         if (settled) {
           return;
         }
         settled = true;
         window.clearTimeout(timeout);
+        opts?.signal?.removeEventListener("abort", abortReady);
         unsubscribe();
+        if (this.cleanupReadyWait === cleanup) {
+          this.cleanupReadyWait = null;
+        }
         resolve(url);
       });
 
-      this.cleanupReadyWait = (reason?: string) => {
-        failReady(reason || "Preview startup aborted.");
-      };
+      cleanup = (reason?: string) =>
+        failReady(new Error(reason || "Preview startup aborted."));
+      this.cleanupReadyWait = cleanup;
+      abortReady = () => failReady(createRuntimeAbortError());
+      opts?.signal?.addEventListener("abort", abortReady, { once: true });
+      if (opts?.signal?.aborted) {
+        abortReady();
+      }
     });
+    readyPromise.catch(() => undefined);
 
+    throwIfAborted();
     const devProcess = await container.spawn(
       validatedStart.binary,
       validatedStart.args,
@@ -592,6 +647,10 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
         terminal: { cols: 84, rows: 20 },
       }
     );
+    if (opts?.signal?.aborted) {
+      devProcess.kill();
+      throw createRuntimeAbortError();
+    }
 
     this.devServerProcess = devProcess;
 
@@ -643,6 +702,7 @@ export class WebcontainerAdapter implements ProjectRuntimeAdapter {
       });
 
     const previewUrl = await readyPromise;
+    throwIfAborted();
     this.activeSession.previewUrl = previewUrl;
     this.transitionState("ready", { url: previewUrl });
     this.emitEvent("preview.ready", { url: previewUrl });

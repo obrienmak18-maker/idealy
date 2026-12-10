@@ -15,13 +15,21 @@ describe("profile Way routing", () => {
   });
 
   it("uses the requested profile Way when one is present", () => {
-    expect(getAgentsForWay("professional")[0]?.id).toBe("daniel");
+    expect(getAgentsForWay("professional")[0]?.id).toBe("alvin");
     expect(
       routeRun("Build a product dashboard", {
         mode: "produce",
         wayId: "professional",
       }).agents.map((agent) => agent.id)
-    ).toEqual(["daniel", "kevin", "bill"]);
+    ).toEqual(["alvin", "kevin", "maya"]);
+  });
+
+  it("keeps the selected Way's lead across a greeting and the first request", () => {
+    const greeting = routeRun("Hello", { wayId: "ninja" });
+    const question = routeRun("How does useEffect work?", { wayId: "ninja" });
+
+    expect(greeting.agents[0]?.id).toBe("minato");
+    expect(question.agents[0]?.id).toBe("minato");
   });
 
   it("keeps a user-selected agent as the visible speaker", () => {

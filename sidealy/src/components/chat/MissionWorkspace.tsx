@@ -284,7 +284,7 @@ export const MissionWorkspace: React.FC<WorkspaceProps> = ({
         onOutput: (text) =>
           setRuntimeOutput((current) => (current + text).slice(-18_000)),
         onState: setRuntimeState,
-      });
+      }, missionId);
       setRuntimeUrl(url);
     } catch (cause) {
       setRuntimeState("error");

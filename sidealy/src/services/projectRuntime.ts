@@ -21,6 +21,7 @@ const adapter = getRuntimeAdapter("webcontainer");
 let unsubscribeRuntimeEvents: (() => void) | null = null;
 let startSequence = 0;
 let runtimeQueue: Promise<unknown> = Promise.resolve();
+let runtimeAbortController: AbortController | null = null;
 
 export function warmProjectRuntime(): void {
   const prewarm = (adapter as { prewarm?: () => void }).prewarm;
@@ -45,9 +46,20 @@ export async function executeProjectCommand(
 
 export function startProjectPreview(
   files: MissionWorkspaceFile[],
-  callbacks: ProjectRuntimeCallbacks
+  callbacks: ProjectRuntimeCallbacks,
+  missionId: string
 ): Promise<string> {
+  if (!missionId.trim()) {
+    return Promise.reject(
+      new Error("A mission ID is required to start a preview.")
+    );
+  }
+
   const sequence = ++startSequence;
+  runtimeAbortController?.abort();
+  const controller = new AbortController();
+  runtimeAbortController = controller;
+  const { signal } = controller;
 
   const task = runtimeQueue
     .catch(() => undefined)
@@ -89,23 +101,23 @@ export function startProjectPreview(
       });
 
       try {
-        // 1. Initialize session with generated mission ID
-        await adapter.createSession(`mission_legacy_${Date.now()}`);
-        if (sequence !== startSequence) {
+        // 1. Initialize session with the mission that owns this workspace.
+        await adapter.createSession(missionId);
+        if (sequence !== startSequence || signal.aborted) {
           throw new Error("Preview startup was superseded by a newer request.");
         }
 
         // 2. Mount files
         await adapter.mountProject(files);
-        if (sequence !== startSequence) {
+        if (sequence !== startSequence || signal.aborted) {
           throw new Error("Preview startup was superseded by a newer request.");
         }
 
         // 3. Start dev server and stream output
-        const { url } = await adapter.startDevServer();
+        const { url } = await adapter.startDevServer({ signal });
         return url;
       } catch (error) {
-        if (sequence === startSequence) {
+        if (sequence === startSequence && !signal.aborted) {
           callbacks.onState("error");
           unsubscribeRuntimeEvents?.();
           unsubscribeRuntimeEvents = null;
@@ -120,6 +132,8 @@ export function startProjectPreview(
 
 export function stopProjectPreview(): void {
   startSequence += 1;
+  runtimeAbortController?.abort();
+  runtimeAbortController = null;
   adapter.stopProcess();
   unsubscribeRuntimeEvents?.();
   unsubscribeRuntimeEvents = null;

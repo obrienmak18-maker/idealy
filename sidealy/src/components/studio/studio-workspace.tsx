@@ -259,10 +259,21 @@ export const StudioWorkspace: React.FC = () => {
       syncedPackageJsonRef.current = snapshot.packageJson;
       needsTypecheckRef.current = true;
       const preparedFiles = preparePreviewRuntimeFiles(workspaceFiles).files;
-      const url = await runtime.startProjectPreview(preparedFiles, {
-        onOutput: (text) => setRuntimeOutput((c) => (c + text).slice(-18_000)),
-        onState: setRuntimeState,
-      });
+      const runtimeMissionId = missionId ?? conversationId;
+      if (!runtimeMissionId) {
+        throw new Error(
+          "A conversation is required to start a project preview."
+        );
+      }
+      const url = await runtime.startProjectPreview(
+        preparedFiles,
+        {
+          onOutput: (text) =>
+            setRuntimeOutput((c) => (c + text).slice(-18_000)),
+          onState: setRuntimeState,
+        },
+        runtimeMissionId
+      );
       setRuntimeUrl(url);
     } catch (cause) {
       if (generation !== previewGenerationRef.current) {
@@ -273,7 +284,7 @@ export const StudioWorkspace: React.FC = () => {
         cause instanceof Error ? cause.message : "Preview could not start."
       );
     }
-  }, [hasProjectManifest, workspaceFiles]);
+  }, [conversationId, hasProjectManifest, missionId, workspaceFiles]);
 
   // Reset per-conversation verification state on conversation switch
   useEffect(() => {

@@ -204,6 +204,29 @@ describe("WebcontainerAdapter Support & Capabilities", () => {
 });
 
 describe("Session Isolation & Teardown", () => {
+  const originalWindow = globalThis.window;
+  const originalNavigator = globalThis.navigator;
+  const originalSharedArrayBuffer = globalThis.SharedArrayBuffer;
+
+  beforeEach(() => {
+    vi.stubGlobal("window", {
+      clearTimeout: globalThis.clearTimeout,
+      crossOriginIsolated: true,
+      setTimeout: globalThis.setTimeout,
+    });
+    vi.stubGlobal("SharedArrayBuffer", ArrayBuffer);
+    vi.stubGlobal("navigator", {
+      userAgent:
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36",
+    });
+  });
+
+  afterEach(() => {
+    vi.stubGlobal("window", originalWindow);
+    vi.stubGlobal("navigator", originalNavigator);
+    vi.stubGlobal("SharedArrayBuffer", originalSharedArrayBuffer);
+  });
+
   it("creates a session with a unique UUID and initializes state to idle", async () => {
     const adapter = new WebcontainerAdapter();
     const session1 = await adapter.createSession("mission-123");
@@ -211,6 +234,65 @@ describe("Session Isolation & Teardown", () => {
     expect(session1.sessionId).toBeTruthy();
     expect(session1.state).toBe("idle");
     expect(adapter.getActiveSession()).toBe(session1);
+  });
+
+  it("writes nested files inside the mounted workspace", async () => {
+    const fs = {
+      mkdir: vi.fn().mockResolvedValue(undefined),
+      writeFile: vi.fn().mockResolvedValue(undefined),
+    };
+    const container = { fs };
+    const adapter = new WebcontainerAdapter();
+    Object.assign(adapter, {
+      containerPromise: Promise.resolve(container as never),
+    });
+    await adapter.createSession("mission-write");
+
+    await adapter.writeFile("src/components/App.tsx", "export default App;");
+
+    expect(fs.mkdir).toHaveBeenCalledWith("workspace/src/components", {
+      recursive: true,
+    });
+    expect(fs.writeFile).toHaveBeenCalledWith(
+      "workspace/src/components/App.tsx",
+      "export default App;"
+    );
+  });
+
+  it("treats an aborted command as cancellation after killing its process", async () => {
+    let resolveExit: (code: number) => void = () => undefined;
+    const process = {
+      exit: new Promise<number>((resolve) => {
+        resolveExit = resolve;
+      }),
+      kill: vi.fn(() => resolveExit(143)),
+      output: {
+        getReader: () => ({
+          read: vi.fn().mockResolvedValue({ done: true, value: undefined }),
+          releaseLock: vi.fn(),
+        }),
+      },
+    };
+    const container = {
+      fs: {},
+      spawn: vi.fn().mockResolvedValue(process),
+    };
+    const adapter = new WebcontainerAdapter();
+    Object.assign(adapter, {
+      containerPromise: Promise.resolve(container as never),
+    });
+    await adapter.createSession("mission-abort");
+
+    const controller = new AbortController();
+    const command = adapter.executeCommand(
+      { kind: "npm-ci" },
+      { signal: controller.signal }
+    );
+    await vi.waitFor(() => expect(container.spawn).toHaveBeenCalledOnce());
+    controller.abort();
+
+    await expect(command).rejects.toMatchObject({ name: "AbortError" });
+    expect(process.kill).toHaveBeenCalledOnce();
   });
 
   it("isolates sessions: creating a new session destroys the previous one", async () => {

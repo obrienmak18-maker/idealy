@@ -448,14 +448,16 @@ export function routeRun(
     };
   }
 
-  // 2. Salutation / Accueil général -> Alvin (Dispatcher Universel)
+  // 2. Salutation / Accueil général -> keep the selected Way's lead so the
+  // speaker does not change between the greeting and the first actual request.
   if (isGreeting(text)) {
+    const greetingAgent = wayAgents[0] ?? STATIC_AGENT_REGISTRY.alvin;
     return {
-      agents: [STATIC_AGENT_REGISTRY.alvin],
+      agents: [greetingAgent],
       mode: "solo",
       reason: isEn
-        ? "Welcome and task intake managed by Alvin (Universal Dispatcher)."
-        : "Accueil et qualification du besoin pris en charge par Alvin (Dispatcher Universel).",
+        ? `Welcome and task intake handled by ${greetingAgent.name} (${greetingAgent.role}).`
+        : `Accueil et qualification du besoin pris en charge par ${greetingAgent.name} (${greetingAgent.role}).`,
     };
   }
 

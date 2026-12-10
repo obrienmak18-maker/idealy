@@ -75,7 +75,10 @@ export class UnsupportedAdapter implements ProjectRuntimeAdapter {
     );
   }
 
-  async startDevServer(): Promise<{ url: string }> {
+  async startDevServer(_opts?: {
+    onOutput?: (chunk: string) => void;
+    signal?: AbortSignal;
+  }): Promise<{ url: string }> {
     return await Promise.reject(
       new Error(`Serveur de développement indisponible : ${this.reason}`)
     );
