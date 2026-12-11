@@ -35,7 +35,15 @@ type ConnectorIntegration = {
   status: string;
 };
 
-const initialConnectors = DEFAULT_CONNECTORS_CATALOG.map((connector) => ({
+const INTERNAL_CONNECTOR_IDS = new Set(["exa", "fal", "pexels", "stitch"]);
+
+function canonicalConnectorId(id: string) {
+  return id === "google-drive" ? "google" : id;
+}
+
+const initialConnectors = DEFAULT_CONNECTORS_CATALOG.filter(
+  (connector) => !INTERNAL_CONNECTOR_IDS.has(connector.id)
+).map((connector) => ({
   ...connector,
   auth: connector.auth ?? ("oauth2" as const),
   availability: connector.availability ?? ("configured" as const),
@@ -118,7 +126,9 @@ export const ConnectorsPage: React.FC = () => {
       if (hasRemoteCatalog) {
         for (const item of remoteConnectors) {
           const connector = toUiConnectorDefinition(item, categoryLabel);
-          connectorsById.set(connector.id, connector);
+          if (INTERNAL_CONNECTOR_IDS.has(connector.id)) continue;
+          const id = canonicalConnectorId(connector.id);
+          connectorsById.set(id, { ...connector, id });
         }
       }
       const catalog = [...connectorsById.values()];
@@ -387,7 +397,7 @@ export const ConnectorsPage: React.FC = () => {
             ? t("connectors.planned")
             : connector.status === "configuration_required"
               ? connector.missingRequirements?.length
-                ? `${t("connectors.configurationRequired")} · ${connector.missingRequirements.join(", ")}`
+                ? t("connectors.serverSetupUnavailable")
                 : t("connectors.configurationRequired")
               : connector.status === "unavailable"
                 ? t("connectors.statusUnavailable")
@@ -622,13 +632,7 @@ export const ConnectorsPage: React.FC = () => {
                   <p className="mb-1 font-medium text-text-main">
                     {t("connectors.configurationRequired")}
                   </p>
-                  <p>
-                    À vérifier dans les secrets Supabase Edge (noms des
-                    variables uniquement) :
-                  </p>
-                  <code className="mt-1 block break-words text-[11px] text-amber-300">
-                    {selectedConnector.missingRequirements.join(", ")}
-                  </code>
+                  <p>{t("connectors.serverSetupUnavailable")}</p>
                 </div>
               ) : null}
               {selectedConnector.accountLabel &&

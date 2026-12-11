@@ -108,9 +108,53 @@ describe("ConnectorsPage Component & Security Suite", () => {
       expect(screen.getByText("Connecteurs & Outils")).toBeInTheDocument();
     });
     expect(screen.getByText("GitHub")).toBeInTheDocument();
-    expect(screen.getByText("Exa Semantic Search")).toBeInTheDocument();
-    expect(screen.getByText("Pexels")).toBeInTheDocument();
     expect(screen.getByText("Slack")).toBeInTheDocument();
+    expect(screen.queryByText("Exa Semantic Search")).not.toBeInTheDocument();
+    expect(screen.queryByText("Pexels")).not.toBeInTheDocument();
+  });
+
+  it("shows Google Drive only once when the API returns both legacy IDs", async () => {
+    firebaseMocks.authenticatedFetch.mockImplementation(async (url: string) => {
+      if (String(url) === "/api/idealy/connectors") {
+        const connector = (id: string) => ({
+          auth: "oauth2",
+          availability: "configured",
+          category: "data",
+          description: "Connect Google Drive.",
+          id,
+          label: "Google Drive",
+          operations: [],
+          requiresServerConfiguration: true,
+        });
+        return new Response(
+          JSON.stringify({
+            connectors: [connector("google"), connector("google-drive")],
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          integrations: [
+            {
+              connectionType: "oauth",
+              expiresAt: null,
+              provider: "google-drive",
+              serverReady: true,
+              status: "not_connected",
+            },
+          ],
+        }),
+        { status: 200 }
+      );
+    });
+
+    render(<ConnectorsPage />);
+
+    await screen.findByRole("button", { name: /Google Drive/i });
+    expect(
+      screen.getAllByRole("button", { name: /Google Drive/i })
+    ).toHaveLength(1);
   });
 
   it("preserves built-in connectors when the server returns a partial catalog", async () => {
@@ -147,7 +191,9 @@ describe("ConnectorsPage Component & Security Suite", () => {
     expect(
       screen.getByRole("button", { name: /Supabase/i })
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Pexels/i })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Pexels/i })
+    ).not.toBeInTheDocument();
   });
 
   it("shows the local catalog immediately while account status is loading", async () => {
@@ -203,9 +249,10 @@ describe("ConnectorsPage Component & Security Suite", () => {
       "Supabase",
       "Google Cloud",
       "PostgreSQL",
-      "Exa Semantic Search",
-      "Fal.ai Flux.1",
-      "Pexels",
+      "GitLab",
+      "Atlassian",
+      "Discord",
+      "Shopify",
     ]) {
       expect(
         screen.getByRole("button", { name: new RegExp(connector, "i") })
@@ -263,21 +310,50 @@ describe("ConnectorsPage Component & Security Suite", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("keeps catalog items visible without marking server-only connectors as linked", async () => {
+  it("hides internal services and explains setup problems without exposing secret names", async () => {
+    firebaseMocks.authenticatedFetch.mockImplementation(async (url: string) => {
+      if (String(url) === "/api/idealy/connectors") {
+        return new Response(JSON.stringify({ connectors: [] }), {
+          status: 200,
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          integrations: [
+            {
+              connectionType: "oauth",
+              expiresAt: null,
+              missingRequirements: [
+                "INTEGRATION_ENCRYPTION_KEY (base64/base64url, 32 bytes)",
+              ],
+              provider: "github",
+              serverReady: false,
+              status: "configuration_required",
+            },
+          ],
+        }),
+        { status: 200 }
+      );
+    });
+
     render(<ConnectorsPage />);
 
-    const exaCard = await screen.findByRole("button", {
-      name: /Exa Semantic Search.*Configuration du serveur requise/i,
+    const githubCard = await screen.findByRole("button", {
+      name: /GitHub.*connexion sécurisée/i,
     });
-    fireEvent.click(exaCard);
+    fireEvent.click(githubCard);
 
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      /connexion sécurisée à ce service/i
+    );
     expect(
-      screen.queryByRole("button", { name: /Connecter Exa/i })
+      screen.queryByText(/INTEGRATION_ENCRYPTION_KEY/)
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/gère ce connecteur côté serveur/i)
-    ).toBeInTheDocument();
+    expect(screen.queryByText("Exa Semantic Search")).not.toBeInTheDocument();
+    expect(screen.queryByText("Fal.ai Flux.1")).not.toBeInTheDocument();
+    expect(screen.queryByText("Pexels")).not.toBeInTheDocument();
+    expect(screen.queryByText("Google Stitch")).not.toBeInTheDocument();
   });
 
   it("keeps the public catalog visible when account status cannot be verified", async () => {

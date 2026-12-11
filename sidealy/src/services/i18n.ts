@@ -240,6 +240,8 @@ export const DICTIONARIES: Record<LanguageCode, Record<string, string>> = {
     "connectors.shopifyDomainPlaceholder": "your-store.myshopify.com",
     "connectors.serverConfigurationRequired":
       "This connector needs server setup before you can connect it.",
+    "connectors.serverSetupUnavailable":
+      "The secure connection for this service is not ready yet. Please try again soon.",
     "connectors.serverManagedDescription":
       "Idealy manages this connector on the server. No separate account connection is needed.",
     "connectors.startFailed": "Could not start secure sign-in.",
@@ -917,6 +919,8 @@ export const DICTIONARIES: Record<LanguageCode, Record<string, string>> = {
     "connectors.shopifyDomainPlaceholder": "tu-tienda.myshopify.com",
     "connectors.serverConfigurationRequired":
       "Este conector necesita configuración del servidor antes de conectarse.",
+    "connectors.serverSetupUnavailable":
+      "La conexión segura con este servicio todavía no está lista. Inténtalo de nuevo pronto.",
     "connectors.serverManagedDescription":
       "Idealy gestiona este conector en el servidor. No necesita conectar otra cuenta.",
     "connectors.startFailed": "No se pudo iniciar el acceso seguro.",
@@ -1602,6 +1606,8 @@ export const DICTIONARIES: Record<LanguageCode, Record<string, string>> = {
     "connectors.shopifyDomainPlaceholder": "votre-boutique.myshopify.com",
     "connectors.serverConfigurationRequired":
       "Ce connecteur nécessite une configuration serveur avant de pouvoir être connecté.",
+    "connectors.serverSetupUnavailable":
+      "La connexion sécurisée à ce service n’est pas encore prête. Réessayez bientôt.",
     "connectors.serverManagedDescription":
       "Idealy gère ce connecteur côté serveur. Aucune autre connexion de compte n’est nécessaire.",
     "connectors.startFailed": "Impossible de démarrer la connexion sécurisée.",
