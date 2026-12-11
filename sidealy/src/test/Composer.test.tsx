@@ -215,7 +215,7 @@ describe("Composer Component & Parasitic @agent Mention Stripping Contract", () 
     );
   });
 
-  it("shows the full executable catalog and hides planned connectors in the add menu", async () => {
+  it("shows configured connectors in the add menu and keeps planned providers out", async () => {
     mockAuthenticatedFetch.mockImplementation(
       async (input: RequestInfo | URL) => {
         if (input === "/api/idealy/connectors/status") {
@@ -234,12 +234,14 @@ describe("Composer Component & Parasitic @agent Mention Stripping Contract", () 
     const menu = within(screen.getByRole("dialog"));
     await waitFor(() =>
       expect(
-        menu.getByRole("button", { name: /Supabase.*Configuré/i })
+        menu.getByRole("button", { name: /Supabase.*À connecter/i })
       ).toBeVisible()
     );
     expect(menu.getByRole("button", { name: /Stripe/i })).toBeVisible();
+    expect(menu.getByRole("button", { name: /Figma/i })).toBeVisible();
+    expect(menu.getByRole("button", { name: /Canva/i })).toBeVisible();
     expect(
-      menu.queryByRole("button", { name: /Figma|Canva/i })
+      menu.queryByRole("button", { name: /PostgreSQL/i })
     ).not.toBeInTheDocument();
   });
 

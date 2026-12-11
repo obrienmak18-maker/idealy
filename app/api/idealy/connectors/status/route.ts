@@ -15,9 +15,14 @@ const CONNECTOR_PROVIDERS = [
   "notion",
   "slack",
   "vercel",
+  "google-cloud",
+  "shopify",
+  "gitlab",
+  "atlassian",
+  "discord",
+  "stitch",
   "stripe",
   "supabase",
-  "google-cloud",
   "postgres",
   "exa",
   "fal",
@@ -26,12 +31,11 @@ const CONNECTOR_PROVIDERS = [
 
 const NON_OAUTH_PROVIDERS = new Set([
   "stripe",
-  "supabase",
-  "google-cloud",
   "postgres",
   "exa",
   "fal",
   "pexels",
+  "stitch",
 ]);
 
 function canonicalProvider(provider: string) {
@@ -104,6 +108,19 @@ function isProviderServerReady(provider: string) {
           "GOOGLE_CLOUD_CLIENT_SECRET"
         )
       );
+    case "google-cloud":
+      return (
+        hasEnvironmentValue(
+          "GOOGLE_CLOUD_CLIENT_ID",
+          "GOOGLE_OAUTH_CLIENT_ID",
+          "GOOGLE_CLIENT_ID"
+        ) &&
+        hasEnvironmentValue(
+          "GOOGLE_CLOUD_CLIENT_SECRET",
+          "GOOGLE_OAUTH_CLIENT_SECRET",
+          "GOOGLE_CLIENT_SECRET"
+        )
+      );
     case "notion":
       return (
         hasEnvironmentValue("NOTION_CLIENT_ID") &&
@@ -121,6 +138,30 @@ function isProviderServerReady(provider: string) {
           "NEXT_PUBLIC_VERCEL_APP_CLIENT_ID"
         ) && hasEnvironmentValue("VERCEL_APP_CLIENT_SECRET")
       );
+    case "supabase":
+      return (
+        hasEnvironmentValue("SUPABASE_CLIENT_ID") &&
+        hasEnvironmentValue("SUPABASE_CLIENT_SECRET")
+      );
+    case "shopify":
+      return (
+        hasEnvironmentValue("SHOPIFY_CLIENT_ID") &&
+        hasEnvironmentValue("SHOPIFY_CLIENT_SECRET")
+      );
+    case "gitlab":
+      return (
+        hasEnvironmentValue("GITLAB_CLIENT_ID") &&
+        hasEnvironmentValue("GITLAB_CLIENT_SECRET", "GITLAB_SECRET_CLIENT")
+      );
+    case "atlassian":
+      return (
+        hasEnvironmentValue("ATLASSIAN_CLIENT_ID") &&
+        hasEnvironmentValue("ATLASSIAN_CLIENT_SECRET")
+      );
+    case "discord":
+      return hasEnvironmentValue("DISCORD_CLIENT_ID");
+    case "stitch":
+      return hasEnvironmentValue("STITCH_API_KEY");
     default:
       return false;
   }

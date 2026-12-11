@@ -219,6 +219,133 @@ const TOOL_CATALOG: Record<string, ConnectorToolSpec[]> = {
       parameters: { type: "object", properties: {}, additionalProperties: false },
     },
   ],
+  "google-cloud": [
+    {
+      name: "idealy_google_cloud_list_projects",
+      pluginId: "google-cloud",
+      connectorId: "google-cloud",
+      toolId: "google-cloud-list-gcp-resources",
+      description:
+        "List Google Cloud projects visible to the user's connected Google account. This is read-only.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  ],
+  supabase: [
+    {
+      name: "idealy_supabase_list_projects",
+      pluginId: "supabase",
+      connectorId: "supabase",
+      toolId: "supabase-list-projects",
+      description:
+        "List Supabase projects accessible to the user's connected Supabase account.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+    {
+      name: "idealy_supabase_list_organizations",
+      pluginId: "supabase",
+      connectorId: "supabase",
+      toolId: "supabase-list-organizations",
+      description:
+        "List organizations accessible to the user's connected Supabase account.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  ],
+  gitlab: [
+    {
+      name: "idealy_gitlab_list_projects",
+      pluginId: "gitlab",
+      connectorId: "gitlab",
+      toolId: "gitlab-list-projects",
+      description:
+        "List GitLab projects the connected account can access. This is read-only.",
+      parameters: {
+        type: "object",
+        properties: { pageSize: { type: "integer", minimum: 1, maximum: 100 } },
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "idealy_gitlab_read_project",
+      pluginId: "gitlab",
+      connectorId: "gitlab",
+      toolId: "gitlab-read-project",
+      description: "Read metadata for a GitLab project by its ID or URL-encoded path.",
+      parameters: {
+        type: "object",
+        properties: { projectId: textField("GitLab project ID or URL-encoded path.") },
+        required: ["projectId"],
+        additionalProperties: false,
+      },
+    },
+  ],
+  atlassian: [
+    {
+      name: "idealy_atlassian_list_sites",
+      pluginId: "atlassian",
+      connectorId: "atlassian",
+      toolId: "atlassian-list-sites",
+      description: "List Jira and Confluence sites authorized by the connected account.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+    {
+      name: "idealy_atlassian_list_projects",
+      pluginId: "atlassian",
+      connectorId: "atlassian",
+      toolId: "atlassian-list-projects",
+      description: "List Jira projects in an authorized Atlassian site.",
+      parameters: {
+        type: "object",
+        properties: { cloudId: textField("Atlassian site cloud ID returned by the site list tool.") },
+        additionalProperties: false,
+      },
+    },
+  ],
+  discord: [
+    {
+      name: "idealy_discord_read_profile",
+      pluginId: "discord",
+      connectorId: "discord",
+      toolId: "discord-read-profile",
+      description: "Read the profile of the user's connected Discord account.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+    {
+      name: "idealy_discord_list_servers",
+      pluginId: "discord",
+      connectorId: "discord",
+      toolId: "discord-list-servers",
+      description: "List Discord servers that the connected user belongs to.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  ],
+  shopify: [
+    {
+      name: "idealy_shopify_list_products",
+      pluginId: "shopify",
+      connectorId: "shopify",
+      toolId: "shopify-list-products",
+      description: "List products from the user's connected Shopify store. This is read-only.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  ],
+  stitch: [
+    {
+      name: "idealy_stitch_list_projects",
+      pluginId: "stitch",
+      connectorId: "stitch",
+      toolId: "stitch-list-projects",
+      description: "List this user's private Idealy workspace in Google Stitch.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+    {
+      name: "idealy_stitch_list_screens",
+      pluginId: "stitch",
+      connectorId: "stitch",
+      toolId: "stitch-list-screens",
+      description: "List screens in this user's private Idealy Stitch workspace.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  ],
 };
 
 const ALLOWED_CONNECTORS = new Set(Object.keys(TOOL_CATALOG));

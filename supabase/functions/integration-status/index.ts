@@ -7,11 +7,11 @@ function canonicalProvider(provider: string) {
 
 const managedProviders = new Set([
   "stripe",
-  "supabase",
   "postgres",
   "exa",
   "fal",
   "pexels",
+  "stitch",
 ]);
 
 Deno.serve(async (request) => {
@@ -56,7 +56,8 @@ Deno.serve(async (request) => {
       if (!hasEnv(name)) missing.push(name);
     };
     const oauthProviders = new Set([
-      "github", "canva", "figma", "google", "google-drive", "notion", "slack", "vercel",
+      "github", "canva", "figma", "google", "google-drive", "google-cloud",
+      "notion", "slack", "vercel", "supabase", "shopify", "gitlab", "atlassian", "discord",
     ]);
 
     if (oauthProviders.has(provider)) {
@@ -83,6 +84,10 @@ Deno.serve(async (request) => {
         requireOneOf("GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_CLIENT_ID", "GOOGLE_CLOUD_CLIENT_ID");
         requireOneOf("GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_CLIENT_SECRET", "GOOGLE_CLOUD_CLIENT_SECRET");
         break;
+      case "google-cloud":
+        requireOneOf("GOOGLE_CLOUD_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_CLIENT_ID");
+        requireOneOf("GOOGLE_CLOUD_CLIENT_SECRET", "GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_CLIENT_SECRET");
+        break;
       case "notion":
         requireExact("NOTION_CLIENT_ID");
         requireExact("NOTION_CLIENT_SECRET");
@@ -95,12 +100,31 @@ Deno.serve(async (request) => {
         requireOneOf("VERCEL_APP_CLIENT_ID", "NEXT_PUBLIC_VERCEL_APP_CLIENT_ID");
         requireExact("VERCEL_APP_CLIENT_SECRET");
         break;
+      case "supabase":
+        requireExact("SUPABASE_CLIENT_ID");
+        requireExact("SUPABASE_CLIENT_SECRET");
+        break;
+      case "shopify":
+        requireExact("SHOPIFY_CLIENT_ID");
+        requireExact("SHOPIFY_CLIENT_SECRET");
+        break;
+      case "gitlab":
+        requireExact("GITLAB_CLIENT_ID");
+        requireOneOf("GITLAB_CLIENT_SECRET", "GITLAB_SECRET_CLIENT");
+        break;
+      case "atlassian":
+        requireExact("ATLASSIAN_CLIENT_ID");
+        requireExact("ATLASSIAN_CLIENT_SECRET");
+        break;
+      case "discord":
+        // Discord's public OAuth client uses PKCE and does not need a client secret.
+        requireExact("DISCORD_CLIENT_ID");
+        break;
+      case "stitch":
+        requireExact("STITCH_API_KEY");
+        break;
       case "stripe":
         requireExact("STRIPE_SECRET_KEY");
-        break;
-      case "supabase":
-        requireExact("SUPABASE_URL");
-        requireExact("SUPABASE_SERVICE_ROLE_KEY");
         break;
       case "exa":
         requireOneOf("EXA_API_KEY", "EXA_AI_API_KEY");
@@ -156,8 +180,9 @@ Deno.serve(async (request) => {
   }
 
   for (const provider of [
-    "github", "canva", "figma", "google", "notion", "slack", "vercel",
-    "stripe", "supabase", "google-cloud", "postgres", "exa", "fal", "pexels",
+    "github", "canva", "figma", "google", "notion", "slack", "vercel", "google-cloud",
+    "supabase", "shopify", "gitlab", "atlassian", "discord", "stitch",
+    "stripe", "postgres", "exa", "fal", "pexels",
   ]) {
     const canonical = canonicalProvider(provider);
     if (result.has(canonical)) continue;

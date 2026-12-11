@@ -283,8 +283,14 @@ async function main() {
     "canva",
     "figma",
     "google-drive",
+    "google-cloud",
+    "supabase",
     "notion",
     "slack",
+    "shopify",
+    "gitlab",
+    "atlassian",
+    "discord",
   ]) {
     const callbackProvider = provider === "google-drive" ? "google" : provider;
     assert.match(oauthStartRoute, new RegExp(`"${provider}"`));
@@ -302,7 +308,7 @@ async function main() {
 
   const canva = getConnectorDefinition("canva");
   assert(canva);
-  assert.equal(canva.availability, "planned");
+  assert.equal(canva.availability, "configured");
   assert.equal(canva.runtime, "idealy-server");
   assert(canva.secretEnvNames.includes("CANVA_CLIENT_SECRET"));
   assert(canva.operations.some((operation) => operation.id === "list-designs"));
@@ -315,6 +321,16 @@ async function main() {
   const publicCanva = toPublicConnectorDefinition(canva);
   assert(!("secretEnvNames" in publicCanva));
   assert.equal(publicCanva.requiresServerConfiguration, true);
+
+  const googleDrive = getConnectorDefinition("google-drive");
+  assert(googleDrive);
+  assert.equal(googleDrive.availability, "configured");
+
+  const supabaseConnector = getConnectorDefinition("supabase");
+  assert(supabaseConnector);
+  assert.equal(supabaseConnector.auth, "oauth2");
+  assert.equal(supabaseConnector.runtime, "supabase-edge");
+  assert.deepEqual(supabaseConnector.secretEnvNames, []);
 
   const pexels = getConnectorDefinition("pexels");
   assert(pexels);

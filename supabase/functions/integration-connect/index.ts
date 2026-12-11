@@ -82,6 +82,7 @@ type ProviderConfig = {
   authorizationUrl: string;
   scopes: string;
   usePkce: boolean;
+  requiresClientSecret?: boolean;
   extraParams?: Record<string, string>;
 };
 
@@ -113,6 +114,16 @@ function getProviderConfig(provider: string): ProviderConfig | null {
         authorizationUrl: "https://www.figma.com/oauth",
         scopes: "file_content:read,current_user:read",
         usePkce: true,
+      };
+    case "google-cloud":
+      return {
+        storageProvider: "google-cloud",
+        clientId: env("GOOGLE_CLOUD_CLIENT_ID") || env("GOOGLE_OAUTH_CLIENT_ID") || env("GOOGLE_CLIENT_ID"),
+        clientSecret: env("GOOGLE_CLOUD_CLIENT_SECRET") || env("GOOGLE_OAUTH_CLIENT_SECRET") || env("GOOGLE_CLIENT_SECRET"),
+        authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth",
+        scopes: "openid email profile https://www.googleapis.com/auth/cloud-platform.read-only",
+        usePkce: true,
+        extraParams: { access_type: "offline", prompt: "consent" },
       };
     case "google-drive":
       return {
@@ -156,6 +167,54 @@ function getProviderConfig(provider: string): ProviderConfig | null {
         scopes: "openid email profile offline_access",
         usePkce: true,
       };
+    case "supabase":
+      return {
+        storageProvider: "supabase",
+        clientId: env("SUPABASE_CLIENT_ID"),
+        clientSecret: env("SUPABASE_CLIENT_SECRET"),
+        authorizationUrl: "https://api.supabase.com/v1/oauth/authorize",
+        scopes: "",
+        usePkce: true,
+      };
+    case "gitlab":
+      return {
+        storageProvider: "gitlab",
+        clientId: env("GITLAB_CLIENT_ID"),
+        clientSecret: env("GITLAB_CLIENT_SECRET") || env("GITLAB_SECRET_CLIENT"),
+        authorizationUrl: "https://gitlab.com/oauth/authorize",
+        scopes: "read_api read_user",
+        usePkce: true,
+      };
+    case "atlassian":
+      return {
+        storageProvider: "atlassian",
+        clientId: env("ATLASSIAN_CLIENT_ID"),
+        clientSecret: env("ATLASSIAN_CLIENT_SECRET"),
+        authorizationUrl: "https://auth.atlassian.com/authorize",
+        scopes: "read:jira-work read:me offline_access",
+        usePkce: false,
+        extraParams: { audience: "api.atlassian.com", prompt: "consent" },
+      };
+    case "discord":
+      return {
+        storageProvider: "discord",
+        clientId: env("DISCORD_CLIENT_ID"),
+        clientSecret: env("DISCORD_CLIENT_SECRET"),
+        authorizationUrl: "https://discord.com/oauth2/authorize",
+        scopes: "identify guilds",
+        usePkce: true,
+        // Discord supports public OAuth clients when authorization-code PKCE is used.
+        requiresClientSecret: false,
+      };
+    case "shopify":
+      return {
+        storageProvider: "shopify",
+        clientId: env("SHOPIFY_CLIENT_ID"),
+        clientSecret: env("SHOPIFY_CLIENT_SECRET"),
+        authorizationUrl: "https://{shop}/admin/oauth/authorize",
+        scopes: "read_products",
+        usePkce: false,
+      };
     default:
       return null;
   }
@@ -172,7 +231,7 @@ Deno.serve(async (request) => {
     return corsResponse({ error: auth.error }, auth.status, request);
   }
 
-  const body = await request.json().catch(() => null) as { provider?: unknown; returnOrigin?: unknown } | null;
+  const body = await request.json().catch(() => null) as { provider?: unknown; returnOrigin?: unknown; shop?: unknown } | null;
   const requestedProvider =
     typeof body?.provider === "string" ? body.provider.trim().toLowerCase() : "github";
 
@@ -197,7 +256,11 @@ Deno.serve(async (request) => {
       request,
     );
   }
-  if (!config.clientId || !config.clientSecret) {
+  const shopDomain = typeof body?.shop === "string" ? body.shop.trim().toLowerCase() : "";
+  if (requestedProvider === "shopify" && !/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(shopDomain)) {
+    return corsResponse({ error: "Enter a valid Shopify store address to continue." }, 400, request);
+  }
+  if (!config.clientId || (config.requiresClientSecret !== false && !config.clientSecret)) {
     return corsResponse(
       { error: "La connexion " + requestedProvider + " n’est pas encore configurée côté serveur Idealy. L’utilisateur n’a pas besoin de fournir de clé API." },
       503,
@@ -225,6 +288,7 @@ Deno.serve(async (request) => {
         expires_at: expiresAt,
         metadata: {
           requested_provider: requestedProvider,
+          ...(requestedProvider === "shopify" ? { shop_domain: shopDomain } : {}),
           code_verifier: codeVerifier,
           code_challenge: codeChallenge,
           ...(isTrustedReturnOrigin(body?.returnOrigin)
@@ -259,10 +323,11 @@ Deno.serve(async (request) => {
       params.set("code_challenge_method", "S256");
     }
 
+    const authorizationUrl = config.authorizationUrl.replace("{shop}", shopDomain);
     return corsResponse(
       {
         provider: requestedProvider,
-        url: `${config.authorizationUrl}?${params.toString()}`,
+        url: `${authorizationUrl}?${params.toString()}`,
         expiresAt,
       },
       200,

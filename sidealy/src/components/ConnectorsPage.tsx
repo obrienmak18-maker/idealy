@@ -61,6 +61,7 @@ export const ConnectorsPage: React.FC = () => {
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>("all");
   const [selectedConnector, setSelectedConnector] =
     useState<ConnectorDefinition | null>(null);
+  const [shopDomain, setShopDomain] = useState("");
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [isDisconnecting, setIsDisconnecting] = useState(false);
   const [feedback, setFeedback] = useState<{
@@ -258,10 +259,24 @@ export const ConnectorsPage: React.FC = () => {
     });
   }, [activeCategory, connectors, searchQuery]);
 
-  const handleOAuthConnect = async (connector: ConnectorDefinition) => {
+  const handleOAuthConnect = async (
+    connector: ConnectorDefinition,
+    shop?: string
+  ) => {
     setIsAuthenticating(true);
     setFeedback(null);
     try {
+      const normalizedShop = shop
+        ?.trim()
+        .toLowerCase()
+        .replace(/^https?:\/\//, "")
+        .replace(/\/+$/, "");
+      if (
+        connector.id === "shopify" &&
+        !normalizedShop?.match(/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/)
+      ) {
+        throw new Error(t("connectors.shopifyDomainInvalid"));
+      }
       const bearer = await getBearerToken();
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
@@ -279,7 +294,11 @@ export const ConnectorsPage: React.FC = () => {
       const body =
         connector.id === "github" || connector.id === "vercel"
           ? { returnOrigin }
-          : { provider: connector.id, returnOrigin };
+          : {
+              provider: connector.id,
+              returnOrigin,
+              ...(connector.id === "shopify" ? { shop: normalizedShop } : {}),
+            };
 
       const response = await authenticatedFetch(endpoint, {
         body: JSON.stringify(body),
@@ -603,7 +622,10 @@ export const ConnectorsPage: React.FC = () => {
                   <p className="mb-1 font-medium text-text-main">
                     {t("connectors.configurationRequired")}
                   </p>
-                  <p>À vérifier dans les secrets Supabase Edge (noms des variables uniquement) :</p>
+                  <p>
+                    À vérifier dans les secrets Supabase Edge (noms des
+                    variables uniquement) :
+                  </p>
                   <code className="mt-1 block break-words text-[11px] text-amber-300">
                     {selectedConnector.missingRequirements.join(", ")}
                   </code>
@@ -619,6 +641,24 @@ export const ConnectorsPage: React.FC = () => {
                       {selectedConnector.accountLabel}
                     </span>
                   </div>
+                )}
+              {selectedConnector.id === "shopify" &&
+                selectedConnector.status !== "connected" && (
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-medium text-text-main">
+                      {t("connectors.shopifyDomainLabel")}
+                    </span>
+                    <input
+                      autoComplete="url"
+                      className="h-10 w-full rounded-xl border border-border-subtle bg-bg-subtle px-3 text-sm text-text-main outline-none placeholder:text-text-muted focus:border-brand-primary/60"
+                      inputMode="url"
+                      onChange={(event) => setShopDomain(event.target.value)}
+                      placeholder={t("connectors.shopifyDomainPlaceholder")}
+                      spellCheck={false}
+                      type="text"
+                      value={shopDomain}
+                    />
+                  </label>
                 )}
               {selectedConnector.status === "connected" ? (
                 <button
@@ -640,7 +680,14 @@ export const ConnectorsPage: React.FC = () => {
                 <button
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-primary px-4 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-55"
                   disabled={isAuthenticating || !selectedConnector.available}
-                  onClick={() => void handleOAuthConnect(selectedConnector)}
+                  onClick={() =>
+                    void handleOAuthConnect(
+                      selectedConnector,
+                      selectedConnector.id === "shopify"
+                        ? shopDomain
+                        : undefined
+                    )
+                  }
                   type="button"
                 >
                   {isAuthenticating ? (

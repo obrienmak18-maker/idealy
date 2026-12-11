@@ -89,12 +89,31 @@ type TokenResult = {
   bot_id?: string;
   workspace_id?: string;
   workspace_name?: string;
-  authed_user?: { id?: string; access_token?: string };
+  authed_user?: {
+    id?: string;
+    access_token?: string;
+    refresh_token?: string;
+    scope?: string;
+    expires_in?: number;
+    token_type?: string;
+  };
   team?: { id?: string; name?: string };
+  id?: string;
+  username?: string;
+  global_name?: string;
   error?: string;
 };
 
-function providerConfig(provider: string) {
+type OAuthProviderConfig = {
+  clientId: string;
+  clientSecret: string;
+  tokenUrl: string;
+  needsBasic: boolean;
+  requiresClientSecret?: boolean;
+  tokenEncoding?: "form" | "json";
+};
+
+function providerConfig(provider: string): OAuthProviderConfig | null {
   switch (provider) {
     case "github":
       return {
@@ -118,9 +137,14 @@ function providerConfig(provider: string) {
         needsBasic: true,
       };
     case "google":
+    case "google-cloud":
       return {
-        clientId: env("GOOGLE_OAUTH_CLIENT_ID") || env("GOOGLE_CLIENT_ID"),
-        clientSecret: env("GOOGLE_OAUTH_CLIENT_SECRET") || env("GOOGLE_CLIENT_SECRET"),
+        clientId: provider === "google-cloud"
+          ? env("GOOGLE_CLOUD_CLIENT_ID") || env("GOOGLE_OAUTH_CLIENT_ID") || env("GOOGLE_CLIENT_ID")
+          : env("GOOGLE_OAUTH_CLIENT_ID") || env("GOOGLE_CLIENT_ID") || env("GOOGLE_CLOUD_CLIENT_ID"),
+        clientSecret: provider === "google-cloud"
+          ? env("GOOGLE_CLOUD_CLIENT_SECRET") || env("GOOGLE_OAUTH_CLIENT_SECRET") || env("GOOGLE_CLIENT_SECRET")
+          : env("GOOGLE_OAUTH_CLIENT_SECRET") || env("GOOGLE_CLIENT_SECRET") || env("GOOGLE_CLOUD_CLIENT_SECRET"),
         tokenUrl: "https://oauth2.googleapis.com/token",
         needsBasic: false,
       };
@@ -145,12 +169,80 @@ function providerConfig(provider: string) {
         tokenUrl: "https://api.vercel.com/login/oauth/token",
         needsBasic: false,
       };
+    case "supabase":
+      return {
+        clientId: env("SUPABASE_CLIENT_ID"),
+        clientSecret: env("SUPABASE_CLIENT_SECRET"),
+        tokenUrl: "https://api.supabase.com/v1/oauth/token",
+        needsBasic: true,
+        requiresClientSecret: true,
+      };
+    case "gitlab":
+      return {
+        clientId: env("GITLAB_CLIENT_ID"),
+        clientSecret: env("GITLAB_CLIENT_SECRET") || env("GITLAB_SECRET_CLIENT"),
+        tokenUrl: "https://gitlab.com/oauth/token",
+        needsBasic: false,
+      };
+    case "atlassian":
+      return {
+        clientId: env("ATLASSIAN_CLIENT_ID"),
+        clientSecret: env("ATLASSIAN_CLIENT_SECRET"),
+        tokenUrl: "https://auth.atlassian.com/oauth/token",
+        needsBasic: false,
+        tokenEncoding: "json",
+      };
+    case "discord":
+      return {
+        clientId: env("DISCORD_CLIENT_ID"),
+        clientSecret: env("DISCORD_CLIENT_SECRET"),
+        tokenUrl: "https://discord.com/api/oauth2/token",
+        needsBasic: false,
+        requiresClientSecret: false,
+      };
+    case "shopify":
+      return {
+        clientId: env("SHOPIFY_CLIENT_ID"),
+        clientSecret: env("SHOPIFY_CLIENT_SECRET"),
+        tokenUrl: "",
+        needsBasic: false,
+        tokenEncoding: "json",
+      };
     default:
       return null;
   }
 }
 
-async function identityFor(provider: string, token: TokenResult, accessToken: string) {
+async function verifyShopifyHmac(url: URL, clientSecret: string) {
+  const supplied = url.searchParams.get("hmac") ?? "";
+  if (!/^[a-f0-9]{64}$/i.test(supplied)) return false;
+  const message = Array.from(url.searchParams.entries())
+    .filter(([key]) => key !== "hmac")
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, value]) => `${key}=${value}`)
+    .join("&");
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(clientSecret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const digest = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(message));
+  const expected = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  let difference = expected.length ^ supplied.length;
+  for (let index = 0; index < expected.length; index += 1) {
+    difference |= expected.charCodeAt(index) ^ (supplied.charCodeAt(index) || 0);
+  }
+  return difference === 0;
+}
+
+async function identityFor(
+  provider: string,
+  token: TokenResult,
+  accessToken: string,
+  metadata: Record<string, unknown> = {},
+) {
   if (provider === "github") {
     const userResponse = await fetch("https://api.github.com/user", {
       headers: {
@@ -198,7 +290,7 @@ async function identityFor(provider: string, token: TokenResult, accessToken: st
     };
   }
 
-  if (provider === "google") {
+  if (provider === "google" || provider === "google-cloud") {
     const response = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
       headers: { Authorization: "Bearer " + accessToken },
     });
@@ -206,7 +298,7 @@ async function identityFor(provider: string, token: TokenResult, accessToken: st
     if (!response.ok || !profile?.sub) throw new Error("google_identity_failed");
     return {
       externalAccountId: profile.sub,
-      displayName: profile.name || profile.email || "Google Drive",
+      displayName: profile.name || profile.email || (provider === "google-cloud" ? "Google Cloud" : "Google Drive"),
       metadata: { email: profile.email ?? null, picture: profile.picture ?? null },
     };
   }
@@ -261,6 +353,76 @@ async function identityFor(provider: string, token: TokenResult, accessToken: st
     };
   }
 
+  if (provider === "supabase") {
+    const response = await fetch("https://api.supabase.com/v1/projects", {
+      headers: { Authorization: "Bearer " + accessToken },
+    });
+    const projects = await response.json().catch(() => null) as Array<{ id?: string; name?: string; organization_id?: string }> | null;
+    if (!response.ok || !Array.isArray(projects)) throw new Error("supabase_identity_failed");
+    return {
+      externalAccountId: "supabase-account",
+      displayName: "Supabase",
+      metadata: {
+        projectCount: projects.length,
+        organizationIds: Array.from(new Set(projects.map((project) => project.organization_id).filter((id): id is string => Boolean(id)))),
+      },
+    };
+  }
+
+  if (provider === "gitlab") {
+    const response = await fetch("https://gitlab.com/api/v4/user", {
+      headers: { Authorization: "Bearer " + accessToken },
+    });
+    const profile = await response.json().catch(() => null) as { id?: number; username?: string; name?: string; avatar_url?: string } | null;
+    if (!response.ok || typeof profile?.id !== "number" || !profile.username) throw new Error("gitlab_identity_failed");
+    return {
+      externalAccountId: String(profile.id),
+      displayName: profile.name || profile.username,
+      metadata: { username: profile.username, avatar: profile.avatar_url ?? null },
+    };
+  }
+
+  if (provider === "atlassian") {
+    const response = await fetch("https://api.atlassian.com/oauth/token/accessible-resources", {
+      headers: { Authorization: "Bearer " + accessToken, Accept: "application/json" },
+    });
+    const sites = await response.json().catch(() => null) as Array<{ id?: string; name?: string; url?: string; scopes?: string[] }> | null;
+    if (!response.ok || !Array.isArray(sites)) throw new Error("atlassian_identity_failed");
+    return {
+      externalAccountId: sites[0]?.id || "atlassian-account",
+      displayName: sites[0]?.name || "Atlassian",
+      metadata: { sites: sites.map(({ id, name, url, scopes }) => ({ id, name, url, scopes })) },
+    };
+  }
+
+  if (provider === "discord") {
+    const response = await fetch("https://discord.com/api/users/@me", {
+      headers: { Authorization: "Bearer " + accessToken },
+    });
+    const profile = await response.json().catch(() => null) as { id?: string; username?: string; global_name?: string; avatar?: string } | null;
+    if (!response.ok || !profile?.id) throw new Error("discord_identity_failed");
+    return {
+      externalAccountId: profile.id,
+      displayName: profile.global_name || profile.username || "Discord",
+      metadata: { username: profile.username ?? null, avatar: profile.avatar ?? null },
+    };
+  }
+
+  if (provider === "shopify") {
+    const shopDomain = typeof metadata.shop_domain === "string" ? metadata.shop_domain : "";
+    if (!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(shopDomain)) throw new Error("shopify_shop_invalid");
+    const response = await fetch(`https://${shopDomain}/admin/api/2026-10/shop.json`, {
+      headers: { "X-Shopify-Access-Token": accessToken, Accept: "application/json" },
+    });
+    const payload = await response.json().catch(() => null) as { shop?: { id?: number; name?: string; domain?: string; email?: string } } | null;
+    if (!response.ok || !payload?.shop?.id) throw new Error("shopify_identity_failed");
+    return {
+      externalAccountId: String(payload.shop.id),
+      displayName: payload.shop.name || shopDomain,
+      metadata: { shopDomain, domain: payload.shop.domain ?? shopDomain },
+    };
+  }
+
   throw new Error("unsupported_provider");
 }
 
@@ -312,7 +474,19 @@ Deno.serve(async (request) => {
 
     const provider = oauthState.provider as string;
     const config = providerConfig(provider);
-    if (!config || !config.clientId || !config.clientSecret) return redirectToApp("error=provider_not_configured");
+    if (
+      !config ||
+      !config.clientId ||
+      (config.requiresClientSecret !== false && !config.clientSecret)
+    ) return redirectToApp("error=provider_not_configured");
+
+    if (provider === "shopify") {
+      const storedShop = typeof metadata.shop_domain === "string" ? metadata.shop_domain : "";
+      const callbackShop = (url.searchParams.get("shop") ?? "").toLowerCase();
+      if (!storedShop || callbackShop !== storedShop || !await verifyShopifyHmac(url, config.clientSecret)) {
+        return redirectToApp("error=invalid_shopify_callback");
+      }
+    }
 
     const body = new URLSearchParams({
       grant_type: "authorization_code",
@@ -323,10 +497,23 @@ Deno.serve(async (request) => {
     if (!config.needsBasic) body.set("client_id", config.clientId);
     if (!config.needsBasic && config.clientSecret) body.set("client_secret", config.clientSecret);
 
+    if (provider === "shopify") {
+      body.delete("grant_type");
+      body.delete("redirect_uri");
+    }
+
+    if (provider === "atlassian") {
+      body.set("client_secret", config.clientSecret);
+    }
+
     if (
       provider === "canva" ||
       provider === "figma" ||
       provider === "google" ||
+      provider === "google-cloud" ||
+      provider === "supabase" ||
+      provider === "gitlab" ||
+      provider === "discord" ||
       provider === "vercel"
     ) {
       const verifier = typeof metadata.code_verifier === "string" ? metadata.code_verifier : "";
@@ -334,14 +521,35 @@ Deno.serve(async (request) => {
       body.set("code_verifier", verifier);
     }
 
-    const tokenResponse = await fetch(config.tokenUrl, {
+    const tokenUrl = provider === "shopify"
+      ? `https://${String(metadata.shop_domain)}/admin/oauth/access_token`
+      : config.tokenUrl;
+    const tokenBody = provider === "shopify"
+      ? new URLSearchParams({
+        client_id: config.clientId,
+        client_secret: config.clientSecret,
+        code,
+        expiring: "1",
+      })
+      : provider === "atlassian"
+        ? JSON.stringify({
+          grant_type: "authorization_code",
+          code,
+          redirect_uri: oauthState.redirect_uri,
+          client_id: config.clientId,
+          client_secret: config.clientSecret,
+        })
+        : body;
+    const tokenResponse = await fetch(tokenUrl, {
       method: "POST",
       headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
+        "Content-Type": provider === "atlassian"
+          ? "application/json"
+          : "application/x-www-form-urlencoded",
         ...(config.needsBasic ? { Authorization: basicAuth(config.clientId, config.clientSecret) } : {}),
         ...(provider === "github" ? { Accept: "application/json" } : {}),
       },
-      body,
+      body: tokenBody,
     });
     const tokenData = await tokenResponse.json().catch(() => null) as TokenResult | null;
 
@@ -354,23 +562,35 @@ Deno.serve(async (request) => {
       return redirectToApp("error=token_exchange_failed");
     }
 
-    const identity = await identityFor(provider, tokenData, accessToken);
+    const identity = await identityFor(provider, tokenData, accessToken, metadata);
     const now = new Date();
+    const tokenExpiresIn = provider === "slack"
+      ? tokenData.authed_user?.expires_in ?? tokenData.expires_in
+      : tokenData.expires_in;
+    const tokenRefreshToken = provider === "slack"
+      ? tokenData.authed_user?.refresh_token ?? tokenData.refresh_token
+      : tokenData.refresh_token;
+    const tokenType = provider === "slack"
+      ? tokenData.authed_user?.token_type ?? tokenData.token_type
+      : tokenData.token_type;
+    const scopeValue = provider === "slack"
+      ? tokenData.authed_user?.scope ?? tokenData.scope
+      : tokenData.scope;
     const expiresAt =
-      typeof tokenData.expires_in === "number"
-        ? new Date(now.getTime() + tokenData.expires_in * 1000).toISOString()
+      typeof tokenExpiresIn === "number"
+        ? new Date(now.getTime() + tokenExpiresIn * 1000).toISOString()
         : null;
 
     const encrypted = await encryptIntegrationToken(JSON.stringify({
       accessToken,
-      refreshToken: tokenData.refresh_token ?? null,
-      tokenType: tokenData.token_type ?? "Bearer",
+      refreshToken: tokenRefreshToken ?? null,
+      tokenType: tokenType ?? "Bearer",
       expiresAt,
-      scope: tokenData.scope ?? null,
+      scope: scopeValue ?? null,
       provider,
     }));
 
-    const scopes = String(tokenData.scope ?? "")
+    const scopes = String(scopeValue ?? "")
       .split(/[, ]+/)
       .map((scope) => scope.trim())
       .filter(Boolean);
@@ -420,9 +640,15 @@ Deno.serve(async (request) => {
       canva: ["tool.execute", "files.read", "files.write", "asset.generate"],
       figma: ["tool.execute", "files.read"],
       google: ["tool.execute", "project.read"],
+      "google-cloud": ["tool.execute", "project.read"],
       notion: ["tool.execute", "project.read", "project.write"],
       slack: ["tool.execute", "project.read", "network.access"],
       vercel: ["tool.execute", "deployment.execute"],
+      supabase: ["tool.execute", "project.read"],
+      gitlab: ["tool.execute", "repository.read"],
+      atlassian: ["tool.execute", "project.read"],
+      discord: ["tool.execute", "project.read"],
+      shopify: ["tool.execute", "project.read"],
     };
     const pluginId = provider === "google" ? "google-drive" : provider;
     if (pluginPermissions[provider]) {

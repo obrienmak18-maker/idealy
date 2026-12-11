@@ -27,7 +27,7 @@ import {
   type PublicConnectorDefinition,
   toUiConnectorDefinition,
 } from "../../services/connectors";
-import { authenticatedFetch } from "../../services/firebase";
+import { authenticatedFetch, getBearerToken } from "../../services/firebase";
 import { useTranslation } from "../../services/i18n";
 import type { Attachment } from "../../types";
 import { getConnectorBrandLogo } from "../connectors/brand-logos";
@@ -330,6 +330,9 @@ export const Composer: React.FC<ComposerProps> = ({
   const [connectorStatusState, setConnectorStatusState] = useState<
     "loading" | "ready" | "unavailable"
   >("loading");
+  const [connectorConnectError, setConnectorConnectError] = useState<
+    string | null
+  >(null);
   const [connectorCatalog, setConnectorCatalog] = useState(
     DEFAULT_CONNECTORS_CATALOG
   );
@@ -450,6 +453,57 @@ export const Composer: React.FC<ComposerProps> = ({
         c.categoryLabel.toLowerCase().includes(slashQuery)
     );
   }, [connectorCatalog, slashQuery]);
+
+  const startConnectorAuthorization = async (
+    connector: ConnectorDefinition
+  ) => {
+    setConnectorConnectError(null);
+    if (connector.id === "shopify") {
+      // Shopify OAuth is store-specific. Continue in the connector page where
+      // the merchant can enter and validate their shop domain.
+      window.location.assign("/studio/connectors");
+      return;
+    }
+
+    try {
+      const bearer = await getBearerToken();
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (bearer) headers.Authorization = `Bearer ${bearer}`;
+
+      const endpoint =
+        connector.id === "github"
+          ? "/api/idealy/connectors/github/start"
+          : connector.id === "vercel"
+            ? "/api/idealy/connectors/vercel/start"
+            : "/api/idealy/connectors/start";
+      const body =
+        connector.id === "github" || connector.id === "vercel"
+          ? { returnOrigin: window.location.origin }
+          : { provider: connector.id, returnOrigin: window.location.origin };
+      const response = await authenticatedFetch(endpoint, {
+        body: JSON.stringify(body),
+        headers,
+        method: "POST",
+      });
+      const payload = (await response.json().catch(() => null)) as {
+        error?: string;
+        url?: string;
+        authorizationUrl?: string;
+      } | null;
+      if (!response.ok) {
+        throw new Error(payload?.error || t("connectors.startFailed"));
+      }
+      const authorizationUrl = payload?.authorizationUrl || payload?.url;
+      if (!authorizationUrl) throw new Error(t("connectors.startFailed"));
+      window.location.assign(authorizationUrl);
+    } catch (error) {
+      setConnectorConnectError(
+        error instanceof Error ? error.message : t("connectors.startFailed")
+      );
+    }
+  };
 
   const insertAgentMention = (agentName: string) => {
     const agent = availableAgents.find(
@@ -1690,6 +1744,14 @@ export const Composer: React.FC<ComposerProps> = ({
                       </div>
 
                       <div className="max-h-64 space-y-1 overflow-y-auto px-0.5">
+                        {connectorConnectError ? (
+                          <p
+                            className="rounded-lg border border-rose-400/20 bg-rose-400/10 px-2 py-1.5 text-[11px] text-rose-200"
+                            role="alert"
+                          >
+                            {connectorConnectError}
+                          </p>
+                        ) : null}
                         {connectorCatalog
                           .filter(
                             (connector) =>
@@ -1705,9 +1767,7 @@ export const Composer: React.FC<ComposerProps> = ({
                               connector.id
                             );
                             const needsOAuthConnect =
-                              connector.auth === "oauth2" &&
-                              !isVerified &&
-                              connectorStatusState === "ready";
+                              connector.auth === "oauth2" && !isVerified;
                             return (
                               <button
                                 className={`flex w-full items-center justify-between py-1.5 px-2 rounded-lg text-xs transition-colors ${
@@ -1718,10 +1778,7 @@ export const Composer: React.FC<ComposerProps> = ({
                                 key={connector.id}
                                 onClick={() => {
                                   if (needsOAuthConnect) {
-                                    setAddMenuOpen(false);
-                                    setConnectorsSubmenuOpen(false);
-                                    const startUrl = `/api/idealy/connectors/start?provider=${encodeURIComponent(connector.id)}&returnTo=${encodeURIComponent(window.location.pathname || "/studio")}`;
-                                    window.location.assign(startUrl);
+                                    void startConnectorAuthorization(connector);
                                     return;
                                   }
                                   toggleConnector(connector.id);

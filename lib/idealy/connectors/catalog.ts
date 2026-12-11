@@ -31,7 +31,7 @@ export const connectorCatalog: readonly ConnectorDefinition[] = [
   {
     auth: "oauth2",
     authorizationUrl: "https://www.canva.dev/docs/connect/authentication/",
-    availability: "planned",
+    availability: "configured",
     category: "design",
     dataBoundary: "user-selected-assets",
     description:
@@ -40,8 +40,8 @@ export const connectorCatalog: readonly ConnectorDefinition[] = [
     id: "canva",
     label: "Canva",
     notes: [
-      "Le site ne doit jamais recevoir le client secret ni les tokens OAuth.",
-      "L’intégration Canva de la session d’orchestration ne constitue pas une intégration runtime du site.",
+      "Les secrets et tokens OAuth restent dans les fonctions serveur.",
+      "Les opérations de création et d’export demandent une confirmation explicite.",
     ],
     operations: [
       readOperation(
@@ -113,7 +113,7 @@ export const connectorCatalog: readonly ConnectorDefinition[] = [
   },
   {
     auth: "oauth2",
-    availability: "planned",
+    availability: "configured",
     category: "data",
     dataBoundary: "user-selected-assets",
     description:
@@ -123,9 +123,9 @@ export const connectorCatalog: readonly ConnectorDefinition[] = [
     id: "google-drive",
     label: "Google Drive",
     notes: [
-      "Google Drive reste planifié : aucune connexion, lecture ou import Google n’est actif dans cette version.",
-      "Le premier scope prévu est limité aux métadonnées Drive en lecture seule ; tout accès au contenu ou toute écriture requiert une revue de scopes distincte.",
-      "Les secrets OAuth Google sont exclusivement destinés aux Edge Functions et ne doivent jamais être ajoutés au navigateur ou à Netlify.",
+      "La connexion Google Drive est active avec un accès limité aux métadonnées en lecture seule.",
+      "Tout accès au contenu des fichiers ou toute écriture nécessitera une autorisation séparée.",
+      "Les secrets OAuth Google restent exclusivement dans les fonctions Edge.",
     ],
     operations: [
       readOperation(
@@ -192,20 +192,31 @@ export const connectorCatalog: readonly ConnectorDefinition[] = [
     ],
   },
   {
-    auth: "managed",
+    auth: "oauth2",
     availability: "configured",
     category: "data",
-    dataBoundary: "server-managed",
+    dataBoundary: "user-selected-assets",
     description:
-      "Lire les ressources du projet Idealy et gérer les données selon les policies RLS.",
-    docsUrl: "https://supabase.com/docs/guides/api",
+      "Connecter votre compte Supabase pour consulter vos organisations et projets autorisés.",
+    docsUrl:
+      "https://supabase.com/docs/guides/integrations/build-a-supabase-oauth-integration",
     id: "supabase",
     label: "Supabase",
     notes: [
-      "Les tokens et la service role key restent côté serveur ou Edge Function.",
-      "Les accès utilisateur passent par les policies RLS existantes.",
+      "La connexion OAuth donne accès aux seules ressources autorisées sur le compte connecté.",
+      "Les opérations internes d’Idealy restent séparées de ce compte externe.",
     ],
     operations: [
+      readOperation(
+        "list-projects",
+        "Lister les projets Supabase",
+        "database-read"
+      ),
+      readOperation(
+        "list-organizations",
+        "Lister les organisations Supabase",
+        "database-read"
+      ),
       readOperation(
         "read-mission",
         "Lire une mission de l’utilisateur",
@@ -224,17 +235,12 @@ export const connectorCatalog: readonly ConnectorDefinition[] = [
     ],
     provider: "supabase",
     runtime: "supabase-edge",
-    scopes: [
-      "profile:read",
-      "project:read",
-      "mission:read",
-      "mission-file:read",
-    ],
+    scopes: [],
     secretEnvNames: [],
   },
   {
     auth: "oauth2",
-    availability: "planned",
+    availability: "configured",
     category: "design",
     dataBoundary: "user-selected-assets",
     description:
@@ -262,7 +268,7 @@ export const connectorCatalog: readonly ConnectorDefinition[] = [
   },
   {
     auth: "oauth2",
-    availability: "planned",
+    availability: "configured",
     category: "data",
     dataBoundary: "user-selected-assets",
     description:
@@ -293,7 +299,7 @@ export const connectorCatalog: readonly ConnectorDefinition[] = [
   },
   {
     auth: "oauth2",
-    availability: "planned",
+    availability: "configured",
     category: "communication",
     dataBoundary: "metadata-only",
     description:
@@ -344,26 +350,171 @@ export const connectorCatalog: readonly ConnectorDefinition[] = [
     secretEnvNames: [],
   },
   {
-    auth: "service-account",
-    availability: "planned",
+    auth: "oauth2",
+    availability: "configured",
     category: "deploy",
-    dataBoundary: "user-selected-assets",
-    description: "Run, Storage et BigQuery à la demande.",
+    dataBoundary: "metadata-only",
+    description:
+      "Connecter votre compte Google Cloud pour consulter les projets accessibles.",
     docsUrl: "https://cloud.google.com/docs",
     id: "google-cloud",
     label: "Google Cloud",
-    notes: ["Accès aux infrastructures Cloud et déploiements."],
+    notes: ["L’accès OAuth est limité à la lecture des projets Cloud."],
     operations: [
       readOperation(
         "list-gcp-resources",
-        "Lister les ressources Cloud",
-        "file-storage"
+        "Lister les projets Cloud",
+        "database-read"
       ),
     ],
     provider: "google-cloud",
     runtime: "idealy-server",
+    scopes: ["https://www.googleapis.com/auth/cloud-platform.read-only"],
+    secretEnvNames: ["GOOGLE_CLOUD_CLIENT_ID", "GOOGLE_CLOUD_CLIENT_SECRET"],
+  },
+
+  {
+    auth: "oauth2",
+    availability: "configured",
+    category: "code",
+    dataBoundary: "user-selected-assets",
+    description:
+      "Connecter GitLab pour consulter les projets et dépôts autorisés.",
+    docsUrl: "https://docs.gitlab.com/api/oauth2/",
+    id: "gitlab",
+    label: "GitLab",
+    notes: ["Les opérations utilisent uniquement des scopes de lecture."],
+    operations: [
+      readOperation(
+        "list-projects",
+        "Lister les projets GitLab",
+        "repository-read"
+      ),
+      readOperation("read-project", "Lire un projet GitLab", "repository-read"),
+    ],
+    provider: "gitlab",
+    runtime: "idealy-server",
+    scopes: ["read_api", "read_user"],
+    secretEnvNames: [
+      "GITLAB_CLIENT_ID",
+      "GITLAB_CLIENT_SECRET",
+      "GITLAB_SECRET_CLIENT",
+    ],
+  },
+  {
+    auth: "oauth2",
+    availability: "configured",
+    category: "communication",
+    dataBoundary: "user-selected-assets",
+    description:
+      "Connecter Atlassian pour consulter vos sites et projets Jira autorisés.",
+    docsUrl:
+      "https://developer.atlassian.com/cloud/oauth/getting-started/implementing-oauth-3lo/",
+    id: "atlassian",
+    label: "Atlassian",
+    notes: ["Les opérations Jira sont proposées en lecture seule."],
+    operations: [
+      readOperation(
+        "list-sites",
+        "Lister les sites Atlassian",
+        "issue-management"
+      ),
+      readOperation(
+        "list-projects",
+        "Lister les projets Jira",
+        "issue-management"
+      ),
+    ],
+    provider: "atlassian",
+    runtime: "idealy-server",
+    scopes: ["read:jira-work", "read:me"],
+    secretEnvNames: ["ATLASSIAN_CLIENT_ID", "ATLASSIAN_CLIENT_SECRET"],
+  },
+  {
+    auth: "oauth2",
+    availability: "configured",
+    category: "communication",
+    dataBoundary: "metadata-only",
+    description:
+      "Connecter Discord pour consulter votre profil et les serveurs accessibles.",
+    docsUrl: "https://discord.com/developers/docs/topics/oauth2",
+    id: "discord",
+    label: "Discord",
+    notes: [
+      "Le client OAuth public utilise PKCE; la clé publique Discord ne remplace pas un client secret.",
+    ],
+    operations: [
+      readOperation("read-profile", "Lire le profil Discord", "database-read"),
+      readOperation(
+        "list-servers",
+        "Lister les serveurs accessibles",
+        "database-read"
+      ),
+    ],
+    provider: "discord",
+    runtime: "idealy-server",
+    scopes: ["identify", "guilds"],
+    secretEnvNames: ["DISCORD_CLIENT_ID"],
+  },
+  {
+    auth: "oauth2",
+    availability: "configured",
+    category: "data",
+    dataBoundary: "user-selected-assets",
+    description: "Connecter une boutique Shopify pour consulter ses produits.",
+    docsUrl:
+      "https://shopify.dev/docs/apps/build/authentication-authorization/authenticate-standalone-apps",
+    id: "shopify",
+    label: "Shopify",
+    notes: [
+      "Le domaine de boutique est validé et conservé côté serveur durant OAuth.",
+    ],
+    operations: [
+      readOperation(
+        "list-products",
+        "Lister les produits Shopify",
+        "file-storage"
+      ),
+    ],
+    provider: "shopify",
+    runtime: "idealy-server",
+    scopes: ["read_products"],
+    secretEnvNames: ["SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET"],
+  },
+  {
+    auth: "api-key",
+    availability: "configured",
+    category: "design",
+    dataBoundary: "user-selected-assets",
+    description:
+      "Utiliser Google Stitch pour consulter ou générer des écrans de design.",
+    docsUrl: "https://github.com/google-labs-code/stitch-sdk",
+    id: "stitch",
+    label: "Google Stitch",
+    notes: [
+      "La clé API reste côté serveur; la génération d’écran demande une confirmation.",
+    ],
+    operations: [
+      readOperation(
+        "list-projects",
+        "Lister les projets Stitch",
+        "design-assets-read"
+      ),
+      readOperation(
+        "list-screens",
+        "Lister les écrans d’un projet",
+        "design-assets-read"
+      ),
+      writeOperation(
+        "generate-screen",
+        "Générer un écran",
+        "design-generation"
+      ),
+    ],
+    provider: "stitch",
+    runtime: "supabase-edge",
     scopes: [],
-    secretEnvNames: ["GOOGLE_APPLICATION_CREDENTIALS"],
+    secretEnvNames: ["STITCH_API_KEY"],
   },
   {
     auth: "managed",

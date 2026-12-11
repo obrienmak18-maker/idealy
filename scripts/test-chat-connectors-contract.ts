@@ -41,6 +41,25 @@ const googleAlias = getSelectedConnectorToolSpecs(["google-drive"]);
 assert.ok(googleAlias.length > 0);
 assert.ok(googleAlias.every((tool) => tool.pluginId === "google-drive"));
 
+const newlyExecutableConnectorTools: Record<string, string[]> = {
+  "google-cloud": ["google-cloud-list-gcp-resources"],
+  supabase: ["supabase-list-projects", "supabase-list-organizations"],
+  gitlab: ["gitlab-list-projects", "gitlab-read-project"],
+  atlassian: ["atlassian-list-sites", "atlassian-list-projects"],
+  discord: ["discord-read-profile", "discord-list-servers"],
+  shopify: ["shopify-list-products"],
+  stitch: ["stitch-list-projects", "stitch-list-screens"],
+};
+for (const [connectorId, expectedToolIds] of Object.entries(
+  newlyExecutableConnectorTools
+)) {
+  assert.deepEqual(
+    getSelectedConnectorToolSpecs([connectorId]).map((tool) => tool.toolId),
+    expectedToolIds,
+    `${connectorId} must expose its implemented read-only tools to chat.`
+  );
+}
+
 const allTools = getSelectedConnectorToolSpecs(selected);
 assert.equal(
   allTools.length,

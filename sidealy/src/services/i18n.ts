@@ -200,7 +200,7 @@ export const DICTIONARIES: Record<LanguageCode, Record<string, string>> = {
     "connectors.description.google":
       "Connect Google Drive to use files you authorize.",
     "connectors.description.google-cloud":
-      "Google Cloud access is planned for a later release.",
+      "Connect your Google Cloud account to inspect the projects you can access.",
     "connectors.description.notion":
       "Connect Notion to work with pages you authorize.",
     "connectors.description.postgres":
@@ -210,7 +210,7 @@ export const DICTIONARIES: Record<LanguageCode, Record<string, string>> = {
     "connectors.description.stripe":
       "Read billing data linked to your Idealy account.",
     "connectors.description.supabase":
-      "Use Idealy project data through its secured backend.",
+      "Connect your Supabase account to inspect your authorized organizations and projects.",
     "connectors.description.vercel":
       "Connect Vercel to review projects and manage deployments.",
     "connectors.disconnect": "Disconnect",
@@ -234,6 +234,10 @@ export const DICTIONARIES: Record<LanguageCode, Record<string, string>> = {
     "connectors.returnSuccess": "Connected to {name}.",
     "connectors.searchLabel": "Search connectors",
     "connectors.searchPlaceholder": "Search connectors",
+    "connectors.shopifyDomainInvalid":
+      "Enter a valid Shopify store domain ending in .myshopify.com.",
+    "connectors.shopifyDomainLabel": "Shopify store domain",
+    "connectors.shopifyDomainPlaceholder": "your-store.myshopify.com",
     "connectors.serverConfigurationRequired":
       "This connector needs server setup before you can connect it.",
     "connectors.serverManagedDescription":
@@ -872,7 +876,7 @@ export const DICTIONARIES: Record<LanguageCode, Record<string, string>> = {
     "connectors.description.google":
       "Conecta Google Drive para usar los archivos que autorices.",
     "connectors.description.google-cloud":
-      "El acceso a Google Cloud está previsto para una versión futura.",
+      "Conecta tu cuenta de Google Cloud para consultar los proyectos accesibles.",
     "connectors.description.notion":
       "Conecta Notion para trabajar con las páginas que autorices.",
     "connectors.description.postgres":
@@ -882,7 +886,7 @@ export const DICTIONARIES: Record<LanguageCode, Record<string, string>> = {
     "connectors.description.stripe":
       "Consulta los datos de facturación vinculados a tu cuenta de Idealy.",
     "connectors.description.supabase":
-      "Usa los datos del proyecto Idealy mediante el backend seguro.",
+      "Conecta tu cuenta de Supabase para consultar las organizaciones y proyectos autorizados.",
     "connectors.description.vercel":
       "Conecta Vercel para revisar proyectos y gestionar despliegues.",
     "connectors.disconnect": "Desconectar",
@@ -907,6 +911,10 @@ export const DICTIONARIES: Record<LanguageCode, Record<string, string>> = {
     "connectors.returnSuccess": "Conexión con {name} completada.",
     "connectors.searchLabel": "Buscar conectores",
     "connectors.searchPlaceholder": "Buscar conectores",
+    "connectors.shopifyDomainInvalid":
+      "Introduce un dominio válido de Shopify terminado en .myshopify.com.",
+    "connectors.shopifyDomainLabel": "Dominio de la tienda Shopify",
+    "connectors.shopifyDomainPlaceholder": "tu-tienda.myshopify.com",
     "connectors.serverConfigurationRequired":
       "Este conector necesita configuración del servidor antes de conectarse.",
     "connectors.serverManagedDescription":
@@ -1553,7 +1561,7 @@ export const DICTIONARIES: Record<LanguageCode, Record<string, string>> = {
     "connectors.description.google":
       "Connectez Google Drive pour utiliser les fichiers que vous autorisez.",
     "connectors.description.google-cloud":
-      "L’accès à Google Cloud est prévu dans une prochaine version.",
+      "Connectez votre compte Google Cloud pour consulter les projets accessibles.",
     "connectors.description.notion":
       "Connectez Notion pour travailler avec les pages que vous autorisez.",
     "connectors.description.postgres":
@@ -1563,7 +1571,7 @@ export const DICTIONARIES: Record<LanguageCode, Record<string, string>> = {
     "connectors.description.stripe":
       "Consultez les données de facturation liées à votre compte Idealy.",
     "connectors.description.supabase":
-      "Utilisez les données du projet Idealy via son backend sécurisé.",
+      "Connectez votre compte Supabase pour consulter les organisations et projets autorisés.",
     "connectors.description.vercel":
       "Connectez Vercel pour consulter vos projets et gérer vos déploiements.",
     "connectors.disconnect": "Déconnecter",
@@ -1588,6 +1596,10 @@ export const DICTIONARIES: Record<LanguageCode, Record<string, string>> = {
     "connectors.returnSuccess": "Connexion à {name} réussie.",
     "connectors.searchLabel": "Rechercher des connecteurs",
     "connectors.searchPlaceholder": "Rechercher un connecteur",
+    "connectors.shopifyDomainInvalid":
+      "Saisissez un domaine Shopify valide se terminant par .myshopify.com.",
+    "connectors.shopifyDomainLabel": "Domaine de la boutique Shopify",
+    "connectors.shopifyDomainPlaceholder": "votre-boutique.myshopify.com",
     "connectors.serverConfigurationRequired":
       "Ce connecteur nécessite une configuration serveur avant de pouvoir être connecté.",
     "connectors.serverManagedDescription":

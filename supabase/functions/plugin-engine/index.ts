@@ -1,7 +1,11 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { authenticate } from "../_shared/auth.ts";
 import { corsResponse, optionsResponse } from "../_shared/cors.ts";
-import { decryptIntegrationToken } from "../_shared/integrationCrypto.ts";
+import {
+  decryptIntegrationToken,
+  encryptIntegrationToken,
+} from "../_shared/integrationCrypto.ts";
+import { getVercelAccessToken } from "../_shared/vercelToken.ts";
 
 type Plan = "free" | "pro" | "business";
 
@@ -9,6 +13,8 @@ type Tool = {
   permissions: string[];
   risk: "read" | "write" | "publish" | "financial";
   requiresConfirmation: boolean;
+  provider?: string;
+  requiredScopes?: string[];
 };
 
 type Manifest = {
@@ -34,6 +40,13 @@ const M: Record<string, Manifest> = {
     tools:{
       "google-drive-list-drive-files": {permissions:["tool.execute","project.read"],risk:"read",requiresConfirmation:false},
       "google-drive-read-drive-metadata": {permissions:["tool.execute","project.read"],risk:"read",requiresConfirmation:false},
+    },
+  },
+  "google-cloud": {
+    id: "google-cloud", minimumPlan: "free", provider: "google-cloud",
+    requiredScopes: ["https://www.googleapis.com/auth/cloud-platform.read-only"],
+    tools: {
+      "google-cloud-list-gcp-resources": { permissions:["tool.execute","project.read"], risk:"read", requiresConfirmation:false },
     },
   },
   vercel: {
@@ -79,9 +92,46 @@ const M: Record<string, Manifest> = {
   supabase: {
     id:"supabase", minimumPlan:"free", provider:null, requiredScopes: [],
     tools:{
+      "supabase-list-projects": { permissions:["tool.execute","project.read"], risk:"read", requiresConfirmation:false, provider:"supabase" },
+      "supabase-list-organizations": { permissions:["tool.execute","project.read"], risk:"read", requiresConfirmation:false, provider:"supabase" },
       "supabase-read-mission": {permissions:["tool.execute","project.read"],risk:"read",requiresConfirmation:false},
       "supabase-read-mission-files": {permissions:["tool.execute","files.read"],risk:"read",requiresConfirmation:false},
       "supabase-append-mission-event": {permissions:["tool.execute","project.write"],risk:"write",requiresConfirmation:true},
+    },
+  },
+  gitlab: {
+    id:"gitlab", minimumPlan:"free", provider:"gitlab", requiredScopes:["read_api","read_user"],
+    tools:{
+      "gitlab-list-projects": {permissions:["tool.execute","repository.read"],risk:"read",requiresConfirmation:false},
+      "gitlab-read-project": {permissions:["tool.execute","repository.read"],risk:"read",requiresConfirmation:false},
+    },
+  },
+  atlassian: {
+    id:"atlassian", minimumPlan:"free", provider:"atlassian", requiredScopes:["read:jira-work","read:me"],
+    tools:{
+      "atlassian-list-sites": {permissions:["tool.execute","project.read"],risk:"read",requiresConfirmation:false},
+      "atlassian-list-projects": {permissions:["tool.execute","project.read"],risk:"read",requiresConfirmation:false},
+    },
+  },
+  discord: {
+    id:"discord", minimumPlan:"free", provider:"discord", requiredScopes:["identify","guilds"],
+    tools:{
+      "discord-read-profile": {permissions:["tool.execute","project.read"],risk:"read",requiresConfirmation:false},
+      "discord-list-servers": {permissions:["tool.execute","project.read"],risk:"read",requiresConfirmation:false},
+    },
+  },
+  shopify: {
+    id:"shopify", minimumPlan:"free", provider:"shopify", requiredScopes:["read_products"],
+    tools:{
+      "shopify-list-products": {permissions:["tool.execute","project.read"],risk:"read",requiresConfirmation:false},
+    },
+  },
+  stitch: {
+    id:"stitch", minimumPlan:"free", provider:null, requiredScopes:[],
+    tools:{
+      "stitch-list-projects": {permissions:["tool.execute","files.read"],risk:"read",requiresConfirmation:false},
+      "stitch-list-screens": {permissions:["tool.execute","files.read"],risk:"read",requiresConfirmation:false},
+      "stitch-generate-screen": {permissions:["tool.execute","files.write","asset.generate"],risk:"write",requiresConfirmation:true},
     },
   },
   stripe: {
@@ -155,14 +205,16 @@ async function requireConnectorReady(
   admin: ReturnType<typeof createClient>,
   userId: string,
   manifest: Manifest,
+  tool?: Tool,
 ) {
-  if (!manifest.provider) return null;
+  const provider = tool?.provider ?? manifest.provider;
+  if (!provider) return null;
 
   const { data: integration, error } = await admin
     .from("user_integrations")
     .select("id,status,scopes")
     .eq("user_id", userId)
-    .eq("provider", manifest.provider)
+    .eq("provider", provider)
     .maybeSingle();
 
   if (error || !integration || integration.status !== "active") {
@@ -175,7 +227,8 @@ async function requireConnectorReady(
       : [],
   );
 
-  const missingScopes = manifest.requiredScopes.filter((scope) =>
+  const requiredScopes = tool?.requiredScopes ?? manifest.requiredScopes;
+  const missingScopes = requiredScopes.filter((scope) =>
     !grantedScopes.has(scope)
   );
 
@@ -186,10 +239,221 @@ async function requireConnectorReady(
   return integration.id as string;
 }
 
-async function readToken(admin: ReturnType<typeof createClient>, userId: string, provider: string) {
+async function readIntegrationMetadata(
+  admin: ReturnType<typeof createClient>,
+  userId: string,
+  provider: string,
+) {
   const { data: integration, error } = await admin
     .from("user_integrations")
-    .select("id,status")
+    .select("metadata,status")
+    .eq("user_id", userId)
+    .eq("provider", provider)
+    .maybeSingle();
+  if (error || !integration || integration.status !== "active") {
+    throw new Error("CONNECTOR_NOT_ACTIVE");
+  }
+  return safeObject(integration.metadata);
+}
+
+type StoredOAuthToken = {
+  accessToken?: unknown;
+  refreshToken?: unknown;
+  tokenType?: unknown;
+  expiresAt?: unknown;
+  scope?: unknown;
+  provider?: unknown;
+};
+
+function oauthClientCredentials(provider: string) {
+  switch (provider) {
+    case "google-cloud":
+      return {
+        id: Deno.env.get("GOOGLE_CLOUD_CLIENT_ID") || Deno.env.get("GOOGLE_OAUTH_CLIENT_ID") || Deno.env.get("GOOGLE_CLIENT_ID") || "",
+        secret: Deno.env.get("GOOGLE_CLOUD_CLIENT_SECRET") || Deno.env.get("GOOGLE_OAUTH_CLIENT_SECRET") || Deno.env.get("GOOGLE_CLIENT_SECRET") || "",
+      };
+    case "google":
+      return {
+        id: Deno.env.get("GOOGLE_OAUTH_CLIENT_ID") || Deno.env.get("GOOGLE_CLIENT_ID") || Deno.env.get("GOOGLE_CLOUD_CLIENT_ID") || "",
+        secret: Deno.env.get("GOOGLE_OAUTH_CLIENT_SECRET") || Deno.env.get("GOOGLE_CLIENT_SECRET") || Deno.env.get("GOOGLE_CLOUD_CLIENT_SECRET") || "",
+      };
+    case "supabase":
+      return { id: Deno.env.get("SUPABASE_CLIENT_ID") ?? "", secret: Deno.env.get("SUPABASE_CLIENT_SECRET") ?? "" };
+    case "shopify":
+      return { id: Deno.env.get("SHOPIFY_CLIENT_ID") ?? "", secret: Deno.env.get("SHOPIFY_CLIENT_SECRET") ?? "" };
+    case "gitlab":
+      return { id: Deno.env.get("GITLAB_CLIENT_ID") ?? "", secret: Deno.env.get("GITLAB_CLIENT_SECRET") || Deno.env.get("GITLAB_SECRET_CLIENT") || "" };
+    case "atlassian":
+      return { id: Deno.env.get("ATLASSIAN_CLIENT_ID") ?? "", secret: Deno.env.get("ATLASSIAN_CLIENT_SECRET") ?? "" };
+    case "discord":
+      return { id: Deno.env.get("DISCORD_CLIENT_ID") ?? "", secret: Deno.env.get("DISCORD_CLIENT_SECRET") ?? "" };
+    case "slack":
+      return { id: Deno.env.get("SLACK_CLIENT_ID") ?? "", secret: Deno.env.get("SLACK_CLIENT_SECRET") ?? "" };
+    case "figma":
+      return { id: Deno.env.get("FIGMA_CLIENT_ID") ?? "", secret: Deno.env.get("FIGMA_CLIENT_SECRET") ?? "" };
+    case "notion":
+      return { id: Deno.env.get("NOTION_CLIENT_ID") ?? "", secret: Deno.env.get("NOTION_CLIENT_SECRET") ?? "" };
+    case "canva":
+      return { id: Deno.env.get("CANVA_CLIENT_ID") ?? "", secret: Deno.env.get("CANVA_CLIENT_SECRET") ?? "" };
+    default:
+      return { id: "", secret: "" };
+  }
+}
+
+function refreshEndpoint(provider: string, metadata: Record<string, unknown>) {
+  if (provider === "shopify") {
+    const shopDomain = typeof metadata.shopDomain === "string" ? metadata.shopDomain.toLowerCase() : "";
+    if (!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(shopDomain)) {
+      throw new Error("SHOPIFY_STORE_NOT_CONFIGURED");
+    }
+    return `https://${shopDomain}/admin/oauth/access_token`;
+  }
+  const endpoints: Record<string, string> = {
+    "google-cloud": "https://oauth2.googleapis.com/token",
+    google: "https://oauth2.googleapis.com/token",
+    supabase: "https://api.supabase.com/v1/oauth/token",
+    gitlab: "https://gitlab.com/oauth/token",
+    atlassian: "https://auth.atlassian.com/oauth/token",
+    discord: "https://discord.com/api/oauth2/token",
+    slack: "https://slack.com/api/oauth.v2.access",
+    figma: "https://api.figma.com/v1/oauth/token",
+    notion: "https://api.notion.com/v1/oauth/token",
+    canva: "https://api.canva.com/rest/v1/oauth/token",
+  };
+  return endpoints[provider] ?? "";
+}
+
+async function readCredentialToken(ciphertext: string, iv: string) {
+  const decrypted = await decryptIntegrationToken(ciphertext, iv);
+  try {
+    const parsed = JSON.parse(decrypted) as StoredOAuthToken;
+    if (typeof parsed.accessToken === "string" && parsed.accessToken.length > 0) return parsed;
+  } catch {
+    // Older connector credentials may contain the raw token string.
+  }
+  if (!decrypted.trim()) throw new Error("CONNECTOR_CREDENTIAL_INVALID");
+  return { accessToken: decrypted } satisfies StoredOAuthToken;
+}
+
+async function refreshStoredToken(
+  admin: ReturnType<typeof createClient>,
+  userId: string,
+  provider: string,
+  integrationId: string,
+  metadata: Record<string, unknown>,
+  credential: { ciphertext: string; iv: string },
+  current: StoredOAuthToken,
+) {
+  const refreshToken = typeof current.refreshToken === "string" ? current.refreshToken : "";
+  if (!refreshToken) {
+    await admin.from("user_integrations").update({ status: "expired", updated_at: new Date().toISOString() })
+      .eq("id", integrationId).eq("user_id", userId);
+    throw new Error("CONNECTOR_REAUTH_REQUIRED");
+  }
+
+  const { id: clientId, secret: clientSecret } = oauthClientCredentials(provider);
+  const endpoint = refreshEndpoint(provider, metadata);
+  if (!endpoint || !clientId || (!clientSecret && provider !== "discord")) {
+    throw new Error("CONNECTOR_REFRESH_NOT_CONFIGURED");
+  }
+
+  let headers: Record<string, string> = { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" };
+  let body: BodyInit;
+  const form = new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken });
+  if (provider === "atlassian") {
+    headers = { "Content-Type": "application/json", Accept: "application/json" };
+    body = JSON.stringify({ grant_type: "refresh_token", refresh_token: refreshToken, client_id: clientId, client_secret: clientSecret });
+  } else if (provider === "figma" || provider === "notion" || provider === "canva") {
+    headers.Authorization = `Basic ${btoa(`${clientId}:${clientSecret}`)}`;
+    body = form;
+  } else {
+    form.set("client_id", clientId);
+    if (clientSecret) form.set("client_secret", clientSecret);
+    body = form;
+  }
+
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers,
+    body,
+    signal: AbortSignal.timeout(15_000),
+  }).catch(() => null);
+
+  // Rotating providers can race two requests near expiry. If another request
+  // already stored its replacement token, use that instead of invalidating it.
+  const readLatest = async () => {
+    const { data } = await admin.from("integration_credentials").select("ciphertext,iv")
+      .eq("integration_id", integrationId).maybeSingle();
+    if (!data || data.ciphertext === credential.ciphertext) return null;
+    const latest = await readCredentialToken(data.ciphertext, data.iv);
+    return typeof latest.accessToken === "string" ? latest.accessToken : null;
+  };
+
+  if (!response) {
+    const latest = await readLatest();
+    if (latest) return latest;
+    throw new Error("CONNECTOR_REFRESH_UNAVAILABLE");
+  }
+  const payload = await response.json().catch(() => null) as Record<string, unknown> | null;
+  const nested = safeObject(safeObject(payload?.authed_user));
+  const accessToken = typeof nested.access_token === "string"
+    ? nested.access_token
+    : typeof payload?.access_token === "string" ? payload.access_token : "";
+  if (!response.ok || !accessToken || payload?.ok === false) {
+    const latest = await readLatest();
+    if (latest) return latest;
+    if (response.status === 400 || response.status === 401 || response.status === 403) {
+      await admin.from("user_integrations").update({ status: "expired", updated_at: new Date().toISOString() })
+        .eq("id", integrationId).eq("user_id", userId);
+      throw new Error("CONNECTOR_REAUTH_REQUIRED");
+    }
+    throw new Error(`CONNECTOR_REFRESH_HTTP_${response.status}`);
+  }
+
+  const expiresIn = typeof nested.expires_in === "number"
+    ? nested.expires_in
+    : typeof payload?.expires_in === "number" ? payload.expires_in : null;
+  const now = new Date();
+  const expiresAt = expiresIn ? new Date(now.getTime() + expiresIn * 1000).toISOString() : null;
+  const refreshed: StoredOAuthToken = {
+    accessToken,
+    refreshToken: nested.refresh_token ?? payload?.refresh_token ?? refreshToken,
+    tokenType: nested.token_type ?? payload?.token_type ?? current.tokenType ?? "Bearer",
+    expiresAt,
+    scope: nested.scope ?? payload?.scope ?? current.scope ?? null,
+    provider,
+  };
+  const encrypted = await encryptIntegrationToken(JSON.stringify(refreshed));
+  const { data: saved, error: saveError } = await admin.from("integration_credentials").update({
+    ciphertext: encrypted.ciphertext,
+    iv: encrypted.iv,
+    rotated_at: now.toISOString(),
+  }).eq("integration_id", integrationId).eq("ciphertext", credential.ciphertext)
+    .eq("iv", credential.iv).select("integration_id").maybeSingle();
+  if (saveError) throw new Error("CONNECTOR_REFRESH_SAVE_FAILED");
+  if (!saved) {
+    const latest = await readLatest();
+    if (latest) return latest;
+    throw new Error("CONNECTOR_REFRESH_SAVE_FAILED");
+  }
+  await admin.from("user_integrations").update({
+    status: "active",
+    expires_at: expiresAt,
+    last_verified_at: now.toISOString(),
+    updated_at: now.toISOString(),
+  }).eq("id", integrationId).eq("user_id", userId);
+  return accessToken;
+}
+
+async function readToken(admin: ReturnType<typeof createClient>, userId: string, provider: string) {
+  if (provider === "vercel") {
+    const token = await getVercelAccessToken(admin, userId);
+    if (!token) throw new Error("CONNECTOR_REAUTH_REQUIRED");
+    return token.token;
+  }
+  const { data: integration, error } = await admin
+    .from("user_integrations")
+    .select("id,status,expires_at,metadata")
     .eq("user_id", userId)
     .eq("provider", provider)
     .maybeSingle();
@@ -203,25 +467,23 @@ async function readToken(admin: ReturnType<typeof createClient>, userId: string,
     .maybeSingle();
   if (!credential) throw new Error("CONNECTOR_CREDENTIAL_MISSING");
 
-  const decrypted = await decryptIntegrationToken(
-    credential.ciphertext,
-    credential.iv,
-  );
-
-  try {
-    const parsed = JSON.parse(decrypted) as { accessToken?: unknown };
-    if (typeof parsed.accessToken === "string" && parsed.accessToken.length > 0) {
-      return parsed.accessToken;
-    }
-  } catch {
-    // Older connector credentials may contain the raw token string.
+  const current = await readCredentialToken(credential.ciphertext, credential.iv);
+  if (typeof current.accessToken !== "string") throw new Error("CONNECTOR_CREDENTIAL_INVALID");
+  const expiresAt = typeof current.expiresAt === "string"
+    ? Date.parse(current.expiresAt)
+    : integration.expires_at ? Date.parse(integration.expires_at) : Number.NaN;
+  if (Number.isFinite(expiresAt) && expiresAt <= Date.now() + 60_000) {
+    return refreshStoredToken(
+      admin,
+      userId,
+      provider,
+      integration.id,
+      safeObject(integration.metadata),
+      credential,
+      current,
+    );
   }
-
-  if (decrypted.trim().length === 0) {
-    throw new Error("CONNECTOR_CREDENTIAL_INVALID");
-  }
-
-  return decrypted;
+  return current.accessToken;
 }
 
 async function providerFetch(url: string, token: string, init: RequestInit = {}) {
@@ -258,6 +520,133 @@ async function providerFetch(url: string, token: string, init: RequestInit = {})
   return data;
 }
 
+type StitchRpcEnvelope = {
+  error?: { code?: number; message?: string };
+  result?: {
+    content?: Array<{ type?: string; text?: string }>;
+    structuredContent?: unknown;
+    isError?: boolean;
+  };
+};
+
+async function stitchRpcPayload(response: Response): Promise<StitchRpcEnvelope | null> {
+  const body = await response.text();
+  if (!body.trim()) return null;
+  const candidates = response.headers.get("content-type")?.includes("text/event-stream")
+    ? body.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim())
+    : [body];
+  for (const candidate of candidates.reverse()) {
+    try {
+      return JSON.parse(candidate) as StitchRpcEnvelope;
+    } catch {
+      // A stream can include keep-alives or more than one event; inspect the
+      // next data frame without logging any response body that may be private.
+    }
+  }
+  throw new Error("STITCH_INVALID_RESPONSE");
+}
+
+async function callStitchTool(name: string, args: Record<string, unknown>) {
+  const apiKey = Deno.env.get("STITCH_API_KEY")?.trim() ?? "";
+  if (!apiKey) throw new Error("STITCH_NOT_CONFIGURED");
+  const endpoint = "https://stitch.googleapis.com/mcp";
+  const post = async (
+    payload: Record<string, unknown>,
+    sessionId?: string,
+  ) => {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Accept: "application/json, text/event-stream",
+        "Content-Type": "application/json",
+        "MCP-Protocol-Version": "2025-03-26",
+        "X-Goog-Api-Key": apiKey,
+        ...(sessionId ? { "Mcp-Session-Id": sessionId } : {}),
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(45_000),
+    });
+    if (!response.ok) throw new Error(`STITCH_HTTP_${response.status}`);
+    return { response, envelope: await stitchRpcPayload(response) };
+  };
+
+  const initialized = await post({
+    jsonrpc: "2.0",
+    id: crypto.randomUUID(),
+    method: "initialize",
+    params: {
+      protocolVersion: "2025-03-26",
+      capabilities: {},
+      clientInfo: { name: "idealy", version: "1.0.0" },
+    },
+  });
+  if (initialized.envelope?.error) throw new Error("STITCH_INITIALIZE_FAILED");
+  const sessionId = initialized.response.headers.get("Mcp-Session-Id") ?? undefined;
+
+  await post({
+    jsonrpc: "2.0",
+    method: "notifications/initialized",
+  }, sessionId);
+
+  const called = await post({
+    jsonrpc: "2.0",
+    id: crypto.randomUUID(),
+    method: "tools/call",
+    params: { name, arguments: args },
+  }, sessionId);
+  if (called.envelope?.error || !called.envelope?.result) {
+    throw new Error("STITCH_TOOL_FAILED");
+  }
+  const result = called.envelope.result;
+  if (result.isError) throw new Error("STITCH_TOOL_FAILED");
+  if (result.structuredContent !== undefined) return result.structuredContent;
+  const text = result.content?.find((item) => item.type === "text")?.text;
+  if (typeof text === "string") {
+    try { return JSON.parse(text); } catch { return { text }; }
+  }
+  return result;
+}
+
+async function existingStitchProject(
+  admin: ReturnType<typeof createClient>,
+  userId: string,
+) {
+  const { data, error } = await admin
+    .from("user_stitch_workspaces")
+    .select("project_id")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw new Error("STITCH_WORKSPACE_LOOKUP_FAILED");
+  return typeof data?.project_id === "string" ? data.project_id : null;
+}
+
+async function ensureStitchProject(
+  admin: ReturnType<typeof createClient>,
+  userId: string,
+) {
+  const existing = await existingStitchProject(admin, userId);
+  if (existing) return existing;
+  const created = safeObject(await callStitchTool("create_project", {
+    title: `Idealy workspace ${userId.slice(0, 8)}`,
+  }));
+  const name = typeof created.name === "string" ? created.name : "";
+  const projectId = typeof created.projectId === "string"
+    ? created.projectId
+    : name.split("/").filter(Boolean).at(-1) ?? "";
+  if (!projectId || projectId.length > 200) throw new Error("STITCH_PROJECT_CREATE_FAILED");
+
+  const { error } = await admin.from("user_stitch_workspaces").insert({
+    user_id: userId,
+    project_id: projectId,
+  });
+  if (error) {
+    const raced = await existingStitchProject(admin, userId);
+    if (raced) return raced;
+    throw new Error("STITCH_WORKSPACE_SAVE_FAILED");
+  }
+  return projectId;
+}
+
 async function executeProvider(
   admin: ReturnType<typeof createClient>,
   userId: string,
@@ -267,6 +656,14 @@ async function executeProvider(
   req: Request,
 ) {
   if (pluginId === "supabase") {
+    if (toolId === "supabase-list-projects") {
+      const token = await readToken(admin, userId, "supabase");
+      return providerFetch("https://api.supabase.com/v1/projects", token);
+    }
+    if (toolId === "supabase-list-organizations") {
+      const token = await readToken(admin, userId, "supabase");
+      return providerFetch("https://api.supabase.com/v1/organizations", token);
+    }
     const missionId = typeof input.missionId === "string" ? input.missionId : "";
     if (!missionId) throw new Error("MISSION_ID_REQUIRED");
     if (toolId === "supabase-read-mission") {
@@ -295,6 +692,27 @@ async function executeProvider(
       if (error) throw error;
       return data;
     }
+  }
+
+  if (pluginId === "stitch") {
+    if (!Deno.env.get("STITCH_API_KEY")?.trim()) throw new Error("STITCH_NOT_CONFIGURED");
+    if (toolId === "stitch-list-projects") {
+      const projectId = await existingStitchProject(admin, userId);
+      return { projects: projectId ? [{ id: projectId, title: "Idealy workspace" }] : [] };
+    }
+    if (toolId === "stitch-list-screens") {
+      const projectId = await existingStitchProject(admin, userId);
+      return projectId
+        ? await callStitchTool("list_screens", { projectId })
+        : { screens: [] };
+    }
+    if (toolId === "stitch-generate-screen") {
+      const prompt = typeof input.prompt === "string" ? input.prompt.trim() : "";
+      if (!prompt || prompt.length > 5000) throw new Error("STITCH_PROMPT_INVALID");
+      const projectId = await ensureStitchProject(admin, userId);
+      return callStitchTool("generate_screen_from_text", { projectId, prompt });
+    }
+    throw new Error("TOOL_NOT_IMPLEMENTED");
   }
 
   if (pluginId === "stripe") {
@@ -373,6 +791,11 @@ async function executeProvider(
       const fileId = String(input.fileId ?? "");
       if (!fileId) throw new Error("FILE_ID_REQUIRED");
       return providerFetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,modifiedTime,webViewLink,parents,size,owners`, token);
+    }
+    case "google-cloud-list-gcp-resources": {
+      const url = new URL("https://cloudresourcemanager.googleapis.com/v3/projects");
+      url.searchParams.set("pageSize", "100");
+      return providerFetch(url.toString(), token);
     }
     case "vercel-list-projects":
       return providerFetch("https://api.vercel.com/v9/projects?limit=100", token);
@@ -474,6 +897,60 @@ async function executeProvider(
         method:"POST",
         headers: {"Content-Type":"application/json"},
         body: JSON.stringify({channel,text:text.slice(0,40000)}),
+      });
+    }
+    case "gitlab-list-projects": {
+      const url = new URL("https://gitlab.com/api/v4/projects");
+      url.searchParams.set("membership", "true");
+      url.searchParams.set("order_by", "last_activity_at");
+      url.searchParams.set("per_page", String(Math.min(Number(input.pageSize ?? 50) || 50, 100)));
+      return providerFetch(url.toString(), token);
+    }
+    case "gitlab-read-project": {
+      const project = String(input.projectId ?? "").trim();
+      if (!project) throw new Error("GITLAB_PROJECT_REQUIRED");
+      return providerFetch(`https://gitlab.com/api/v4/projects/${encodeURIComponent(project)}`, token);
+    }
+    case "atlassian-list-sites":
+      return providerFetch("https://api.atlassian.com/oauth/token/accessible-resources", token, {
+        headers: { Accept: "application/json" },
+      });
+    case "atlassian-list-projects": {
+      const metadata = await readIntegrationMetadata(admin, userId, "atlassian");
+      const sites = Array.isArray(metadata.sites) ? metadata.sites : [];
+      const allowedCloudIds = sites.flatMap((site) => {
+        const row = safeObject(site);
+        return typeof row.id === "string" ? [row.id] : [];
+      });
+      const requestedCloudId = typeof input.cloudId === "string" ? input.cloudId : "";
+      const cloudId = requestedCloudId || allowedCloudIds[0] || "";
+      if (!cloudId || !allowedCloudIds.includes(cloudId)) {
+        throw new Error("ATLASSIAN_SITE_REQUIRED");
+      }
+      return providerFetch(
+        `https://api.atlassian.com/ex/jira/${encodeURIComponent(cloudId)}/rest/api/3/project/search?maxResults=100`,
+        token,
+      );
+    }
+    case "discord-read-profile":
+      return providerFetch("https://discord.com/api/users/@me", token);
+    case "discord-list-servers":
+      return providerFetch("https://discord.com/api/users/@me/guilds?limit=100", token);
+    case "shopify-list-products": {
+      const metadata = await readIntegrationMetadata(admin, userId, "shopify");
+      const shopDomain = typeof metadata.shopDomain === "string" ? metadata.shopDomain.toLowerCase() : "";
+      if (!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(shopDomain)) {
+        throw new Error("SHOPIFY_STORE_NOT_CONFIGURED");
+      }
+      return providerFetch(`https://${shopDomain}/admin/api/2026-10/graphql.json`, token, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Shopify-Access-Token": token,
+        },
+        body: JSON.stringify({
+          query: "query IdealyProducts { products(first: 50) { edges { node { id title handle status updatedAt } } } }",
+        }),
       });
     }
     default:
@@ -615,7 +1092,7 @@ Deno.serve(async (request) => {
 
   let connectorIntegrationId: string | null = null;
   try {
-    connectorIntegrationId = await requireConnectorReady(admin, auth.user.id, manifest);
+    connectorIntegrationId = await requireConnectorReady(admin, auth.user.id, manifest, tool);
   } catch (error) {
     return json(
       request,
@@ -628,8 +1105,31 @@ Deno.serve(async (request) => {
     );
   }
 
-  const {data:installation,error:installationError}=await admin.from("plugin_installations").select("*").eq("user_id",auth.user.id).eq("plugin_id",pluginId).maybeSingle();
+  const {data:existingInstallation,error:installationError}=await admin.from("plugin_installations").select("*").eq("user_id",auth.user.id).eq("plugin_id",pluginId).maybeSingle();
   if(installationError) return json(request,{error:installationError.message},500);
+  let installation = existingInstallation;
+  if (!installation && pluginId === "stitch" && Deno.env.get("STITCH_API_KEY")?.trim()) {
+    const grantedPermissions = [...new Set(
+      Object.values(manifest.tools).flatMap((candidate) => candidate.permissions),
+    )];
+    const { data: bootstrap, error: bootstrapError } = await admin
+      .from("plugin_installations")
+      .upsert({
+        user_id: auth.user.id,
+        plugin_id: pluginId,
+        plugin_version: "1.0.0",
+        state: "installed",
+        granted_permissions: grantedPermissions,
+        connector_provider: "stitch",
+        configuration: { workspaceIsolation: "per-user" },
+        installed_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "user_id,plugin_id" })
+      .select("*")
+      .single();
+    if (bootstrapError) return json(request,{error:"Stitch could not be enabled for this account."},500);
+    installation = bootstrap;
+  }
   if(!installation) return json(request,{code:"PLUGIN_NOT_AVAILABLE",error:"Le connecteur doit d'abord être activé dans Idealy.",status:"denied"},409);
   const granted = Array.isArray(installation.granted_permissions) ? installation.granted_permissions as string[] : [];
   const missing = tool.permissions.filter(permission => !granted.includes(permission));
